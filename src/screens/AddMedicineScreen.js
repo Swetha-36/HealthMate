@@ -48,17 +48,27 @@ export default function AddMedicineScreen({ navigation, route }) {
     : null;
   const isEditing = Boolean(existingMedicine);
 
+  const defaultPreset =
+    DEMO_MEDICINE_PRESETS.find(
+      (preset) =>
+        !medicines.some(
+          (m) =>
+            m.status === 'Active' &&
+            m.name.toLowerCase() === preset.name.toLowerCase()
+        )
+    ) || DEMO_MEDICINE_PRESETS[0];
+
   const [form, setForm] = useState({
-    name: existingMedicine?.name || '',
-    category: existingMedicine?.category || 'Diabetes',
-    dosage: existingMedicine?.dosage || '',
-    type: existingMedicine?.type || 'Tablet',
-    frequency: existingMedicine?.frequency || 'Once daily',
-    timings: existingMedicine?.timings || ['08:00'],
+    name: existingMedicine?.name || defaultPreset.name,
+    category: existingMedicine?.category || defaultPreset.category,
+    dosage: existingMedicine?.dosage || defaultPreset.dosage,
+    type: existingMedicine?.type || defaultPreset.type,
+    frequency: existingMedicine?.frequency || defaultPreset.frequency,
+    timings: existingMedicine?.timings || defaultPreset.timings,
     startDate: existingMedicine?.startDate || toLocalDateString(new Date()),
     endDate: existingMedicine?.endDate || '',
-    foodInstruction: existingMedicine?.foodInstruction || 'After food',
-    instructions: existingMedicine?.instructions || '',
+    foodInstruction: existingMedicine?.foodInstruction || defaultPreset.foodInstruction,
+    instructions: existingMedicine?.instructions || defaultPreset.instructions,
     prescriptionAttachment: existingMedicine?.prescriptionAttachment || null,
   });
 

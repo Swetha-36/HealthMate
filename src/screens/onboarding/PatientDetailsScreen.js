@@ -20,7 +20,6 @@ import DateField from '../../components/common/DateField';
 import FormSection from '../../components/onboarding/FormSection';
 import {
   ageFromDateOfBirth,
-  emptyPatientForm,
   profileCompletion,
   validatePatientDetails,
 } from '../../utils/onboardingValidation';
@@ -39,8 +38,29 @@ function sanitizeDecimal(value) {
   return `${whole}.${fraction.join('')}`;
 }
 
+function buildDefaultPatientForm(routeFullName = '') {
+  return {
+    fullName: routeFullName || DEMO_PROFILE_TEMPLATE.fullName,
+    dateOfBirth: DEMO_PROFILE_TEMPLATE.dateOfBirth,
+    age: ageFromDateOfBirth(DEMO_PROFILE_TEMPLATE.dateOfBirth),
+    gender: DEMO_PROFILE_TEMPLATE.gender,
+    bloodGroup: DEMO_PROFILE_TEMPLATE.bloodGroup,
+    weight: DEMO_PROFILE_TEMPLATE.weight,
+    height: DEMO_PROFILE_TEMPLATE.height,
+    systolic: '124',
+    diastolic: '78',
+    address: DEMO_PROFILE_TEMPLATE.address,
+    ec1Name: DEMO_PROFILE_TEMPLATE.emergencyContactName,
+    ec1Relationship: 'Child',
+    ec1Phone: DEMO_PROFILE_TEMPLATE.emergencyContactPhone,
+    ec2Name: '',
+    ec2Relationship: '',
+    ec2Phone: '',
+  };
+}
+
 export default function PatientDetailsScreen({ navigation, route }) {
-  const [form, setForm] = useState(() => emptyPatientForm(route.params?.fullName || ''));
+  const [form, setForm] = useState(() => buildDefaultPatientForm(route.params?.fullName || ''));
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const completion = profileCompletion(form);

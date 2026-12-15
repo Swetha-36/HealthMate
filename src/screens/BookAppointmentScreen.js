@@ -108,6 +108,16 @@ export default function BookAppointmentScreen({ navigation, route }) {
           ? consultationType
           : doc.consultationTypes?.[0] || 'In-Person';
         setConsultationType(validType);
+        setReason((prev) =>
+          prev && prev.trim().length > 0
+            ? prev
+            : `${doc.diseasesTreated?.[0] || doc.specialization} consultation & follow-up`
+        );
+        setNotes((prev) =>
+          prev && prev.trim().length > 0
+            ? prev
+            : 'Pre-filled consultation notes. Please bring recent readings or prescriptions.'
+        );
       }
       setLoadingDoctor(false);
     });
@@ -143,6 +153,13 @@ export default function BookAppointmentScreen({ navigation, route }) {
       .then((list) => {
         if (!active) return;
         setSlots(list);
+        setSelectedTime((prev) => {
+          if (prev && list.some((s) => s.time === prev && s.available)) {
+            return prev;
+          }
+          const firstOpen = list.find((s) => s.available);
+          return firstOpen ? firstOpen.time : '';
+        });
         setLoadingSlots(false);
       });
     return () => {
