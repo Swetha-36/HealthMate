@@ -36,7 +36,7 @@ import { useAppData } from '../hooks/useAppData';
 import { appointmentService } from '../services/appointmentService';
 import { doctorService } from '../services/doctorService';
 import { getBackendIntegrationStatus } from '../services/apiClient';
-import { addDays, formatDisplayDate, toLocalDateString } from '../utils/dateUtils';
+import { formatDisplayDate, toLocalDateString } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
 import SmartSearchBar from '../components/appointments/SmartSearchBar';
 import DoctorCard from '../components/appointments/DoctorCard';
@@ -101,16 +101,10 @@ export default function AppointmentsScreen({ route, navigation }) {
   const [cancelTargetAppt, setCancelTargetAppt] = useState(null);
   const [deleteApptId, setDeleteApptId] = useState(null);
 
-  const [form, setForm] = useState({
-    doctorName: '',
-    specialty: '',
-    hospitalName: '',
+  const [form, setForm] = useState(() => ({
     consultationType: 'In-Person',
-    date: addDays(toLocalDateString(new Date()), 2),
-    time: '10:00',
-    reason: '',
-    notes: '',
-  });
+    ...getDemoAppointmentPreset(),
+  }));
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
@@ -321,14 +315,8 @@ export default function AppointmentsScreen({ route, navigation }) {
   const resetForm = () => {
     setEditingId(null);
     setForm({
-      doctorName: '',
-      specialty: '',
-      hospitalName: '',
       consultationType: 'In-Person',
-      date: addDays(toLocalDateString(new Date()), 2),
-      time: '10:00',
-      reason: '',
-      notes: '',
+      ...getDemoAppointmentPreset(),
     });
     setErrors({});
   };

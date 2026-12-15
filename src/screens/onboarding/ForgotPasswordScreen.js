@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Mail, ShieldCheck } from 'lucide-react-native';
+import { DEMO_CREDENTIALS } from '../../constants/demoData';
 import { COLORS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import ScreenHeader from '../../components/common/ScreenHeader';
 import Card from '../../components/common/Card';
@@ -16,7 +17,7 @@ import Button from '../../components/common/Button';
 import { validateForgotPassword } from '../../utils/onboardingValidation';
 
 export default function ForgotPasswordScreen({ navigation }) {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(DEMO_CREDENTIALS.email);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
 
