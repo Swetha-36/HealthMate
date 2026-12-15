@@ -1,10 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import * as Notifications from 'expo-notifications';
-import { ensureSeedData } from '../services/seedService';
+import { ensureDoctorCatalogSeeded, ensureSeedData, resetDemoData } from '../services/seedService';
 import { profileService } from '../services/profileService';
 import { medicineService } from '../services/medicineService';
 import { documentService } from '../services/documentService';
 import { appointmentService } from '../services/appointmentService';
+import { doctorService } from '../services/doctorService';
+import { authSessionService } from '../services/authSessionService';
 import { notificationService } from '../services/notificationService';
 import { toLocalDateString } from '../utils/dateUtils';
 
@@ -20,7 +22,10 @@ export function AppDataProvider({ children }) {
   const [todaySchedule, setTodaySchedule] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [appointments, setAppointments] = useState([]);
+  const [doctors, setDoctors] = useState([]);
+  const [authSession, setAuthSession] = useState(null);
   const [notifications, setNotifications] = useState([]);
+  const [session, setSession] = useState(null);
   const [preferences, setPreferences] = useState({
     medicineReminders: true,
     appointmentReminders: true,
@@ -47,8 +52,11 @@ export function AppDataProvider({ children }) {
         loadedTodaySchedule,
         loadedDocuments,
         loadedAppointments,
+        loadedDoctors,
+        loadedAuthSession,
         loadedNotifications,
         loadedPreferences,
+        loadedSession,
         permStatus,
       ] = await Promise.all([
         profileService.getProfile(),
@@ -57,8 +65,11 @@ export function AppDataProvider({ children }) {
         medicineService.getScheduleForDate(todayStr),
         documentService.getDocuments(),
         appointmentService.getAppointments(),
+        doctorService.getDoctors(),
+        authSessionService.getSession(),
         notificationService.getNotifications(),
         profileService.getAppPreferences(),
+        profileService.getSession(),
         notificationService.getPermissionStatus(),
       ]);
 
@@ -68,8 +79,11 @@ export function AppDataProvider({ children }) {
       setTodaySchedule(loadedTodaySchedule);
       setDocuments(loadedDocuments);
       setAppointments(appointmentService.sortAppointments(loadedAppointments));
+      setDoctors(loadedDoctors);
+      setAuthSession(loadedAuthSession);
       setNotifications(loadedNotifications);
       setPreferences(loadedPreferences);
+      setSession(loadedSession);
       setNotificationPermission(permStatus);
     } catch (err) {
       console.error('Failed to load app data:', err);
@@ -84,6 +98,7 @@ export function AppDataProvider({ children }) {
       try {
         setLoading(true);
         await ensureSeedData();
+        await ensureDoctorCatalogSeeded();
         const perm = await notificationService.requestPermissions();
         if (active) setNotificationPermission(perm);
 
@@ -159,17 +174,38 @@ export function AppDataProvider({ children }) {
     return next;
   }, []);
 
+  const signIn = useCallback(async (credentials) => {
+    const nextSession = await profileService.signIn(credentials);
+    setSession(nextSession);
+    await refreshAll();
+    return nextSession;
+  }, [refreshAll]);
+
+  const signOut = useCallback(async () => {
+    const nextSession = await profileService.signOut();
+    setSession(nextSession);
+    return nextSession;
+  }, []);
+
+  const restoreDemoData = useCallback(async () => {
+    await resetDemoData();
+    await refreshAll();
+  }, [refreshAll]);
+
   const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
 
   const value = {
     loading,
     error,
+    session,
     profile,
     emergencySettings,
     medicines,
     todaySchedule,
     documents,
     appointments,
+    doctors,
+    authSession,
     notifications,
     preferences,
     unreadNotificationsCount,
@@ -177,6 +213,9 @@ export function AppDataProvider({ children }) {
     refreshAll,
     requestNotificationAccess,
     updatePreferences,
+    signIn,
+    signOut,
+    restoreDemoData,
   };
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;

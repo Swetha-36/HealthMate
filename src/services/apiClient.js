@@ -1,14 +1,26 @@
 /**
- * Future Spring Boot REST API adapter layer.
+ * Backend REST API adapter layer & external service integration status.
  *
  * Currently DATA_SOURCE_MODE is set to 'LOCAL' so all services persist to AsyncStorage
- * and local device storage. When the Spring Boot + MySQL backend is ready, set
- * API_BASE_URL and switch DATA_SOURCE_MODE to 'REMOTE' (or implement hybrid sync)
- * without changing any UI screen components.
+ * and local device storage. When the backend REST API (Spring Boot / Node / etc.) and
+ * WebRTC video signaling server are ready, set API_BASE_URL, configure VIDEO_PROVIDER_CONFIG,
+ * and switch DATA_SOURCE_MODE to 'REMOTE' without changing UI screen components.
  */
 
 export const DATA_SOURCE_MODE = 'LOCAL'; // 'LOCAL' | 'REMOTE'
 export const API_BASE_URL = 'https://api.mediconnect.local/api/v1';
+
+export const VIDEO_PROVIDER_CONFIG = {
+  configured: false,
+  providerName: null, // e.g. 'LiveKit' | 'Daily' | 'Twilio' | 'WebRTC-SFU'
+  signalingUrl: null,
+  iceServersConfigured: false,
+};
+
+export const PAYMENT_GATEWAY_CONFIG = {
+  configured: false,
+  providerName: null, // e.g. 'Stripe' | 'Razorpay'
+};
 
 export const API_ENDPOINTS = {
   PROFILE: '/patients/me',
@@ -16,6 +28,19 @@ export const API_ENDPOINTS = {
   MEDICINE_INTAKES: '/medicine-intakes',
   DOCUMENTS: '/medical-documents',
   APPOINTMENTS: '/appointments',
+  APPOINTMENT_RESCHEDULE: (id) => `/appointments/${id}/reschedule`,
+  APPOINTMENT_CANCEL: (id) => `/appointments/${id}/cancel`,
+  DOCTORS: '/doctors',
+  DOCTOR_SEARCH: '/doctors/search',
+  DOCTOR_DETAIL: (id) => `/doctors/${id}`,
+  DOCTOR_AVAILABILITY: (id) => `/doctors/${id}/availability`,
+  HOSPITALS: '/hospitals',
+  SPECIALIZATIONS: '/specializations',
+  PAYMENTS: '/payments',
+  VIDEO_SESSIONS: '/video-consultations',
+  VIDEO_SESSION_BY_APPT: (appointmentId) => `/video-consultations/appointment/${appointmentId}`,
+  DOCTOR_PORTAL_APPOINTMENTS: (doctorId) => `/doctor-portal/${doctorId}/appointments`,
+  AUTH_SESSION: '/auth/session',
   NOTIFICATIONS: '/notifications',
   EMERGENCY_CONSENT: '/emergency-card/consent',
 };
@@ -26,8 +51,33 @@ export function setAuthToken(token) {
   authToken = token;
 }
 
+export function getAuthToken() {
+  return authToken;
+}
+
 export function isRemoteEnabled() {
   return DATA_SOURCE_MODE === 'REMOTE';
+}
+
+export function getBackendIntegrationStatus() {
+  return {
+    dataSourceMode: DATA_SOURCE_MODE,
+    backendApiConfigured: isRemoteEnabled(),
+    videoCallingConfigured: Boolean(
+      VIDEO_PROVIDER_CONFIG.configured && VIDEO_PROVIDER_CONFIG.signalingUrl
+    ),
+    paymentGatewayConfigured: Boolean(PAYMENT_GATEWAY_CONFIG.configured),
+    authConfigured: isRemoteEnabled() && Boolean(authToken),
+    missingIntegrations: [
+      !isRemoteEnabled() ? 'REST API / Database backend (DATA_SOURCE_MODE is LOCAL)' : null,
+      !VIDEO_PROVIDER_CONFIG.configured
+        ? 'Real-time WebRTC / Video SDK provider (LiveKit, Daily, or Twilio token endpoint)'
+        : null,
+      !PAYMENT_GATEWAY_CONFIG.configured
+        ? 'Payment gateway checkout & webhook verification (Stripe / Razorpay)'
+        : null,
+    ].filter(Boolean),
+  };
 }
 
 export async function apiRequest(endpoint, options = {}) {

@@ -1,12 +1,5 @@
-
 import React from 'react';
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-
+import { StyleSheet, Text, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
@@ -22,6 +15,10 @@ import MedicineHistoryScreen from '../screens/MedicineHistoryScreen';
 import EditProfileScreen from '../screens/EditProfileScreen';
 import EmergencyCardScreen from '../screens/EmergencyCardScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
+import DoctorProfileScreen from '../screens/DoctorProfileScreen';
+import BookAppointmentScreen from '../screens/BookAppointmentScreen';
+import VideoConsultationScreen from '../screens/VideoConsultationScreen';
+import DoctorDashboardScreen from '../screens/DoctorDashboardScreen';
 
 import PrimaryButton from '../components/common/PrimaryButton';
 import SkeletonLoader from '../components/common/SkeletonLoader';
@@ -35,16 +32,15 @@ import OnboardingHomeScreen from '../screens/onboarding/OnboardingHomeScreen';
 
 const Stack = createNativeStackNavigator();
 
-function ExistingAppGate() {
-  const { loading, error, refreshAll } = useAppData();
+export default function AppNavigator() {
+  const { loading, error, session, refreshAll } = useAppData();
+  const reduceMotion = useReducedMotion();
 
   if (loading) {
     return (
       <View style={styles.loadingWrap}>
         <Text style={styles.loadingTitle}>MediConnect</Text>
-        <Text style={styles.loadingSub}>
-          Preparing your care summary...
-        </Text>
+        <Text style={styles.loadingSub}>Preparing your care summary...</Text>
         <SkeletonLoader rows={3} />
       </View>
     );
@@ -53,25 +49,19 @@ function ExistingAppGate() {
   if (error) {
     return (
       <View style={styles.center}>
-        <Text style={TYPOGRAPHY.h2}>
-          Unable to Load Health Data
-        </Text>
+        <Text style={TYPOGRAPHY.h2}>Unable to Load Health Data</Text>
         <Text style={styles.errorText}>{error}</Text>
         <PrimaryButton title="Try Again" onPress={refreshAll} />
       </View>
     );
   }
 
-  return <TabNavigator />;
-}
-
-export default function AppNavigator() {
-  const reduceMotion = useReducedMotion();
+  const initialRoute = session?.signedIn ? 'MainTabs' : 'FeaturesIntro';
 
   return (
     <NavigationContainer>
       <Stack.Navigator
-        initialRouteName="FeaturesIntro"
+        initialRouteName={initialRoute}
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: COLORS.background },
@@ -85,7 +75,7 @@ export default function AppNavigator() {
         <Stack.Screen name="PatientDetails" component={PatientDetailsScreen} />
         <Stack.Screen name="OnboardingHome" component={OnboardingHomeScreen} />
 
-        <Stack.Screen name="MainTabs" component={ExistingAppGate} />
+        <Stack.Screen name="MainTabs" component={TabNavigator} />
 
         <Stack.Screen name="AddMedicine" component={AddMedicineScreen} />
         <Stack.Screen name="MedicineDetails" component={MedicineDetailsScreen} />
@@ -93,6 +83,10 @@ export default function AppNavigator() {
         <Stack.Screen name="EditProfile" component={EditProfileScreen} />
         <Stack.Screen name="EmergencyCard" component={EmergencyCardScreen} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
+        <Stack.Screen name="DoctorProfile" component={DoctorProfileScreen} />
+        <Stack.Screen name="BookAppointment" component={BookAppointmentScreen} />
+        <Stack.Screen name="VideoConsultation" component={VideoConsultationScreen} />
+        <Stack.Screen name="DoctorDashboard" component={DoctorDashboardScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

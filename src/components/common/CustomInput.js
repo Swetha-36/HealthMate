@@ -14,8 +14,10 @@ export default function CustomInput({
   keyboardType = 'default',
   autoCapitalize = 'sentences',
   editable = true,
+  leftElement = null,
   rightElement = null,
   style,
+  ...inputProps
 }) {
   const [focused, setFocused] = useState(false);
 
@@ -37,6 +39,7 @@ export default function CustomInput({
           !editable && styles.inputDisabled,
         ]}
       >
+        {leftElement ? <View style={styles.leftWrap}>{leftElement}</View> : null}
         <TextInput
           value={value}
           onChangeText={onChangeText}
@@ -50,6 +53,7 @@ export default function CustomInput({
           editable={editable}
           textAlignVertical={multiline ? 'top' : 'center'}
           style={[styles.input, multiline && styles.multilineInput]}
+          {...inputProps}
         />
         {rightElement ? <View style={styles.rightWrap}>{rightElement}</View> : null}
       </View>
@@ -99,6 +103,9 @@ const styles = StyleSheet.create({
   },
   inputDisabled: {
     backgroundColor: COLORS.surfaceSubtle,
+  },
+  leftWrap: {
+    marginRight: SPACING.sm,
   },
   input: {
     flex: 1,

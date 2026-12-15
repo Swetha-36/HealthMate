@@ -114,7 +114,7 @@ export function validateAppointmentForm(appt) {
     errors.doctorName = 'Doctor name is required.';
   }
 
-  if (!appt.hospitalName || appt.hospitalName.trim().length < 2) {
+  if (appt.consultationType !== 'Video' && (!appt.hospitalName || appt.hospitalName.trim().length < 2)) {
     errors.hospitalName = 'Hospital or clinic name is required.';
   }
 
@@ -128,6 +128,35 @@ export function validateAppointmentForm(appt) {
 
   if (!appt.reason || appt.reason.trim().length < 2) {
     errors.reason = 'Please enter the reason for your appointment.';
+  }
+
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+  };
+}
+
+export function validateBookingInput(input) {
+  const errors = {};
+
+  if (!input.doctorId) {
+    errors.doctorId = 'Please select a doctor.';
+  }
+
+  if (!['In-Person', 'Video'].includes(input.consultationType)) {
+    errors.consultationType = 'Select In-Person or Video consultation.';
+  }
+
+  if (!parseLocalDate(input.date)) {
+    errors.date = 'Please select a valid appointment date.';
+  }
+
+  if (!parseTime24(input.time)) {
+    errors.time = 'Please select an available time slot.';
+  }
+
+  if (!input.reason || input.reason.trim().length < 3) {
+    errors.reason = 'Please describe your symptoms or reason for visit (min 3 characters).';
   }
 
   return {

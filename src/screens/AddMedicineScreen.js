@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
-import { Clock, Paperclip, Plus, Trash2, X } from 'lucide-react-native';
+import { Clock, Paperclip, Plus, Sparkles, Trash2, X } from 'lucide-react-native';
+import { DEMO_MEDICINE_PRESETS } from '../constants/demoData';
 import {
   COLORS,
   FOOD_INSTRUCTIONS,
@@ -64,6 +65,33 @@ export default function AddMedicineScreen({ navigation, route }) {
   const [customTimeInput, setCustomTimeInput] = useState('');
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+
+  const handleFillDemoMedicine = () => {
+    const unused =
+      DEMO_MEDICINE_PRESETS.find(
+        (preset) =>
+          !medicines.some(
+            (m) =>
+              m.status === 'Active' &&
+              m.name.toLowerCase() === preset.name.toLowerCase()
+          )
+      ) || DEMO_MEDICINE_PRESETS[0];
+
+    setForm((prev) => ({
+      ...prev,
+      name: unused.name,
+      category: unused.category,
+      dosage: unused.dosage,
+      type: unused.type,
+      frequency: unused.frequency,
+      timings: unused.timings,
+      startDate: toLocalDateString(new Date()),
+      endDate: '',
+      foodInstruction: unused.foodInstruction,
+      instructions: unused.instructions,
+    }));
+    setErrors({});
+  };
 
   const updateField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -158,6 +186,18 @@ export default function AddMedicineScreen({ navigation, route }) {
         title={isEditing ? 'Edit Medicine' : 'Add Medicine'}
         subtitle="Dosage, schedule & reminder timings"
         onBack={() => navigation.goBack()}
+        rightAction={
+          !isEditing ? (
+            <TouchableOpacity
+              onPress={handleFillDemoMedicine}
+              style={styles.demoFillBtn}
+              accessibilityRole="button"
+            >
+              <Sparkles size={14} color={COLORS.primary} />
+              <Text style={styles.demoFillText}>Fill Demo</Text>
+            </TouchableOpacity>
+          ) : null
+        }
       />
 
       <KeyboardAvoidingView
@@ -494,6 +534,20 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     fontWeight: '600',
+    color: COLORS.primary,
+  },
+  demoFillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: RADIUS.full,
+  },
+  demoFillText: {
+    fontSize: 12,
+    fontWeight: '700',
     color: COLORS.primary,
   },
 });

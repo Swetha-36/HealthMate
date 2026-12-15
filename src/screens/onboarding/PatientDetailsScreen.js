@@ -8,8 +8,10 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Activity, MapPin, Phone, User } from 'lucide-react-native';
+import { Activity, MapPin, Phone, Sparkles, User } from 'lucide-react-native';
 import { BLOOD_GROUPS, COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { DEMO_CREDENTIALS, DEMO_PROFILE_TEMPLATE } from '../../constants/demoData';
+import { profileService } from '../../services/profileService';
 import Button from '../../components/common/Button';
 import InputField from '../../components/common/InputField';
 import ChipSelector from '../../components/common/ChipSelector';
@@ -60,13 +62,19 @@ export default function PatientDetailsScreen({ navigation, route }) {
     }));
   };
 
-  const onSave = () => {
+  const onSave = async () => {
     const result = validatePatientDetails(form);
     setErrors(result.errors);
     if (!result.isValid) {
       setSubmitError('Review the highlighted fields before continuing.');
       return;
     }
+
+    await profileService.signIn({
+      email: DEMO_CREDENTIALS.email,
+      password: DEMO_CREDENTIALS.password,
+      rememberMe: true,
+    });
 
     navigation.reset({
       index: 0,
@@ -85,6 +93,29 @@ export default function PatientDetailsScreen({ navigation, route }) {
     });
   };
 
+  const fillDemoDetails = () => {
+    setForm({
+      fullName: DEMO_PROFILE_TEMPLATE.fullName,
+      dateOfBirth: DEMO_PROFILE_TEMPLATE.dateOfBirth,
+      age: ageFromDateOfBirth(DEMO_PROFILE_TEMPLATE.dateOfBirth),
+      gender: DEMO_PROFILE_TEMPLATE.gender,
+      bloodGroup: DEMO_PROFILE_TEMPLATE.bloodGroup,
+      weight: DEMO_PROFILE_TEMPLATE.weight,
+      height: DEMO_PROFILE_TEMPLATE.height,
+      systolic: '124',
+      diastolic: '78',
+      address: DEMO_PROFILE_TEMPLATE.address,
+      ec1Name: DEMO_PROFILE_TEMPLATE.emergencyContactName,
+      ec1Relationship: 'Child',
+      ec1Phone: DEMO_PROFILE_TEMPLATE.emergencyContactPhone,
+      ec2Name: '',
+      ec2Relationship: '',
+      ec2Phone: '',
+    });
+    setErrors({});
+    setSubmitError('');
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <KeyboardAvoidingView
@@ -101,6 +132,34 @@ export default function PatientDetailsScreen({ navigation, route }) {
           <Text style={styles.subtitle}>
             Help us personalize your healthcare experience by providing your basic details.
           </Text>
+
+          <View style={styles.demoRow}>
+            <Button
+              title="Fill Demo Sample Data"
+              variant="soft"
+              size="sm"
+              icon={<Sparkles size={15} color={COLORS.primary} />}
+              onPress={fillDemoDetails}
+              style={styles.demoHalfBtn}
+            />
+            <Button
+              title="Skip to Dashboard"
+              variant="outline"
+              size="sm"
+              onPress={async () => {
+                await profileService.signIn({
+                  email: DEMO_CREDENTIALS.email,
+                  password: DEMO_CREDENTIALS.password,
+                  rememberMe: true,
+                });
+                navigation.reset({
+                  index: 0,
+                  routes: [{ name: 'MainTabs' }],
+                });
+              }}
+              style={styles.demoHalfBtn}
+            />
+          </View>
 
           <View style={styles.progressCard}>
             <View style={styles.progressHeader}>
@@ -322,7 +381,15 @@ const styles = StyleSheet.create({
   subtitle: {
     ...TYPOGRAPHY.body,
     marginTop: SPACING.sm,
+    marginBottom: SPACING.md,
+  },
+  demoRow: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
     marginBottom: SPACING.lg,
+  },
+  demoHalfBtn: {
+    flex: 1,
   },
   progressCard: {
     backgroundColor: COLORS.surface,
