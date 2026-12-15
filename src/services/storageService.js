@@ -1,0 +1,61 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+export const STORAGE_KEYS = {
+  INITIALIZED: '@mediconnect/initialized_v1',
+  PROFILE: '@mediconnect/profile_v1',
+  MEDICINES: '@mediconnect/medicines_v1',
+  INTAKES: '@mediconnect/intakes_v1',
+  DOCUMENTS: '@mediconnect/documents_v1',
+  APPOINTMENTS: '@mediconnect/appointments_v1',
+  NOTIFICATIONS: '@mediconnect/notifications_v1',
+  EMERGENCY_CARD: '@mediconnect/emergency_card_v1',
+};
+
+export const storageService = {
+  async getItem(key, fallback = null) {
+    try {
+      const raw = await AsyncStorage.getItem(key);
+      if (raw === null || raw === undefined) return fallback;
+      return JSON.parse(raw);
+    } catch (error) {
+      console.warn(`Storage read error for ${key}:`, error);
+      return fallback;
+    }
+  },
+
+  async setItem(key, value) {
+    try {
+      await AsyncStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (error) {
+      console.error(`Storage write error for ${key}:`, error);
+      throw error;
+    }
+  },
+
+  async removeItem(key) {
+    try {
+      await AsyncStorage.removeItem(key);
+      return true;
+    } catch (error) {
+      console.error(`Storage remove error for ${key}:`, error);
+      throw error;
+    }
+  },
+
+  async clearAll() {
+    try {
+      const keys = Object.values(STORAGE_KEYS);
+      await AsyncStorage.multiRemove(keys);
+      return true;
+    } catch (error) {
+      console.error('Storage clear error:', error);
+      throw error;
+    }
+  },
+};
+
+export function createEntityId(prefix = 'mc') {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now()}_${rand}`;
+}

@@ -1,0 +1,173 @@
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import * as Notifications from 'expo-notifications';
+import { ensureSeedData } from '../services/seedService';
+import { profileService } from '../services/profileService';
+import { medicineService } from '../services/medicineService';
+import { documentService } from '../services/documentService';
+import { appointmentService } from '../services/appointmentService';
+import { notificationService } from '../services/notificationService';
+import { toLocalDateString } from '../utils/dateUtils';
+
+const AppDataContext = createContext(null);
+
+export function AppDataProvider({ children }) {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const [profile, setProfile] = useState(null);
+  const [emergencySettings, setEmergencySettings] = useState(null);
+  const [medicines, setMedicines] = useState([]);
+  const [todaySchedule, setTodaySchedule] = useState([]);
+  const [documents, setDocuments] = useState([]);
+  const [appointments, setAppointments] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [notificationPermission, setNotificationPermission] = useState({
+    granted: false,
+    status: 'undetermined',
+    canAskAgain: true,
+  });
+
+  const refreshAll = useCallback(async () => {
+    try {
+      setError(null);
+      const todayStr = toLocalDateString(new Date());
+      await medicineService.reconcileMissedAndUnconfirmedAlerts();
+
+      const [
+        loadedProfile,
+        loadedEmergency,
+        loadedMedicines,
+        loadedTodaySchedule,
+        loadedDocuments,
+        loadedAppointments,
+        loadedNotifications,
+        permStatus,
+      ] = await Promise.all([
+        profileService.getProfile(),
+        profileService.getEmergencyCardSettings(),
+        medicineService.getMedicines(),
+        medicineService.getScheduleForDate(todayStr),
+        documentService.getDocuments(),
+        appointmentService.getAppointments(),
+        notificationService.getNotifications(),
+        notificationService.getPermissionStatus(),
+      ]);
+
+      setProfile(loadedProfile);
+      setEmergencySettings(loadedEmergency);
+      setMedicines(loadedMedicines);
+      setTodaySchedule(loadedTodaySchedule);
+      setDocuments(loadedDocuments);
+      setAppointments(appointmentService.sortAppointments(loadedAppointments));
+      setNotifications(loadedNotifications);
+      setNotificationPermission(permStatus);
+    } catch (err) {
+      console.error('Failed to load app data:', err);
+      setError(err.message || 'Unable to load health data.');
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    async function bootstrap() {
+      try {
+        setLoading(true);
+        await ensureSeedData();
+        const perm = await notificationService.requestPermissions();
+        if (active) setNotificationPermission(perm);
+
+        if (perm.granted) {
+          const meds = await medicineService.getMedicines();
+          for (const med of meds) {
+            if (med.status === 'Active' && (!med.notificationIds || med.notificationIds.length === 0)) {
+              await medicineService.updateMedicine(med.id, med);
+            }
+          }
+        }
+
+        if (active) {
+          await refreshAll();
+        }
+      } catch (err) {
+        if (active) setError(err.message || 'Initialization failed.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    bootstrap();
+
+    // Record received reminders as unconfirmed/unread without marking Taken
+    const receiveSub = Notifications.addNotificationReceivedListener(async (notification) => {
+      const content = notification?.request?.content;
+      const data = content?.data || {};
+      await notificationService.addNotification({
+        type: data.type || 'MEDICINE_REMINDER',
+        title: content?.title || 'Medicine Reminder',
+        body: content?.body || 'Please confirm your scheduled dose.',
+        relatedId: data.medicineId || data.appointmentId || null,
+        meta: data,
+      });
+      if (active) {
+        const updatedNotifs = await notificationService.getNotifications();
+        setNotifications(updatedNotifs);
+      }
+    });
+
+    const responseSub = Notifications.addNotificationResponseReceivedListener(async () => {
+      if (active) {
+        await refreshAll();
+      }
+    });
+
+    return () => {
+      active = false;
+      receiveSub.remove();
+      responseSub.remove();
+    };
+  }, [refreshAll]);
+
+  const requestNotificationAccess = useCallback(async () => {
+    const perm = await notificationService.requestPermissions();
+    setNotificationPermission(perm);
+    if (perm.granted) {
+      const meds = await medicineService.getMedicines();
+      for (const med of meds) {
+        if (med.status === 'Active') {
+          await medicineService.updateMedicine(med.id, med);
+        }
+      }
+      await refreshAll();
+    }
+    return perm;
+  }, [refreshAll]);
+
+  const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
+
+  const value = {
+    loading,
+    error,
+    profile,
+    emergencySettings,
+    medicines,
+    todaySchedule,
+    documents,
+    appointments,
+    notifications,
+    unreadNotificationsCount,
+    notificationPermission,
+    refreshAll,
+    requestNotificationAccess,
+  };
+
+  return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
+}
+
+export function useAppData() {
+  const ctx = useContext(AppDataContext);
+  if (!ctx) {
+    throw new Error('useAppData must be used inside AppDataProvider');
+  }
+  return ctx;
+}

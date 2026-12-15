@@ -1,0 +1,101 @@
+import { API_ENDPOINTS, apiRequest, isRemoteEnabled } from './apiClient';
+import { STORAGE_KEYS, storageService } from './storageService';
+import { calculateAge } from '../utils/dateUtils';
+import { validateProfileForm } from '../utils/validators';
+import { notificationService } from './notificationService';
+
+export const profileService = {
+  async getProfile() {
+    if (isRemoteEnabled()) {
+      return apiRequest(API_ENDPOINTS.PROFILE);
+    }
+    const profile = await storageService.getItem(STORAGE_KEYS.PROFILE, null);
+    if (!profile) return null;
+    return {
+      ...profile,
+      age: calculateAge(profile.dateOfBirth),
+    };
+  },
+
+  async saveProfile(profileInput, { notifyChange = true } = {}) {
+    const validation = validateProfileForm(profileInput);
+    if (!validation.isValid) {
+      const err = new Error('Validation failed');
+      err.validationErrors = validation.errors;
+      throw err;
+    }
+
+    const sanitized = {
+      id: profileInput.id || 'patient_primary',
+      fullName: profileInput.fullName.trim(),
+      dateOfBirth: profileInput.dateOfBirth.trim(),
+      age: calculateAge(profileInput.dateOfBirth.trim()),
+      gender: profileInput.gender,
+      phone: profileInput.phone.trim(),
+      email: (profileInput.email || '').trim(),
+      photoUri: profileInput.photoUri || null,
+      bloodGroup: profileInput.bloodGroup,
+      height: profileInput.height ? String(profileInput.height).trim() : '',
+      weight: profileInput.weight ? String(profileInput.weight).trim() : '',
+      address: (profileInput.address || '').trim(),
+      emergencyContactName: profileInput.emergencyContactName.trim(),
+      emergencyContactRelation: (profileInput.emergencyContactRelation || '').trim(),
+      emergencyContactPhone: profileInput.emergencyContactPhone.trim(),
+      allergies: (profileInput.allergies || '').trim(),
+      conditions: (profileInput.conditions || '').trim(),
+      emergencyInstructions: (profileInput.emergencyInstructions || '').trim(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (isRemoteEnabled()) {
+      return apiRequest(API_ENDPOINTS.PROFILE, {
+        method: 'PUT',
+        body: JSON.stringify(sanitized),
+      });
+    }
+
+    await storageService.setItem(STORAGE_KEYS.PROFILE, sanitized);
+
+    if (notifyChange) {
+      await notificationService.addNotification({
+        type: 'PROFILE',
+        title: 'Medical Profile Updated',
+        body: 'Your patient health profile and emergency contact details were saved.',
+        relatedId: sanitized.id,
+      });
+    }
+
+    return sanitized;
+  },
+
+  async getEmergencyCardSettings() {
+    const existing = await storageService.getItem(STORAGE_KEYS.EMERGENCY_CARD, null);
+    if (existing) return existing;
+    const defaultSettings = {
+      consentGranted: true,
+      consentUpdatedAt: new Date().toISOString(),
+      includeEmergencyContact: true,
+      includeAllergiesAndConditions: true,
+      includeInstructions: true,
+      accessToken: `MC-EMG-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+    };
+    await storageService.setItem(STORAGE_KEYS.EMERGENCY_CARD, defaultSettings);
+    return defaultSettings;
+  },
+
+  async updateEmergencyCardSettings(patch) {
+    const current = await this.getEmergencyCardSettings();
+    const next = {
+      ...current,
+      ...patch,
+      consentUpdatedAt: new Date().toISOString(),
+    };
+    await storageService.setItem(STORAGE_KEYS.EMERGENCY_CARD, next);
+    return next;
+  },
+
+  async regenerateEmergencyToken() {
+    const token = `MC-EMG-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    return this.updateEmergencyCardSettings({ accessToken: token });
+  },
+};

@@ -1,0 +1,500 @@
+import React, { useState } from 'react';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import * as DocumentPicker from 'expo-document-picker';
+import { Clock, Paperclip, Plus, Trash2, X } from 'lucide-react-native';
+import {
+  COLORS,
+  FOOD_INSTRUCTIONS,
+  MEDICINE_CATEGORIES,
+  MEDICINE_FREQUENCIES,
+  MEDICINE_TYPES,
+  RADIUS,
+  SPACING,
+  TYPOGRAPHY,
+} from '../constants/theme';
+import { useAppData } from '../hooks/useAppData';
+import { medicineService } from '../services/medicineService';
+import {
+  formatTime12h,
+  getDefaultTimingsForFrequency,
+  parseTime24,
+  toLocalDateString,
+} from '../utils/dateUtils';
+import ScreenHeader from '../components/common/ScreenHeader';
+import InputField from '../components/common/InputField';
+import ChipSelector from '../components/common/ChipSelector';
+import Button from '../components/common/Button';
+import Card from '../components/common/Card';
+
+const QUICK_TIMES = ['07:00', '08:00', '09:00', '13:00', '14:00', '20:00', '21:30'];
+
+export default function AddMedicineScreen({ navigation, route }) {
+  const { medicines, refreshAll } = useAppData();
+  const editMedicineId = route?.params?.medicineId;
+  const existingMedicine = editMedicineId
+    ? medicines.find((m) => m.id === editMedicineId)
+    : null;
+  const isEditing = Boolean(existingMedicine);
+
+  const [form, setForm] = useState({
+    name: existingMedicine?.name || '',
+    category: existingMedicine?.category || 'Diabetes',
+    dosage: existingMedicine?.dosage || '',
+    type: existingMedicine?.type || 'Tablet',
+    frequency: existingMedicine?.frequency || 'Once daily',
+    timings: existingMedicine?.timings || ['08:00'],
+    startDate: existingMedicine?.startDate || toLocalDateString(new Date()),
+    endDate: existingMedicine?.endDate || '',
+    foodInstruction: existingMedicine?.foodInstruction || 'After food',
+    instructions: existingMedicine?.instructions || '',
+    prescriptionAttachment: existingMedicine?.prescriptionAttachment || null,
+  });
+
+  const [customTimeInput, setCustomTimeInput] = useState('');
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  const updateField = (key, value) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    if (errors[key]) {
+      setErrors((prev) => ({ ...prev, [key]: null }));
+    }
+  };
+
+  const handleFrequencyChange = (freq) => {
+    const preset = getDefaultTimingsForFrequency(freq);
+    setForm((prev) => ({
+      ...prev,
+      frequency: freq,
+      timings: freq === 'Custom' ? prev.timings : preset,
+    }));
+    if (errors.timings) setErrors((prev) => ({ ...prev, timings: null }));
+  };
+
+  const addTiming = (timeValue) => {
+    const parsed = parseTime24(timeValue);
+    if (!parsed) {
+      setErrors((prev) => ({
+        ...prev,
+        timings: 'Enter time in 24-hour HH:mm format (e.g. 08:30 or 20:00).',
+      }));
+      return;
+    }
+    if (form.timings.includes(parsed.normalized)) {
+      setCustomTimeInput('');
+      return;
+    }
+    const next = [...form.timings, parsed.normalized].sort();
+    updateField('timings', next);
+    setCustomTimeInput('');
+  };
+
+  const removeTiming = (timeValue) => {
+    const next = form.timings.filter((t) => t !== timeValue);
+    updateField('timings', next);
+  };
+
+  const handleAttachPrescription = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/*'],
+        copyToCacheDirectory: true,
+      });
+      if (!result.canceled && result.assets?.[0]) {
+        const asset = result.assets[0];
+        updateField('prescriptionAttachment', {
+          uri: asset.uri,
+          name: asset.name,
+          mimeType: asset.mimeType || 'application/octet-stream',
+          size: asset.size || null,
+        });
+      }
+    } catch (err) {
+      Alert.alert('Attachment Error', err.message || 'Could not pick prescription file.');
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      if (isEditing) {
+        await medicineService.updateMedicine(existingMedicine.id, form);
+      } else {
+        await medicineService.addMedicine(form);
+      }
+      await refreshAll();
+      Alert.alert(
+        isEditing ? 'Medicine Updated' : 'Medicine Added',
+        `${form.name} has been saved and daily reminders have been updated.`,
+        [{ text: 'OK', onPress: () => navigation.goBack() }]
+      );
+    } catch (err) {
+      if (err.validationErrors) {
+        setErrors(err.validationErrors);
+        Alert.alert('Check Form', 'Please review the highlighted fields.');
+      } else {
+        Alert.alert('Error', err.message || 'Unable to save medicine.');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <ScreenHeader
+        title={isEditing ? 'Edit Medicine' : 'Add Medicine'}
+        subtitle="Set dosage, schedule & reminders"
+        onBack={() => navigation.goBack()}
+      />
+
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          style={styles.container}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Text style={styles.sectionTitle}>Medicine Details</Text>
+          <Card style={styles.card}>
+            <InputField
+              label="Medicine Name"
+              required
+              value={form.name}
+              onChangeText={(v) => updateField('name', v)}
+              placeholder="e.g. Metformin HCl"
+              error={errors.name}
+            />
+
+            <ChipSelector
+              label="Category"
+              options={MEDICINE_CATEGORIES}
+              selectedValue={form.category}
+              onSelect={(v) => updateField('category', v)}
+              horizontal
+            />
+
+            <InputField
+              label="Dosage"
+              required
+              value={form.dosage}
+              onChangeText={(v) => updateField('dosage', v)}
+              placeholder="e.g. 1 tablet (500 mg) or 5 ml"
+              error={errors.dosage}
+            />
+
+            <ChipSelector
+              label="Medicine Type"
+              required
+              options={MEDICINE_TYPES}
+              selectedValue={form.type}
+              onSelect={(v) => updateField('type', v)}
+              error={errors.type}
+              style={{ marginBottom: 0 }}
+            />
+          </Card>
+
+          <Text style={styles.sectionTitle}>Schedule & Timings</Text>
+          <Card style={styles.card}>
+            <ChipSelector
+              label="Frequency"
+              required
+              options={MEDICINE_FREQUENCIES}
+              selectedValue={form.frequency}
+              onSelect={handleFrequencyChange}
+            />
+
+            <Text style={styles.label}>
+              Scheduled Timings <Text style={styles.required}>*</Text>
+            </Text>
+
+            <View style={styles.timingsList}>
+              {form.timings.map((t) => (
+                <View key={t} style={styles.timePill}>
+                  <Clock size={14} color={COLORS.primary} />
+                  <Text style={styles.timePillText}>{formatTime12h(t)}</Text>
+                  <TouchableOpacity
+                    onPress={() => removeTiming(t)}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  >
+                    <X size={14} color={COLORS.textMuted} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+
+            <View style={styles.addTimeRow}>
+              <View style={styles.timeInputWrap}>
+                <InputField
+                  value={customTimeInput}
+                  onChangeText={setCustomTimeInput}
+                  placeholder="Add time (HH:mm, e.g. 18:30)"
+                  style={{ marginBottom: 0 }}
+                />
+              </View>
+              <TouchableOpacity
+                onPress={() => addTiming(customTimeInput)}
+                style={styles.addTimeBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Add scheduled time"
+              >
+                <Plus size={18} color={COLORS.textInverse} />
+                <Text style={styles.addTimeBtnText}>Add</Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.quickTimeLabel}>Quick time presets:</Text>
+            <View style={styles.quickTimesWrap}>
+              {QUICK_TIMES.map((qt) => {
+                const alreadyAdded = form.timings.includes(qt);
+                return (
+                  <TouchableOpacity
+                    key={qt}
+                    onPress={() => addTiming(qt)}
+                    style={[
+                      styles.quickTimeChip,
+                      alreadyAdded && styles.quickTimeChipActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.quickTimeText,
+                        alreadyAdded && styles.quickTimeTextActive,
+                      ]}
+                    >
+                      {formatTime12h(qt)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {errors.timings ? (
+              <Text style={styles.errorText}>{errors.timings}</Text>
+            ) : null}
+
+            <View style={styles.dateRow}>
+              <InputField
+                label="Start Date"
+                required
+                value={form.startDate}
+                onChangeText={(v) => updateField('startDate', v)}
+                placeholder="YYYY-MM-DD"
+                error={errors.startDate}
+                style={styles.dateInput}
+              />
+              <InputField
+                label="End Date (Optional)"
+                value={form.endDate}
+                onChangeText={(v) => updateField('endDate', v)}
+                placeholder="YYYY-MM-DD"
+                error={errors.endDate}
+                style={styles.dateInput}
+              />
+            </View>
+          </Card>
+
+          <Text style={styles.sectionTitle}>Instructions & Prescription</Text>
+          <Card style={styles.card}>
+            <ChipSelector
+              label="Food Instruction"
+              options={FOOD_INSTRUCTIONS}
+              selectedValue={form.foodInstruction}
+              onSelect={(v) => updateField('foodInstruction', v)}
+            />
+
+            <InputField
+              label="Additional Instructions"
+              value={form.instructions}
+              onChangeText={(v) => updateField('instructions', v)}
+              placeholder="e.g. Take with a full glass of water"
+              multiline
+            />
+
+            <Text style={styles.label}>Prescription Attachment (Optional)</Text>
+            {form.prescriptionAttachment ? (
+              <View style={styles.attachmentBox}>
+                <Paperclip size={16} color={COLORS.primary} />
+                <Text style={styles.attachmentName} numberOfLines={1}>
+                  {form.prescriptionAttachment.name}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => updateField('prescriptionAttachment', null)}
+                >
+                  <Trash2 size={16} color={COLORS.danger} />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <Button
+                title="Attach Prescription File"
+                variant="outline"
+                size="sm"
+                icon={<Paperclip size={16} color={COLORS.primary} />}
+                onPress={handleAttachPrescription}
+              />
+            )}
+          </Card>
+
+          <Button
+            title={isEditing ? 'Update Medicine' : 'Save Medicine'}
+            onPress={handleSave}
+            loading={saving}
+          />
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+  },
+  flex: {
+    flex: 1,
+  },
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  scrollContent: {
+    padding: SPACING.lg,
+    paddingBottom: SPACING.xxxl,
+  },
+  sectionTitle: {
+    ...TYPOGRAPHY.h3,
+    marginBottom: SPACING.sm,
+    marginLeft: 2,
+  },
+  card: {
+    marginBottom: SPACING.xl,
+  },
+  label: {
+    ...TYPOGRAPHY.label,
+    marginBottom: 8,
+  },
+  required: {
+    color: COLORS.danger,
+  },
+  timingsList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: SPACING.md,
+  },
+  timePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: COLORS.primaryLight,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    gap: 6,
+  },
+  timePillText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.primary,
+  },
+  addTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: SPACING.sm,
+  },
+  timeInputWrap: {
+    flex: 1,
+  },
+  addTimeBtn: {
+    height: 48,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  addTimeBtnText: {
+    color: COLORS.textInverse,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  quickTimeLabel: {
+    fontSize: 12,
+    color: COLORS.textMuted,
+    marginBottom: 6,
+  },
+  quickTimesWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: SPACING.md,
+  },
+  quickTimeChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  quickTimeChipActive: {
+    backgroundColor: COLORS.secondaryLight,
+    borderColor: COLORS.secondary,
+  },
+  quickTimeText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
+  },
+  quickTimeTextActive: {
+    color: COLORS.secondaryDark,
+    fontWeight: '700',
+  },
+  errorText: {
+    fontSize: 12,
+    color: COLORS.danger,
+    fontWeight: '500',
+    marginBottom: SPACING.md,
+  },
+  dateRow: {
+    flexDirection: 'row',
+    gap: SPACING.md,
+    marginTop: SPACING.xs,
+  },
+  dateInput: {
+    flex: 1,
+    marginBottom: 0,
+  },
+  attachmentBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.primarySoft,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    gap: 8,
+  },
+  attachmentName: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.primary,
+  },
+});
