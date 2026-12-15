@@ -2,11 +2,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const STORAGE_KEYS = {
   INITIALIZED: '@mediconnect/initialized_v1',
+  DOCTORS_SEEDED: '@mediconnect/doctors_seeded_v1',
   PROFILE: '@mediconnect/profile_v1',
   MEDICINES: '@mediconnect/medicines_v1',
   INTAKES: '@mediconnect/intakes_v1',
   DOCUMENTS: '@mediconnect/documents_v1',
   APPOINTMENTS: '@mediconnect/appointments_v1',
+  DOCTORS: '@mediconnect/doctors_v1',
+  HOSPITALS: '@mediconnect/hospitals_v1',
+  RECENT_SEARCHES: '@mediconnect/recent_searches_v1',
+  VIDEO_SESSIONS: '@mediconnect/video_sessions_v1',
+  PAYMENTS: '@mediconnect/payments_v1',
+  AUTH_SESSION: '@mediconnect/auth_session_v1',
   NOTIFICATIONS: '@mediconnect/notifications_v1',
   EMERGENCY_CARD: '@mediconnect/emergency_card_v1',
   PREFERENCES: '@mediconnect/preferences_v1',

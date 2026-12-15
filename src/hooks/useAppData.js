@@ -1,10 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import * as Notifications from 'expo-notifications';
-import { ensureSeedData } from '../services/seedService';
+import { ensureDoctorCatalogSeeded, ensureSeedData } from '../services/seedService';
 import { profileService } from '../services/profileService';
 import { medicineService } from '../services/medicineService';
 import { documentService } from '../services/documentService';
 import { appointmentService } from '../services/appointmentService';
+import { doctorService } from '../services/doctorService';
+import { authSessionService } from '../services/authSessionService';
 import { notificationService } from '../services/notificationService';
 import { toLocalDateString } from '../utils/dateUtils';
 
@@ -20,6 +22,8 @@ export function AppDataProvider({ children }) {
   const [todaySchedule, setTodaySchedule] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [appointments, setAppointments] = useState([]);
+  const [doctors, setDoctors] = useState([]);
+  const [session, setSession] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [preferences, setPreferences] = useState({
     medicineReminders: true,
@@ -47,6 +51,8 @@ export function AppDataProvider({ children }) {
         loadedTodaySchedule,
         loadedDocuments,
         loadedAppointments,
+        loadedDoctors,
+        loadedSession,
         loadedNotifications,
         loadedPreferences,
         permStatus,
@@ -57,6 +63,8 @@ export function AppDataProvider({ children }) {
         medicineService.getScheduleForDate(todayStr),
         documentService.getDocuments(),
         appointmentService.getAppointments(),
+        doctorService.getDoctors(),
+        authSessionService.getSession(),
         notificationService.getNotifications(),
         profileService.getAppPreferences(),
         notificationService.getPermissionStatus(),
@@ -68,6 +76,8 @@ export function AppDataProvider({ children }) {
       setTodaySchedule(loadedTodaySchedule);
       setDocuments(loadedDocuments);
       setAppointments(appointmentService.sortAppointments(loadedAppointments));
+      setDoctors(loadedDoctors);
+      setSession(loadedSession);
       setNotifications(loadedNotifications);
       setPreferences(loadedPreferences);
       setNotificationPermission(permStatus);
@@ -84,6 +94,7 @@ export function AppDataProvider({ children }) {
       try {
         setLoading(true);
         await ensureSeedData();
+        await ensureDoctorCatalogSeeded();
         const perm = await notificationService.requestPermissions();
         if (active) setNotificationPermission(perm);
 
@@ -170,6 +181,8 @@ export function AppDataProvider({ children }) {
     todaySchedule,
     documents,
     appointments,
+    doctors,
+    session,
     notifications,
     preferences,
     unreadNotificationsCount,

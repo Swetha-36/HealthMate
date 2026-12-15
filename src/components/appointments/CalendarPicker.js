@@ -7,12 +7,15 @@ import { pad2, parseLocalDate, toLocalDateString } from '../../utils/dateUtils';
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 /**
- * Clean native calendar-based date picker supporting marked appointment dates.
+ * Native calendar-based date picker supporting marked dates and disabled constraints.
  */
 export default function CalendarPicker({
   selectedDate,
   onSelectDate,
   markedDates = [],
+  minDate = null,
+  disabledWeekdays = [],
+  disabledDates = [],
   style,
 }) {
   const initialDate = parseLocalDate(selectedDate) || new Date();
@@ -20,6 +23,8 @@ export default function CalendarPicker({
   const [cursorMonth, setCursorMonth] = useState(initialDate.getMonth());
 
   const markedSet = useMemo(() => new Set(markedDates), [markedDates]);
+  const disabledWeekdaySet = useMemo(() => new Set(disabledWeekdays), [disabledWeekdays]);
+  const disabledDateSet = useMemo(() => new Set(disabledDates), [disabledDates]);
   const todayStr = toLocalDateString(new Date());
 
   const cells = useMemo(() => {
@@ -33,6 +38,13 @@ export default function CalendarPicker({
     }
     for (let d = 1; d <= daysInMonth; d += 1) {
       const dateStr = `${cursorYear}-${pad2(cursorMonth + 1)}-${pad2(d)}`;
+      const weekday = new Date(cursorYear, cursorMonth, d).getDay();
+      const isBeforeMin = minDate ? dateStr < minDate : false;
+      const isDisabled =
+        isBeforeMin ||
+        disabledWeekdaySet.has(weekday) ||
+        disabledDateSet.has(dateStr);
+
       list.push({
         key: dateStr,
         day: d,
@@ -40,10 +52,20 @@ export default function CalendarPicker({
         hasMarker: markedSet.has(dateStr),
         isToday: dateStr === todayStr,
         isSelected: dateStr === selectedDate,
+        isDisabled,
       });
     }
     return list;
-  }, [cursorYear, cursorMonth, markedSet, todayStr, selectedDate]);
+  }, [
+    cursorYear,
+    cursorMonth,
+    markedSet,
+    disabledWeekdaySet,
+    disabledDateSet,
+    minDate,
+    todayStr,
+    selectedDate,
+  ]);
 
   const monthTitle = new Date(cursorYear, cursorMonth, 1).toLocaleDateString('en-US', {
     month: 'long',
@@ -106,13 +128,16 @@ export default function CalendarPicker({
           return (
             <TouchableOpacity
               key={cell.key}
+              disabled={cell.isDisabled}
               onPress={() => onSelectDate(cell.dateStr)}
               accessibilityRole="button"
               accessibilityLabel={`Select ${cell.dateStr}`}
+              accessibilityState={{ disabled: cell.isDisabled, selected: cell.isSelected }}
               style={[
                 styles.dayCell,
                 cell.isToday && !cell.isSelected && styles.todayCell,
                 cell.isSelected && styles.selectedCell,
+                cell.isDisabled && styles.disabledCell,
               ]}
             >
               <Text
@@ -120,11 +145,12 @@ export default function CalendarPicker({
                   styles.dayText,
                   cell.isToday && !cell.isSelected && styles.todayText,
                   cell.isSelected && styles.selectedText,
+                  cell.isDisabled && styles.disabledText,
                 ]}
               >
                 {cell.day}
               </Text>
-              {cell.hasMarker ? (
+              {cell.hasMarker && !cell.isDisabled ? (
                 <View
                   style={[
                     styles.markerDot,
@@ -198,6 +224,9 @@ const styles = StyleSheet.create({
   selectedCell: {
     backgroundColor: COLORS.primary,
   },
+  disabledCell: {
+    opacity: 0.35,
+  },
   dayText: {
     fontSize: 13,
     fontWeight: '600',
@@ -211,6 +240,9 @@ const styles = StyleSheet.create({
   selectedText: {
     color: COLORS.textInverse,
     fontWeight: '700',
+  },
+  disabledText: {
+    color: COLORS.textMuted,
   },
   markerDot: {
     width: 4,

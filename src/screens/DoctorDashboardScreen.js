@@ -1,0 +1,605 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  Building2,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  ShieldCheck,
+  Stethoscope,
+  UserCheck,
+  Video,
+} from 'lucide-react-native';
+import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { useAppData } from '../hooks/useAppData';
+import { authSessionService } from '../services/authSessionService';
+import { appointmentService } from '../services/appointmentService';
+import { doctorService } from '../services/doctorService';
+import { formatDisplayDate, formatTime12h } from '../utils/dateUtils';
+import AppHeader from '../components/common/AppHeader';
+import StatusBadge from '../components/common/StatusBadge';
+import EmptyState from '../components/common/EmptyState';
+import PrimaryButton from '../components/common/PrimaryButton';
+import SecondaryButton from '../components/common/SecondaryButton';
+
+const TABS = [
+  { key: 'video', label: 'Video Consults' },
+  { key: 'upcoming', label: 'All Upcoming' },
+  { key: 'history', label: 'Past / Cancelled' },
+  { key: 'availability', label: 'Availability' },
+];
+
+export default function DoctorDashboardScreen({ navigation }) {
+  const { doctors, profile, refreshAll } = useAppData();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 768;
+
+  const [selectedDoctorId, setSelectedDoctorId] = useState(null);
+  const [doctorAppointments, setDoctorAppointments] = useState([]);
+  const [activeTab, setActiveTab] = useState('video');
+  const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState(null);
+
+  const selectedDoctor =
+    doctors.find((d) => d.id === selectedDoctorId) ||
+    doctors.find((d) => d.id === 'doc_amara_vance') ||
+    doctors[0] ||
+    null;
+
+  const authorizeAndLoad = useCallback(async (targetDoc) => {
+    if (!targetDoc) {
+      setLoading(false);
+      return;
+    }
+    setAuthError(null);
+    try {
+      await authSessionService.setDoctorSession({
+        doctorId: targetDoc.id,
+        doctorName: targetDoc.fullName,
+      });
+      const list = await appointmentService.getDoctorAppointments(targetDoc.id);
+      setDoctorAppointments(list);
+    } catch (err) {
+      setAuthError(err.message || 'Unable to authorize clinician dashboard.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!selectedDoctor) return undefined;
+    let active = true;
+    authSessionService
+      .setDoctorSession({
+        doctorId: selectedDoctor.id,
+        doctorName: selectedDoctor.fullName,
+      })
+      .then(() => appointmentService.getDoctorAppointments(selectedDoctor.id))
+      .then((list) => {
+        if (active) {
+          setAuthError(null);
+          setDoctorAppointments(list);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setAuthError(err.message || 'Unable to authorize clinician dashboard.');
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedDoctor]);
+
+  const handleExitDoctorPortal = async () => {
+    await authSessionService.setPatientSession({
+      userId: profile?.id || 'patient_primary',
+      displayName: profile?.fullName || 'Eleanor Vance',
+    });
+    await refreshAll();
+    navigation.goBack();
+  };
+
+  const handleMarkCompleted = async (apptId) => {
+    await appointmentService.updateAppointmentStatus(apptId, 'Completed');
+    await refreshAll();
+    if (selectedDoctor) await authorizeAndLoad(selectedDoctor);
+  };
+
+  const handleToggleConsultationMode = async (mode) => {
+    if (!selectedDoctor) return;
+    const currentModes = selectedDoctor.consultationTypes || ['In-Person'];
+    const exists = currentModes.includes(mode);
+    const nextModes = exists
+      ? currentModes.filter((m) => m !== mode)
+      : [...currentModes, mode];
+    if (nextModes.length === 0) {
+      Alert.alert('Required', 'At least one consultation mode must stay enabled.');
+      return;
+    }
+    await doctorService.updateDoctorAvailability(selectedDoctor.id, {
+      consultationTypes: nextModes,
+    });
+    await refreshAll();
+  };
+
+  const filteredAppointments = doctorAppointments.filter((a) => {
+    if (activeTab === 'video') {
+      return a.consultationType === 'Video' && a.status === 'Upcoming';
+    }
+    if (activeTab === 'upcoming') {
+      return a.status === 'Upcoming';
+    }
+    if (activeTab === 'history') {
+      return a.status !== 'Upcoming';
+    }
+    return false;
+  });
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <AppHeader
+        title="Doctor Dashboard"
+        subtitle="Scheduled consultations & telehealth queue"
+        onBack={handleExitDoctorPortal}
+        rightAction={
+          <TouchableOpacity
+            onPress={handleExitDoctorPortal}
+            style={styles.patientSwitchBtn}
+          >
+            <Text style={styles.patientSwitchText}>Patient View</Text>
+          </TouchableOpacity>
+        }
+      />
+
+      <View style={[styles.container, isWide && styles.containerWide]}>
+        {/* Clinician Role Selector & Auth Status */}
+        <View style={styles.clinicianBar}>
+          <View style={styles.authHeader}>
+            <ShieldCheck size={15} color={COLORS.primary} />
+            <Text style={styles.authLabel}>
+              Authorized Clinician Scope (Demo Role Switcher)
+            </Text>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.docSelectorScroll}
+          >
+            {doctors.map((doc) => {
+              const active = selectedDoctor?.id === doc.id;
+              return (
+                <TouchableOpacity
+                  key={doc.id}
+                  onPress={() => setSelectedDoctorId(doc.id)}
+                  style={[styles.docChip, active && styles.docChipActive]}
+                >
+                  <Text
+                    style={[styles.docChipText, active && styles.docChipTextActive]}
+                  >
+                    {doc.fullName}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        {/* Dashboard Tabs */}
+        <View style={styles.tabsRow}>
+          {TABS.map((t) => {
+            const active = activeTab === t.key;
+            return (
+              <TouchableOpacity
+                key={t.key}
+                onPress={() => setActiveTab(t.key)}
+                style={[styles.tabBtn, active && styles.tabBtnActive]}
+              >
+                <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                  {t.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {loading ? (
+          <View style={styles.center}>
+            <ActivityIndicator size="large" color={COLORS.primary} />
+          </View>
+        ) : authError ? (
+          <View style={styles.center}>
+            <EmptyState
+              icon={<ShieldCheck size={24} color={COLORS.danger} />}
+              title="Authorization Required"
+              message={authError}
+            />
+          </View>
+        ) : activeTab === 'availability' && selectedDoctor ? (
+          <ScrollView contentContainerStyle={styles.listContent}>
+            <View style={styles.availCard}>
+              <Text style={TYPOGRAPHY.h2}>{selectedDoctor.fullName}</Text>
+              <Text style={styles.availSub}>
+                {selectedDoctor.specialization} • {selectedDoctor.hospitalName}
+              </Text>
+
+              <View style={styles.toggleRow}>
+                <View style={styles.toggleInfo}>
+                  <Building2 size={18} color={COLORS.primary} />
+                  <View>
+                    <Text style={TYPOGRAPHY.h3}>In-Person Consultations</Text>
+                    <Text style={styles.toggleDesc}>
+                      Fee: ${selectedDoctor.inPersonFee}
+                    </Text>
+                  </View>
+                </View>
+                <Switch
+                  value={selectedDoctor.consultationTypes?.includes('In-Person')}
+                  onValueChange={() => handleToggleConsultationMode('In-Person')}
+                  trackColor={{ false: COLORS.border, true: COLORS.primary }}
+                />
+              </View>
+
+              <View style={styles.toggleRow}>
+                <View style={styles.toggleInfo}>
+                  <Video size={18} color={COLORS.secondaryDark} />
+                  <View>
+                    <Text style={TYPOGRAPHY.h3}>Video Consultations</Text>
+                    <Text style={styles.toggleDesc}>
+                      Fee: ${selectedDoctor.videoFee ?? selectedDoctor.inPersonFee}
+                    </Text>
+                  </View>
+                </View>
+                <Switch
+                  value={selectedDoctor.consultationTypes?.includes('Video')}
+                  onValueChange={() => handleToggleConsultationMode('Video')}
+                  trackColor={{ false: COLORS.border, true: COLORS.primary }}
+                />
+              </View>
+
+              <View style={styles.slotsSection}>
+                <Text style={TYPOGRAPHY.label}>Configured Daily Time Slots</Text>
+                <View style={styles.slotPreviewWrap}>
+                  {(selectedDoctor.slotTemplate || []).map((t) => (
+                    <View key={t} style={styles.slotBadge}>
+                      <Text style={styles.slotBadgeText}>{formatTime12h(t)}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            </View>
+          </ScrollView>
+        ) : (
+          <FlatList
+            data={filteredAppointments}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.listContent}
+            renderItem={({ item }) => {
+              const isVideo = item.consultationType === 'Video';
+              return (
+                <View style={styles.apptCard}>
+                  <View style={styles.apptTop}>
+                    <View style={styles.patientRow}>
+                      <UserCheck size={16} color={COLORS.primary} />
+                      <Text style={TYPOGRAPHY.h3}>
+                        {item.patientName || 'Patient'}
+                      </Text>
+                    </View>
+                    <StatusBadge label={item.status} showDot />
+                  </View>
+
+                  <View style={styles.metaRow}>
+                    <View style={styles.metaPill}>
+                      {isVideo ? (
+                        <Video size={13} color={COLORS.secondaryDark} />
+                      ) : (
+                        <Building2 size={13} color={COLORS.primary} />
+                      )}
+                      <Text style={styles.metaPillText}>
+                        {isVideo ? 'Video Consultation' : 'In-Person'}
+                      </Text>
+                    </View>
+                    <Text style={styles.bookingIdText}>
+                      #{item.bookingCode || item.id}
+                    </Text>
+                  </View>
+
+                  <View style={styles.timeRow}>
+                    <Calendar size={14} color={COLORS.primary} />
+                    <Text style={styles.timeText}>
+                      {formatDisplayDate(item.date)}
+                    </Text>
+                    <Clock size={14} color={COLORS.primary} />
+                    <Text style={styles.timeText}>
+                      {formatTime12h(item.time)}
+                    </Text>
+                  </View>
+
+                  {item.reason ? (
+                    <Text style={styles.reasonText}>Reason: {item.reason}</Text>
+                  ) : null}
+
+                  {item.status === 'Upcoming' ? (
+                    <View style={styles.cardActions}>
+                      {isVideo ? (
+                        <PrimaryButton
+                          title="Join Video Consultation"
+                          size="sm"
+                          icon={<Video size={15} color={COLORS.textInverse} />}
+                          onPress={() =>
+                            navigation.navigate('VideoConsultation', {
+                              appointmentId: item.id,
+                              role: 'doctor',
+                            })
+                          }
+                          style={styles.actionFlex}
+                        />
+                      ) : null}
+                      <SecondaryButton
+                        title="Complete"
+                        size="sm"
+                        icon={<CheckCircle2 size={15} color={COLORS.primary} />}
+                        onPress={() => handleMarkCompleted(item.id)}
+                        style={styles.actionBtn}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              );
+            }}
+            ListEmptyComponent={
+              <EmptyState
+                icon={<Stethoscope size={24} color={COLORS.primary} />}
+                title="No scheduled appointments"
+                message={`No ${activeTab === 'video' ? 'upcoming video consultations' : 'appointments'} found for ${selectedDoctor?.fullName || 'this clinician'}.`}
+              />
+            }
+          />
+        )}
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+  },
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  containerWide: {
+    maxWidth: 880,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  patientSwitchBtn: {
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADIUS.full,
+  },
+  patientSwitchText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  clinicianBar: {
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderLight,
+  },
+  authHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
+  authLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  docSelectorScroll: {
+    gap: 8,
+    paddingBottom: 4,
+  },
+  docChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+  },
+  docChipActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  docChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  docChipTextActive: {
+    color: COLORS.textInverse,
+  },
+  tabsRow: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.surface,
+    marginHorizontal: SPACING.lg,
+    marginTop: SPACING.md,
+    borderRadius: RADIUS.md,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+  },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: RADIUS.sm,
+    alignItems: 'center',
+  },
+  tabBtnActive: {
+    backgroundColor: COLORS.primary,
+  },
+  tabText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  tabTextActive: {
+    color: COLORS.textInverse,
+    fontWeight: '700',
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACING.xl,
+  },
+  listContent: {
+    padding: SPACING.lg,
+    paddingBottom: SPACING.xxxl,
+    gap: SPACING.md,
+  },
+  apptCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    padding: SPACING.lg,
+    gap: 8,
+    ...SHADOWS.card,
+  },
+  apptTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  patientRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  metaPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.primarySoft,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
+  },
+  metaPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  bookingIdText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+  },
+  timeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  timeText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    marginRight: 8,
+  },
+  reasonText: {
+    ...TYPOGRAPHY.body,
+    fontSize: 13,
+  },
+  cardActions: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    marginTop: 4,
+  },
+  actionFlex: {
+    flex: 1.4,
+  },
+  actionBtn: {
+    flex: 1,
+  },
+  availCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    padding: SPACING.lg,
+    gap: SPACING.md,
+    ...SHADOWS.card,
+  },
+  availSub: {
+    ...TYPOGRAPHY.body,
+    marginTop: -6,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: SPACING.sm,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderLight,
+  },
+  toggleInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  toggleDesc: {
+    fontSize: 12,
+    color: COLORS.textMuted,
+  },
+  slotsSection: {
+    paddingTop: SPACING.sm,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderLight,
+    gap: 8,
+  },
+  slotPreviewWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  slotBadge: {
+    backgroundColor: COLORS.primarySoft,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.sm,
+  },
+  slotBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+});

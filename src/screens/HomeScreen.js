@@ -17,6 +17,7 @@ import {
   HeartPulse,
   Info,
   Pill,
+  Video,
 } from 'lucide-react-native';
 import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
@@ -259,51 +260,76 @@ export default function HomeScreen({ navigation }) {
           <SectionHeader
             title="Upcoming Appointments"
             actionLabel="View All"
-            onActionPress={() => navigation.navigate('Appointments')}
+            onActionPress={() =>
+              navigation.navigate('Appointments', {
+                initialSection: 'myAppointments',
+              })
+            }
           />
           {upcomingAppointments.length === 0 ? (
             <EmptyState
               icon={<Calendar size={ICON_SIZES.lg} color={COLORS.primary} />}
               title="No upcoming appointments"
-              message="Add doctor visits to receive reminders before your scheduled time."
-              actionTitle="Add Appointment"
+              message="Discover specialists and book In-Person or Video Consultations."
+              actionTitle="Find a Doctor"
               onAction={() => navigation.navigate('Appointments', { openAdd: true })}
             />
           ) : (
             <View style={styles.apptListCard}>
-              {upcomingAppointments.map((appt, index) => (
-                <TouchableOpacity
-                  key={appt.id}
-                  activeOpacity={0.8}
-                  onPress={() => setSelectedAppt(appt)}
-                  accessibilityRole="button"
-                  style={[
-                    styles.apptRow,
-                    index < upcomingAppointments.length - 1 && styles.apptRowBorder,
-                  ]}
-                >
-                  <View style={styles.doctorAvatar}>
-                    <Text style={styles.doctorInitials}>
-                      {getDoctorInitials(appt.doctorName)}
-                    </Text>
-                  </View>
-                  <View style={styles.apptInfo}>
-                    <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
-                      {appt.doctorName}
-                    </Text>
-                    <Text style={styles.apptClinic} numberOfLines={1}>
-                      {appt.hospitalName}
-                    </Text>
-                    <Text style={styles.apptDateTime}>
-                      {formatDisplayDate(appt.date)} • {formatTime12h(appt.time)}
-                    </Text>
-                  </View>
-                  <View style={styles.apptActionPill}>
-                    <Text style={styles.apptActionText}>Details</Text>
-                    <ChevronRight size={14} color={COLORS.primary} />
-                  </View>
-                </TouchableOpacity>
-              ))}
+              {upcomingAppointments.map((appt, index) => {
+                const isVideo = appt.consultationType === 'Video';
+                const videoStatus = appointmentService.isVideoJoinEligible(appt);
+                return (
+                  <TouchableOpacity
+                    key={appt.id}
+                    activeOpacity={0.8}
+                    onPress={() => setSelectedAppt(appt)}
+                    accessibilityRole="button"
+                    style={[
+                      styles.apptRow,
+                      index < upcomingAppointments.length - 1 && styles.apptRowBorder,
+                    ]}
+                  >
+                    <View style={styles.doctorAvatar}>
+                      <Text style={styles.doctorInitials}>
+                        {getDoctorInitials(appt.doctorName)}
+                      </Text>
+                    </View>
+                    <View style={styles.apptInfo}>
+                      <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
+                        {appt.doctorName}
+                      </Text>
+                      <Text style={styles.apptClinic} numberOfLines={1}>
+                        {isVideo ? 'Video Consultation' : appt.hospitalName}
+                      </Text>
+                      <Text style={styles.apptDateTime}>
+                        {formatDisplayDate(appt.date)} • {formatTime12h(appt.time)}
+                      </Text>
+                    </View>
+                    {videoStatus.eligible && videoStatus.windowStatus === 'ready' ? (
+                      <TouchableOpacity
+                        onPress={() =>
+                          navigation.navigate('VideoConsultation', {
+                            appointmentId: appt.id,
+                            role: 'patient',
+                          })
+                        }
+                        style={[styles.apptActionPill, { backgroundColor: COLORS.primary }]}
+                      >
+                        <Video size={13} color={COLORS.textInverse} />
+                        <Text style={[styles.apptActionText, { color: COLORS.textInverse }]}>
+                          Join
+                        </Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <View style={styles.apptActionPill}>
+                        <Text style={styles.apptActionText}>Details</Text>
+                        <ChevronRight size={14} color={COLORS.primary} />
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           )}
         </View>
@@ -380,11 +406,39 @@ export default function HomeScreen({ navigation }) {
         visible={Boolean(selectedAppt)}
         appointment={selectedAppt}
         onClose={() => setSelectedAppt(null)}
-        onEdit={() => {
-          const id = selectedAppt.id;
-          setSelectedAppt(null);
-          navigation.navigate('Appointments', { editAppointmentId: id });
-        }}
+        onEdit={
+          selectedAppt && !selectedAppt.doctorId
+            ? () => {
+                const id = selectedAppt.id;
+                setSelectedAppt(null);
+                navigation.navigate('Appointments', { editAppointmentId: id });
+              }
+            : null
+        }
+        onReschedule={
+          selectedAppt?.doctorId
+            ? () => {
+                const appt = selectedAppt;
+                setSelectedAppt(null);
+                navigation.navigate('BookAppointment', {
+                  doctorId: appt.doctorId,
+                  rescheduleAppointmentId: appt.id,
+                });
+              }
+            : null
+        }
+        onJoinVideo={
+          selectedAppt?.consultationType === 'Video'
+            ? () => {
+                const id = selectedAppt.id;
+                setSelectedAppt(null);
+                navigation.navigate('VideoConsultation', {
+                  appointmentId: id,
+                  role: 'patient',
+                });
+              }
+            : null
+        }
         onMarkCompleted={() =>
           handleUpdateApptStatus(selectedAppt.id, 'Completed')
         }

@@ -1,7 +1,22 @@
 import React from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Building2, Calendar, Clock, Edit3, FileText, Stethoscope, X } from 'lucide-react-native';
+import {
+  Building2,
+  Calendar,
+  CalendarClock,
+  Clock,
+  CreditCard,
+  Edit3,
+  FileText,
+  Hash,
+  MapPin,
+  ShieldCheck,
+  Stethoscope,
+  Video,
+  X,
+} from 'lucide-react-native';
 import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { appointmentService } from '../../services/appointmentService';
 import { formatDisplayDate, formatTime12h } from '../../utils/dateUtils';
 import StatusBadge from '../common/StatusBadge';
 import PrimaryButton from '../common/PrimaryButton';
@@ -12,11 +27,17 @@ export default function AppointmentDetailModal({
   appointment,
   onClose,
   onEdit,
+  onReschedule,
+  onJoinVideo,
   onMarkCompleted,
   onMarkCancelled,
   onDelete,
 }) {
   if (!appointment) return null;
+
+  const isVideo = appointment.consultationType === 'Video';
+  const videoStatus = appointmentService.isVideoJoinEligible(appointment);
+  const policyCheck = appointmentService.canModifyByPolicy(appointment);
 
   return (
     <Modal
@@ -34,9 +55,15 @@ export default function AppointmentDetailModal({
         <View style={styles.sheet}>
           <View style={styles.sheetHandle} />
           <View style={styles.headerRow}>
-            <StatusBadge label={appointment.status} showDot />
+            <View style={styles.badgesLeft}>
+              <StatusBadge label={appointment.status} showDot />
+              <StatusBadge
+                label={isVideo ? 'Video Consultation' : 'In-Person'}
+                tone={isVideo ? 'sage' : 'success'}
+              />
+            </View>
             <View style={styles.headerActions}>
-              {onEdit ? (
+              {onEdit && appointment.status === 'Upcoming' ? (
                 <TouchableOpacity onPress={onEdit} style={styles.editBtn}>
                   <Edit3 size={ICON_SIZES.sm} color={COLORS.primary} />
                   <Text style={styles.editText}>Edit</Text>
@@ -51,7 +78,11 @@ export default function AppointmentDetailModal({
           <ScrollView showsVerticalScrollIndicator={false}>
             <View style={styles.doctorRow}>
               <View style={styles.iconBox}>
-                <Stethoscope size={22} color={COLORS.primary} />
+                {isVideo ? (
+                  <Video size={22} color={COLORS.primary} />
+                ) : (
+                  <Stethoscope size={22} color={COLORS.primary} />
+                )}
               </View>
               <View style={styles.doctorMeta}>
                 <Text style={TYPOGRAPHY.h2}>{appointment.doctorName}</Text>
@@ -62,20 +93,49 @@ export default function AppointmentDetailModal({
             </View>
 
             <View style={styles.infoBox}>
+              {appointment.bookingCode ? (
+                <View style={styles.infoItem}>
+                  <Hash size={16} color={COLORS.primary} />
+                  <Text style={styles.infoText}>
+                    Booking ID: {appointment.bookingCode}
+                  </Text>
+                </View>
+              ) : null}
+
               <View style={styles.infoItem}>
                 <Building2 size={16} color={COLORS.primary} />
                 <Text style={styles.infoText}>{appointment.hospitalName}</Text>
               </View>
+
+              {appointment.hospitalAddress ? (
+                <View style={styles.infoItem}>
+                  <MapPin size={16} color={COLORS.textSecondary} />
+                  <Text style={styles.infoText}>{appointment.hospitalAddress}</Text>
+                </View>
+              ) : null}
+
               <View style={styles.infoItem}>
                 <Calendar size={16} color={COLORS.primary} />
                 <Text style={styles.infoText}>
                   {formatDisplayDate(appointment.date)}
                 </Text>
               </View>
+
               <View style={styles.infoItem}>
                 <Clock size={16} color={COLORS.secondaryDark} />
                 <Text style={styles.infoText}>{formatTime12h(appointment.time)}</Text>
               </View>
+
+              <View style={styles.infoItem}>
+                <CreditCard size={16} color={COLORS.primary} />
+                <Text style={styles.infoText}>
+                  Payment: {appointment.paymentStatus || 'Pending'}
+                  {typeof appointment.fee === 'number' && appointment.fee > 0
+                    ? ` ($${appointment.fee})`
+                    : ''}
+                </Text>
+              </View>
+
               <View style={styles.infoItem}>
                 <FileText size={16} color={COLORS.textSecondary} />
                 <Text style={styles.infoText}>{appointment.reason}</Text>
@@ -90,9 +150,37 @@ export default function AppointmentDetailModal({
             ) : null}
 
             {appointment.status === 'Upcoming' ? (
+              <View style={styles.policyBox}>
+                <ShieldCheck size={15} color={COLORS.primary} />
+                <Text style={styles.policyText}>
+                  {policyCheck.allowed
+                    ? 'Booking policy: Free reschedule or cancellation up to 2 hours before your appointment.'
+                    : policyCheck.reason}
+                </Text>
+              </View>
+            ) : null}
+
+            {appointment.status === 'Upcoming' ? (
               <View style={styles.actionGroup}>
-                <PrimaryButton
+                {videoStatus.eligible && onJoinVideo ? (
+                  <PrimaryButton
+                    title={videoStatus.label || 'Join Video Consultation'}
+                    icon={<Video size={17} color={COLORS.textInverse} />}
+                    onPress={onJoinVideo}
+                  />
+                ) : null}
+
+                {onReschedule ? (
+                  <SecondaryButton
+                    title="Reschedule Appointment"
+                    icon={<CalendarClock size={16} color={COLORS.primary} />}
+                    onPress={onReschedule}
+                  />
+                ) : null}
+
+                <SecondaryButton
                   title="Mark Visit Completed"
+                  variant="soft"
                   onPress={onMarkCompleted}
                 />
                 <SecondaryButton
@@ -129,7 +217,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: RADIUS.xl,
     padding: SPACING.xl,
     paddingTop: SPACING.md,
-    maxHeight: '85%',
+    maxHeight: '88%',
     ...SHADOWS.elevated,
   },
   sheetHandle: {
@@ -145,6 +233,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: SPACING.lg,
+  },
+  badgesLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
   },
   headerActions: {
     flexDirection: 'row',
@@ -220,6 +314,21 @@ const styles = StyleSheet.create({
   notesText: {
     ...TYPOGRAPHY.body,
     marginTop: 4,
+  },
+  policyBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: COLORS.primarySoft,
+    padding: SPACING.md,
+    borderRadius: RADIUS.md,
+    marginBottom: SPACING.lg,
+  },
+  policyText: {
+    flex: 1,
+    fontSize: 12,
+    color: COLORS.primaryDark,
+    lineHeight: 17,
   },
   actionGroup: {
     gap: SPACING.sm,

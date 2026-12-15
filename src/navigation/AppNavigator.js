@@ -1,7 +1,6 @@
 
 import React from 'react';
 import {
-  ActivityIndicator,
   StyleSheet,
   Text,
   View,
@@ -22,6 +21,10 @@ import MedicineHistoryScreen from '../screens/MedicineHistoryScreen';
 import EditProfileScreen from '../screens/EditProfileScreen';
 import EmergencyCardScreen from '../screens/EmergencyCardScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
+import DoctorProfileScreen from '../screens/DoctorProfileScreen';
+import BookAppointmentScreen from '../screens/BookAppointmentScreen';
+import VideoConsultationScreen from '../screens/VideoConsultationScreen';
+import DoctorDashboardScreen from '../screens/DoctorDashboardScreen';
 
 import PrimaryButton from '../components/common/PrimaryButton';
 import SkeletonLoader from '../components/common/SkeletonLoader';
@@ -93,6 +96,10 @@ export default function AppNavigator() {
         <Stack.Screen name="EditProfile" component={EditProfileScreen} />
         <Stack.Screen name="EmergencyCard" component={EmergencyCardScreen} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
+        <Stack.Screen name="DoctorProfile" component={DoctorProfileScreen} />
+        <Stack.Screen name="BookAppointment" component={BookAppointmentScreen} />
+        <Stack.Screen name="VideoConsultation" component={VideoConsultationScreen} />
+        <Stack.Screen name="DoctorDashboard" component={DoctorDashboardScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );
