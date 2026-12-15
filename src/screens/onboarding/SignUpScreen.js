@@ -10,7 +10,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Check, Eye, EyeOff, Lock, Mail, User } from 'lucide-react-native';
+import { ArrowLeft, Check, Eye, EyeOff, Lock, Mail, Sparkles, User } from 'lucide-react-native';
+import { DEMO_CREDENTIALS } from '../../constants/demoData';
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import Button from '../../components/common/Button';
 import InputField from '../../components/common/InputField';
@@ -95,8 +96,24 @@ export default function SignUpScreen({ navigation }) {
 
           <Text style={styles.title}>Create your account</Text>
           <Text style={styles.subtitle}>
-            Join HealthMate to organize appointments, records, and reminders.
+            Join MediConnect to organize appointments, records, and reminders.
           </Text>
+
+          <Button
+            title="Fill Demo Account Credentials"
+            variant="soft"
+            size="sm"
+            icon={<Sparkles size={15} color={COLORS.primary} />}
+            onPress={() => {
+              setFullName(DEMO_CREDENTIALS.patientName);
+              setEmail(DEMO_CREDENTIALS.email);
+              setPassword(DEMO_CREDENTIALS.password);
+              setConfirmPassword(DEMO_CREDENTIALS.password);
+              setAcceptedTerms(true);
+              setErrors({});
+            }}
+            style={{ marginBottom: SPACING.lg }}
+          />
 
           <Card>
             <InputField

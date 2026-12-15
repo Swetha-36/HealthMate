@@ -10,7 +10,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Calendar, Plus, X } from 'lucide-react-native';
+import { Calendar, Plus, Sparkles, X } from 'lucide-react-native';
+import { getDemoAppointmentPreset } from '../constants/demoData';
 import {
   COLORS,
   ICON_SIZES,
@@ -299,15 +300,29 @@ export default function AppointmentsScreen({ route, navigation }) {
               <Text style={TYPOGRAPHY.h2}>
                 {editingId ? 'Edit Appointment' : 'New Appointment'}
               </Text>
-              <TouchableOpacity
-                onPress={() => {
-                  setFormVisible(false);
-                  resetForm();
-                }}
-                style={styles.closeBtn}
-              >
-                <X size={ICON_SIZES.md} color={COLORS.textPrimary} />
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {!editingId ? (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setForm(getDemoAppointmentPreset());
+                      setErrors({});
+                    }}
+                    style={styles.demoFillBtn}
+                  >
+                    <Sparkles size={14} color={COLORS.primary} />
+                    <Text style={styles.demoFillText}>Fill Demo</Text>
+                  </TouchableOpacity>
+                ) : null}
+                <TouchableOpacity
+                  onPress={() => {
+                    setFormVisible(false);
+                    resetForm();
+                  }}
+                  style={styles.closeBtn}
+                >
+                  <X size={ICON_SIZES.md} color={COLORS.textPrimary} />
+                </TouchableOpacity>
+              </View>
             </View>
 
             <ScrollView
@@ -568,5 +583,19 @@ const styles = StyleSheet.create({
   },
   colInput: {
     flex: 1,
+  },
+  demoFillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+  },
+  demoFillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
   },
 });

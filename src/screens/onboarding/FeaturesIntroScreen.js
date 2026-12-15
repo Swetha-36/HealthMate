@@ -60,6 +60,8 @@ const SLIDES = [
   },
 ];
 
+const VIEWABILITY_CONFIG = { viewAreaCoveragePercentThreshold: 60 };
+
 export default function FeaturesIntroScreen({ navigation }) {
   const { width, height } = useWindowDimensions();
   const listRef = useRef(null);
@@ -67,12 +69,12 @@ export default function FeaturesIntroScreen({ navigation }) {
   const artSize = height < 700 ? 180 : 230;
   const isLast = index === SLIDES.length - 1;
 
-  const onViewableItemsChanged = useRef(({ viewableItems }) => {
+  const [onViewableItemsChanged] = useState(() => ({ viewableItems }) => {
     const next = viewableItems[0]?.index;
     if (typeof next === 'number') setIndex(next);
-  }).current;
+  });
 
-  const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 60 }).current;
+  const viewabilityConfig = VIEWABILITY_CONFIG;
 
   const goToAuth = () => navigation.navigate('Login');
 

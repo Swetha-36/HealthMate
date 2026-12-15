@@ -1,6 +1,7 @@
 import { STORAGE_KEYS, storageService } from './storageService';
 import { addDays, calculateAge, toLocalDateString } from '../utils/dateUtils';
 import { notificationService } from './notificationService';
+import { DEMO_CREDENTIALS } from '../constants/demoData';
 
 /**
  * Seeds realistic sample patient data on first launch only.
@@ -22,7 +23,7 @@ export async function ensureSeedData() {
     age: calculateAge('1958-04-12'),
     gender: 'Female',
     phone: '+1 (555) 392-4812',
-    email: 'eleanor.vance@example.com',
+    email: DEMO_CREDENTIALS.email,
     photoUri: null,
     bloodGroup: 'O+',
     height: '162',
@@ -338,5 +339,20 @@ export async function ensureSeedData() {
     await storageService.setItem(STORAGE_KEYS.MEDICINES, sampleMedicines);
   }
 
+  return true;
+}
+
+/**
+ * Restores the clean demonstration dataset while keeping the active demo session.
+ */
+export async function resetDemoData() {
+  const existingMeds = await storageService.getItem(STORAGE_KEYS.MEDICINES, []);
+  if (Array.isArray(existingMeds)) {
+    for (const med of existingMeds) {
+      await notificationService.cancelScheduledNotifications(med.notificationIds);
+    }
+  }
+  await storageService.removeItem(STORAGE_KEYS.INITIALIZED);
+  await ensureSeedData();
   return true;
 }
