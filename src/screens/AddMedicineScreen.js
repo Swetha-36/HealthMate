@@ -30,10 +30,11 @@ import {
   parseTime24,
   toLocalDateString,
 } from '../utils/dateUtils';
-import ScreenHeader from '../components/common/ScreenHeader';
-import InputField from '../components/common/InputField';
+import AppHeader from '../components/common/AppHeader';
+import CustomInput from '../components/common/CustomInput';
 import ChipSelector from '../components/common/ChipSelector';
-import Button from '../components/common/Button';
+import PrimaryButton from '../components/common/PrimaryButton';
+import SecondaryButton from '../components/common/SecondaryButton';
 import Card from '../components/common/Card';
 
 const QUICK_TIMES = ['07:00', '08:00', '09:00', '13:00', '14:00', '20:00', '21:30'];
@@ -152,9 +153,10 @@ export default function AddMedicineScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScreenHeader
+      <AppHeader
+        overline="Prescription Setup"
         title={isEditing ? 'Edit Medicine' : 'Add Medicine'}
-        subtitle="Set dosage, schedule & reminders"
+        subtitle="Dosage, schedule & reminder timings"
         onBack={() => navigation.goBack()}
       />
 
@@ -168,9 +170,9 @@ export default function AddMedicineScreen({ navigation, route }) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.sectionTitle}>Medicine Details</Text>
+          <Text style={styles.sectionTitle}>Medicine Information</Text>
           <Card style={styles.card}>
-            <InputField
+            <CustomInput
               label="Medicine Name"
               required
               value={form.name}
@@ -187,12 +189,12 @@ export default function AddMedicineScreen({ navigation, route }) {
               horizontal
             />
 
-            <InputField
+            <CustomInput
               label="Dosage"
               required
               value={form.dosage}
               onChangeText={(v) => updateField('dosage', v)}
-              placeholder="e.g. 1 tablet (500 mg) or 5 ml"
+              placeholder="e.g. 500 mg (1 tablet) or 5 ml"
               error={errors.dosage}
             />
 
@@ -207,7 +209,7 @@ export default function AddMedicineScreen({ navigation, route }) {
             />
           </Card>
 
-          <Text style={styles.sectionTitle}>Schedule & Timings</Text>
+          <Text style={styles.sectionTitle}>Frequency & Custom Timings</Text>
           <Card style={styles.card}>
             <ChipSelector
               label="Frequency"
@@ -238,10 +240,10 @@ export default function AddMedicineScreen({ navigation, route }) {
 
             <View style={styles.addTimeRow}>
               <View style={styles.timeInputWrap}>
-                <InputField
+                <CustomInput
                   value={customTimeInput}
                   onChangeText={setCustomTimeInput}
-                  placeholder="Add time (HH:mm, e.g. 18:30)"
+                  placeholder="Custom HH:mm (e.g. 18:30)"
                   style={{ marginBottom: 0 }}
                 />
               </View>
@@ -287,7 +289,7 @@ export default function AddMedicineScreen({ navigation, route }) {
             ) : null}
 
             <View style={styles.dateRow}>
-              <InputField
+              <CustomInput
                 label="Start Date"
                 required
                 value={form.startDate}
@@ -296,7 +298,7 @@ export default function AddMedicineScreen({ navigation, route }) {
                 error={errors.startDate}
                 style={styles.dateInput}
               />
-              <InputField
+              <CustomInput
                 label="End Date (Optional)"
                 value={form.endDate}
                 onChangeText={(v) => updateField('endDate', v)}
@@ -310,14 +312,14 @@ export default function AddMedicineScreen({ navigation, route }) {
           <Text style={styles.sectionTitle}>Instructions & Prescription</Text>
           <Card style={styles.card}>
             <ChipSelector
-              label="Food Instruction"
+              label="Food Instructions"
               options={FOOD_INSTRUCTIONS}
               selectedValue={form.foodInstruction}
               onSelect={(v) => updateField('foodInstruction', v)}
             />
 
-            <InputField
-              label="Additional Instructions"
+            <CustomInput
+              label="Additional Notes"
               value={form.instructions}
               onChangeText={(v) => updateField('instructions', v)}
               placeholder="e.g. Take with a full glass of water"
@@ -338,9 +340,8 @@ export default function AddMedicineScreen({ navigation, route }) {
                 </TouchableOpacity>
               </View>
             ) : (
-              <Button
+              <SecondaryButton
                 title="Attach Prescription File"
-                variant="outline"
                 size="sm"
                 icon={<Paperclip size={16} color={COLORS.primary} />}
                 onPress={handleAttachPrescription}
@@ -348,7 +349,7 @@ export default function AddMedicineScreen({ navigation, route }) {
             )}
           </Card>
 
-          <Button
+          <PrimaryButton
             title={isEditing ? 'Update Medicine' : 'Save Medicine'}
             onPress={handleSave}
             loading={saving}
@@ -399,9 +400,7 @@ const styles = StyleSheet.create({
   timePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.primarySoft,
-    borderWidth: 1,
-    borderColor: COLORS.primaryLight,
+    backgroundColor: COLORS.primaryLight,
     borderRadius: RADIUS.full,
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -422,7 +421,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   addTimeBtn: {
-    height: 48,
+    height: 50,
     paddingHorizontal: 14,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.primary,
@@ -456,8 +455,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   quickTimeChipActive: {
-    backgroundColor: COLORS.secondaryLight,
-    borderColor: COLORS.secondary,
+    backgroundColor: COLORS.primaryLight,
+    borderColor: COLORS.primary,
   },
   quickTimeText: {
     fontSize: 12,
@@ -465,7 +464,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
   },
   quickTimeTextActive: {
-    color: COLORS.secondaryDark,
+    color: COLORS.primary,
     fontWeight: '700',
   },
   errorText: {
@@ -486,7 +485,7 @@ const styles = StyleSheet.create({
   attachmentBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.primarySoft,
+    backgroundColor: COLORS.primaryLight,
     borderRadius: RADIUS.md,
     padding: SPACING.md,
     gap: 8,

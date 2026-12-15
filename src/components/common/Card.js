@@ -43,13 +43,9 @@ const styles = StyleSheet.create({
   tinted: {
     backgroundColor: COLORS.primarySoft,
     borderColor: COLORS.primaryLight,
-    elevation: 0,
-    shadowOpacity: 0,
   },
   outlined: {
     backgroundColor: COLORS.surface,
     borderColor: COLORS.border,
-    elevation: 0,
-    shadowOpacity: 0,
   },
 });

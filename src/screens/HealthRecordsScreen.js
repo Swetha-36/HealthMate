@@ -7,7 +7,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -16,18 +15,21 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as Sharing from 'expo-sharing';
 import {
+  ArrowUpDown,
+  Building2,
   Camera,
   FilePlus2,
   FileText,
   Info,
   Plus,
-  Search,
   Share2,
+  Stethoscope,
   X,
 } from 'lucide-react-native';
 import {
   COLORS,
   DOCUMENT_CATEGORIES,
+  ICON_SIZES,
   RADIUS,
   SHADOWS,
   SPACING,
@@ -36,14 +38,16 @@ import {
 import { useAppData } from '../hooks/useAppData';
 import { documentService } from '../services/documentService';
 import { formatTimestamp } from '../utils/dateUtils';
-import ScreenHeader from '../components/common/ScreenHeader';
+import AppHeader from '../components/common/AppHeader';
+import SearchBar from '../components/common/SearchBar';
 import DocumentCard from '../components/records/DocumentCard';
 import EmptyState from '../components/common/EmptyState';
-import InputField from '../components/common/InputField';
+import CustomInput from '../components/common/CustomInput';
 import ChipSelector from '../components/common/ChipSelector';
-import Button from '../components/common/Button';
-import ConfirmModal from '../components/common/ConfirmModal';
-import Badge from '../components/common/Badge';
+import PrimaryButton from '../components/common/PrimaryButton';
+import SecondaryButton from '../components/common/SecondaryButton';
+import ConfirmationDialog from '../components/common/ConfirmationDialog';
+import StatusBadge from '../components/common/StatusBadge';
 
 const CATEGORY_FILTERS = ['All', ...DOCUMENT_CATEGORIES];
 
@@ -52,11 +56,14 @@ export default function HealthRecordsScreen({ route, navigation }) {
 
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
+  const [sortOrder, setSortOrder] = useState('newest'); // 'newest' | 'oldest'
 
   // Upload modal state
   const [uploadVisible, setUploadVisible] = useState(false);
   const [docTitle, setDocTitle] = useState('');
   const [docCategory, setDocCategory] = useState('Prescription');
+  const [doctorName, setDoctorName] = useState('');
+  const [hospitalName, setHospitalName] = useState('');
   const [docNotes, setDocNotes] = useState('');
   const [pickedFile, setPickedFile] = useState(null);
   const [uploadErrors, setUploadErrors] = useState({});
@@ -78,20 +85,30 @@ export default function HealthRecordsScreen({ route, navigation }) {
 
   const filteredDocs = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return documents.filter((doc) => {
+    const list = documents.filter((doc) => {
       if (categoryFilter !== 'All' && doc.category !== categoryFilter) return false;
       if (!q) return true;
       return (
         doc.title.toLowerCase().includes(q) ||
         (doc.fileName || '').toLowerCase().includes(q) ||
+        (doc.doctorName || '').toLowerCase().includes(q) ||
+        (doc.hospitalName || '').toLowerCase().includes(q) ||
         (doc.notes || '').toLowerCase().includes(q)
       );
     });
-  }, [documents, search, categoryFilter]);
+
+    return [...list].sort((a, b) => {
+      const da = new Date(a.uploadedAt).getTime();
+      const db = new Date(b.uploadedAt).getTime();
+      return sortOrder === 'newest' ? db - da : da - db;
+    });
+  }, [documents, search, categoryFilter, sortOrder]);
 
   const resetUploadForm = () => {
     setDocTitle('');
     setDocCategory('Prescription');
+    setDoctorName('');
+    setHospitalName('');
     setDocNotes('');
     setPickedFile(null);
     setUploadErrors({});
@@ -151,6 +168,8 @@ export default function HealthRecordsScreen({ route, navigation }) {
       await documentService.addDocument({
         title: docTitle,
         category: docCategory,
+        doctorName,
+        hospitalName,
         notes: docNotes,
         fileAsset: pickedFile,
       });
@@ -179,8 +198,8 @@ export default function HealthRecordsScreen({ route, navigation }) {
   const handleShareOrOpenDoc = async (doc) => {
     if (!doc.localUri) {
       Alert.alert(
-        'Sample Record Metadata',
-        'This sample entry contains report metadata only. Upload a PDF or image from your device to open or share an actual file.'
+        'Demonstration Record',
+        'This sample item contains demonstration metadata only. Upload a real PDF or image from your device to open or share it.'
       );
       return;
     }
@@ -201,16 +220,16 @@ export default function HealthRecordsScreen({ route, navigation }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScreenHeader
+      <AppHeader
         title="Health Records"
-        subtitle="Prescriptions, labs & scans"
+        subtitle={`${documents.length} medical document(s)`}
         rightAction={
           <TouchableOpacity
             onPress={() => setUploadVisible(true)}
             style={styles.uploadHeaderBtn}
             accessibilityRole="button"
           >
-            <Plus size={18} color={COLORS.textInverse} />
+            <Plus size={ICON_SIZES.sm + 1} color={COLORS.textInverse} />
             <Text style={styles.uploadHeaderText}>Upload</Text>
           </TouchableOpacity>
         }
@@ -221,24 +240,30 @@ export default function HealthRecordsScreen({ route, navigation }) {
           <View style={styles.storageNotice}>
             <Info size={15} color={COLORS.primary} />
             <Text style={styles.storageNoticeText}>
-              Files are stored locally on your device and ready for future cloud sync.
+              Documents stay stored locally on your device. Sample items are labeled Demo.
             </Text>
           </View>
 
-          <View style={styles.searchBar}>
-            <Search size={18} color={COLORS.textMuted} />
-            <TextInput
+          <View style={styles.searchSortRow}>
+            <SearchBar
               value={search}
               onChangeText={setSearch}
-              placeholder="Search records, file names, notes..."
-              placeholderTextColor={COLORS.textMuted}
-              style={styles.searchInput}
+              placeholder="Search title, doctor, hospital..."
+              style={{ flex: 1 }}
             />
-            {search.length > 0 ? (
-              <TouchableOpacity onPress={() => setSearch('')}>
-                <X size={18} color={COLORS.textMuted} />
-              </TouchableOpacity>
-            ) : null}
+            <TouchableOpacity
+              onPress={() =>
+                setSortOrder((prev) => (prev === 'newest' ? 'oldest' : 'newest'))
+              }
+              style={styles.sortBtn}
+              accessibilityRole="button"
+              accessibilityLabel={`Sort by date: ${sortOrder}`}
+            >
+              <ArrowUpDown size={15} color={COLORS.primary} />
+              <Text style={styles.sortText}>
+                {sortOrder === 'newest' ? 'Newest' : 'Oldest'}
+              </Text>
+            </TouchableOpacity>
           </View>
 
           <ScrollView
@@ -282,9 +307,9 @@ export default function HealthRecordsScreen({ route, navigation }) {
           )}
           ListEmptyComponent={
             <EmptyState
-              icon={<FileText size={24} color={COLORS.primary} />}
-              title={search ? 'No matching records' : 'No medical records yet'}
-              message="Upload prescriptions, blood tests, medical certificates, or scan reports."
+              icon={<FileText size={ICON_SIZES.lg} color={COLORS.primary} />}
+              title={search ? 'No matching documents' : 'No medical documents yet'}
+              message="Upload prescriptions, blood tests, scan reports, or medical certificates."
               actionTitle={!search ? 'Upload Document' : undefined}
               onAction={!search ? () => setUploadVisible(true) : undefined}
             />
@@ -292,7 +317,7 @@ export default function HealthRecordsScreen({ route, navigation }) {
         />
       </View>
 
-      {/* Upload Document Modal */}
+      {/* Upload Document Bottom Sheet */}
       <Modal
         visible={uploadVisible}
         transparent
@@ -301,6 +326,7 @@ export default function HealthRecordsScreen({ route, navigation }) {
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
+            <View style={styles.sheetHandle} />
             <View style={styles.modalHeader}>
               <Text style={TYPOGRAPHY.h2}>Upload Medical Record</Text>
               <TouchableOpacity
@@ -310,7 +336,7 @@ export default function HealthRecordsScreen({ route, navigation }) {
                 }}
                 style={styles.closeBtn}
               >
-                <X size={20} color={COLORS.textPrimary} />
+                <X size={ICON_SIZES.md} color={COLORS.textPrimary} />
               </TouchableOpacity>
             </View>
 
@@ -318,7 +344,7 @@ export default function HealthRecordsScreen({ route, navigation }) {
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
-              <InputField
+              <CustomInput
                 label="Document Title"
                 required
                 value={docTitle}
@@ -341,20 +367,18 @@ export default function HealthRecordsScreen({ route, navigation }) {
               />
 
               <Text style={styles.fileLabel}>
-                Select Document or Scan <Text style={{ color: COLORS.danger }}>*</Text>
+                Choose File or Photo <Text style={{ color: COLORS.danger }}>*</Text>
               </Text>
               <View style={styles.pickerRow}>
-                <Button
-                  title="Choose PDF / File"
-                  variant="outline"
+                <SecondaryButton
+                  title="PDF / Document"
                   size="sm"
                   icon={<FilePlus2 size={16} color={COLORS.primary} />}
                   onPress={handlePickDocument}
                   style={styles.pickerBtn}
                 />
-                <Button
-                  title="Take Photo"
-                  variant="outline"
+                <SecondaryButton
+                  title="Camera Scan"
                   size="sm"
                   icon={<Camera size={16} color={COLORS.primary} />}
                   onPress={handlePickPhoto}
@@ -378,15 +402,29 @@ export default function HealthRecordsScreen({ route, navigation }) {
                 <Text style={styles.errorText}>{uploadErrors.file}</Text>
               ) : null}
 
-              <InputField
+              <CustomInput
+                label="Doctor Name (Optional)"
+                value={doctorName}
+                onChangeText={setDoctorName}
+                placeholder="e.g. Dr. Helena Carter"
+              />
+
+              <CustomInput
+                label="Hospital / Lab (Optional)"
+                value={hospitalName}
+                onChangeText={setHospitalName}
+                placeholder="e.g. St. Jude Medical Center"
+              />
+
+              <CustomInput
                 label="Notes (Optional)"
                 value={docNotes}
                 onChangeText={setDocNotes}
-                placeholder="Doctor name, lab notes, or key findings"
+                placeholder="Summary or reference notes"
                 multiline
               />
 
-              <Button
+              <PrimaryButton
                 title="Save Medical Record"
                 onPress={handleSaveDocument}
                 loading={uploading}
@@ -396,7 +434,7 @@ export default function HealthRecordsScreen({ route, navigation }) {
         </View>
       </Modal>
 
-      {/* Document Preview Modal */}
+      {/* Document Preview & Details Modal */}
       <Modal
         visible={Boolean(previewDoc)}
         transparent
@@ -406,12 +444,12 @@ export default function HealthRecordsScreen({ route, navigation }) {
         <View style={styles.previewBackdrop}>
           <View style={styles.previewDialog}>
             <View style={styles.modalHeader}>
-              <Badge label={previewDoc?.category || 'Document'} tone="teal" />
+              <StatusBadge label={previewDoc?.category || 'Document'} tone="sage" />
               <TouchableOpacity
                 onPress={() => setPreviewDoc(null)}
                 style={styles.closeBtn}
               >
-                <X size={20} color={COLORS.textPrimary} />
+                <X size={ICON_SIZES.md} color={COLORS.textPrimary} />
               </TouchableOpacity>
             </View>
 
@@ -429,32 +467,50 @@ export default function HealthRecordsScreen({ route, navigation }) {
               />
             ) : (
               <View style={styles.filePlaceholder}>
-                <FileText size={40} color={COLORS.primary} />
+                <FileText size={38} color={COLORS.primary} />
                 <Text style={styles.placeholderText}>
                   {previewDoc?.localUri
-                    ? 'Document ready to view in system viewer'
-                    : 'Sample document metadata entry'}
+                    ? 'Document ready to preview in your device viewer'
+                    : 'Demonstration record metadata preview'}
                 </Text>
               </View>
             )}
+
+            {previewDoc?.doctorName || previewDoc?.hospitalName ? (
+              <View style={styles.previewClinicalBox}>
+                {previewDoc?.doctorName ? (
+                  <View style={styles.previewClinicalRow}>
+                    <Stethoscope size={14} color={COLORS.primary} />
+                    <Text style={styles.previewClinicalText}>
+                      {previewDoc.doctorName}
+                    </Text>
+                  </View>
+                ) : null}
+                {previewDoc?.hospitalName ? (
+                  <View style={styles.previewClinicalRow}>
+                    <Building2 size={14} color={COLORS.textMuted} />
+                    <Text style={styles.previewClinicalText}>
+                      {previewDoc.hospitalName}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
 
             {previewDoc?.notes ? (
               <Text style={styles.previewNotes}>{previewDoc.notes}</Text>
             ) : null}
 
-            <View style={styles.previewActions}>
-              <Button
-                title={previewDoc?.localUri ? 'Open / Share File' : 'Info'}
-                icon={<Share2 size={16} color={COLORS.textInverse} />}
-                onPress={() => handleShareOrOpenDoc(previewDoc)}
-                style={{ flex: 1 }}
-              />
-            </View>
+            <PrimaryButton
+              title={previewDoc?.localUri ? 'Open / Share File' : 'Demo Info'}
+              icon={<Share2 size={16} color={COLORS.textInverse} />}
+              onPress={() => handleShareOrOpenDoc(previewDoc)}
+            />
           </View>
         </View>
       </Modal>
 
-      <ConfirmModal
+      <ConfirmationDialog
         visible={Boolean(deleteTarget)}
         title="Delete Medical Record?"
         message={`Remove "${deleteTarget?.title}" from your local health records? This cannot be undone.`}
@@ -480,7 +536,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: COLORS.primary,
     paddingHorizontal: 14,
-    height: 38,
+    height: 40,
     borderRadius: RADIUS.full,
     gap: 4,
   },
@@ -497,7 +553,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.primarySoft,
+    backgroundColor: COLORS.primaryLight,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
     borderRadius: RADIUS.md,
@@ -509,25 +565,29 @@ const styles = StyleSheet.create({
     color: COLORS.primaryDark,
     fontWeight: '500',
   },
-  searchBar: {
+  searchSortRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: SPACING.md,
-    minHeight: 46,
     gap: 8,
   },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: COLORS.textPrimary,
+  sortBtn: {
+    height: 48,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  sortText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
   },
   filterScroll: {
     paddingVertical: SPACING.md,
-    gap: 8,
   },
   filterChip: {
     paddingHorizontal: 14,
@@ -543,7 +603,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.primary,
   },
   filterText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
     color: COLORS.textSecondary,
   },
@@ -556,7 +616,7 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(22, 42, 53, 0.45)',
+    backgroundColor: 'rgba(32, 45, 41, 0.45)',
     justifyContent: 'flex-end',
   },
   modalSheet: {
@@ -564,8 +624,17 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: RADIUS.xl,
     borderTopRightRadius: RADIUS.xl,
     padding: SPACING.xl,
-    maxHeight: '90%',
+    paddingTop: SPACING.md,
+    maxHeight: '92%',
     ...SHADOWS.elevated,
+  },
+  sheetHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: COLORS.border,
+    alignSelf: 'center',
+    marginBottom: SPACING.md,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -596,7 +665,7 @@ const styles = StyleSheet.create({
   pickedBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.primarySoft,
+    backgroundColor: COLORS.primaryLight,
     borderRadius: RADIUS.md,
     padding: SPACING.md,
     gap: 8,
@@ -616,7 +685,7 @@ const styles = StyleSheet.create({
   },
   previewBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(22, 42, 53, 0.55)',
+    backgroundColor: 'rgba(32, 45, 41, 0.55)',
     justifyContent: 'center',
     padding: SPACING.lg,
   },
@@ -635,13 +704,13 @@ const styles = StyleSheet.create({
   },
   previewImage: {
     width: '100%',
-    height: 260,
+    height: 240,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.background,
     marginBottom: SPACING.md,
   },
   filePlaceholder: {
-    height: 150,
+    height: 140,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.background,
     alignItems: 'center',
@@ -655,12 +724,25 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     textAlign: 'center',
   },
+  previewClinicalBox: {
+    backgroundColor: COLORS.background,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    gap: 6,
+    marginBottom: SPACING.md,
+  },
+  previewClinicalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  previewClinicalText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
   previewNotes: {
     ...TYPOGRAPHY.body,
     marginBottom: SPACING.lg,
-  },
-  previewActions: {
-    flexDirection: 'row',
-    gap: 10,
   },
 });

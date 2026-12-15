@@ -1,9 +1,9 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Bell, HeartPulse } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { COLORS, ICON_SIZES, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import { getGreeting } from '../../utils/dateUtils';
-import Avatar from '../profile/Avatar';
+import ProfileAvatar from '../profile/ProfileAvatar';
 
 export default function DashboardHeader({
   profile,
@@ -11,20 +11,19 @@ export default function DashboardHeader({
   onPressNotifications,
   onPressProfile,
 }) {
-  const firstName = profile?.fullName ? profile.fullName.trim().split(/\s+/)[0] : 'Patient';
+  const firstName = profile?.fullName
+    ? profile.fullName.trim().split(/\s+/)[0]
+    : 'Eleanor';
   const greeting = getGreeting();
 
   return (
     <View style={styles.container}>
       <View style={styles.topRow}>
-        <View style={styles.brandRow}>
-          <View style={styles.logoMark}>
-            <HeartPulse size={20} color={COLORS.textInverse} />
+        <View style={styles.wordmarkRow}>
+          <View style={styles.mark}>
+            <HeartPulse size={ICON_SIZES.sm + 1} color={COLORS.textInverse} />
           </View>
-          <View>
-            <Text style={styles.brandTitle}>MediConnect</Text>
-            <Text style={styles.brandTag}>Patient Care</Text>
-          </View>
+          <Text style={styles.wordmark}>MediConnect</Text>
         </View>
 
         <View style={styles.actionsRow}>
@@ -34,7 +33,7 @@ export default function DashboardHeader({
             accessibilityRole="button"
             accessibilityLabel={`Notifications, ${unreadCount} unread`}
           >
-            <Bell size={21} color={COLORS.textPrimary} />
+            <Bell size={ICON_SIZES.md} color={COLORS.textPrimary} />
             {unreadCount > 0 ? (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>
@@ -49,18 +48,20 @@ export default function DashboardHeader({
             accessibilityRole="button"
             accessibilityLabel="Open patient profile"
           >
-            <Avatar uri={profile?.photoUri} name={profile?.fullName} size={42} />
+            <ProfileAvatar
+              uri={profile?.photoUri}
+              name={profile?.fullName}
+              size={40}
+            />
           </TouchableOpacity>
         </View>
       </View>
 
-      <View style={styles.greetingWrap}>
-        <Text style={TYPOGRAPHY.hero}>
+      <View style={styles.greetingBlock}>
+        <Text style={TYPOGRAPHY.greeting}>
           {greeting}, {firstName}
         </Text>
-        <Text style={styles.subtitle}>
-          Stay on track with your daily medicines and upcoming care.
-        </Text>
+        <Text style={styles.subtitle}>Your health, organized in one place.</Text>
       </View>
     </View>
   );
@@ -81,39 +82,34 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: SPACING.md,
   },
-  brandRow: {
+  wordmarkRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
   },
-  logoMark: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.md,
+  mark: {
+    width: 30,
+    height: 30,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: SPACING.sm,
   },
-  brandTitle: {
+  wordmark: {
     fontSize: 17,
     fontWeight: '700',
     color: COLORS.primary,
-    letterSpacing: -0.2,
-  },
-  brandTag: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: COLORS.secondaryDark,
+    letterSpacing: -0.3,
   },
   actionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   iconBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.full,
     backgroundColor: COLORS.background,
     alignItems: 'center',
     justifyContent: 'center',
@@ -139,11 +135,11 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
   },
-  greetingWrap: {
+  greetingBlock: {
     marginTop: 2,
   },
   subtitle: {
     ...TYPOGRAPHY.body,
-    marginTop: 4,
+    marginTop: 3,
   },
 });

@@ -23,12 +23,12 @@ import {
 import { useAppData } from '../hooks/useAppData';
 import { profileService } from '../services/profileService';
 import { calculateAge } from '../utils/dateUtils';
-import ScreenHeader from '../components/common/ScreenHeader';
-import InputField from '../components/common/InputField';
+import AppHeader from '../components/common/AppHeader';
+import CustomInput from '../components/common/CustomInput';
 import ChipSelector from '../components/common/ChipSelector';
-import Button from '../components/common/Button';
+import PrimaryButton from '../components/common/PrimaryButton';
 import Card from '../components/common/Card';
-import Avatar from '../components/profile/Avatar';
+import ProfileAvatar from '../components/profile/ProfileAvatar';
 
 export default function EditProfileScreen({ navigation }) {
   const { profile, refreshAll } = useAppData();
@@ -130,7 +130,7 @@ export default function EditProfileScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScreenHeader
+      <AppHeader
         title="Edit Patient Profile"
         subtitle="Mandatory fields are marked with *"
         onBack={() => navigation.goBack()}
@@ -146,13 +146,12 @@ export default function EditProfileScreen({ navigation }) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Profile Photo Picker */}
           <Card style={styles.photoCard}>
-            <Avatar uri={form.photoUri} name={form.fullName} size={84} />
+            <ProfileAvatar uri={form.photoUri} name={form.fullName} size={78} />
             <View style={styles.photoActions}>
               <Text style={TYPOGRAPHY.h3}>Profile Photo</Text>
               <Text style={styles.photoHint}>
-                Helps emergency responders and family caregivers identify your profile.
+                Displayed on your dashboard and Emergency Medical Card.
               </Text>
               <View style={styles.photoBtnRow}>
                 <TouchableOpacity
@@ -183,7 +182,7 @@ export default function EditProfileScreen({ navigation }) {
 
           <Text style={styles.sectionHeading}>Personal Information</Text>
           <Card style={styles.sectionCard}>
-            <InputField
+            <CustomInput
               label="Full Name"
               required
               value={form.fullName}
@@ -192,7 +191,7 @@ export default function EditProfileScreen({ navigation }) {
               error={errors.fullName}
             />
 
-            <InputField
+            <CustomInput
               label="Date of Birth"
               required
               value={form.dateOfBirth}
@@ -215,7 +214,7 @@ export default function EditProfileScreen({ navigation }) {
               error={errors.gender}
             />
 
-            <InputField
+            <CustomInput
               label="Phone Number"
               required
               value={form.phone}
@@ -225,7 +224,7 @@ export default function EditProfileScreen({ navigation }) {
               error={errors.phone}
             />
 
-            <InputField
+            <CustomInput
               label="Email Address"
               value={form.email}
               onChangeText={(v) => updateField('email', v)}
@@ -235,7 +234,7 @@ export default function EditProfileScreen({ navigation }) {
               error={errors.email}
             />
 
-            <InputField
+            <CustomInput
               label="Address"
               value={form.address}
               onChangeText={(v) => updateField('address', v)}
@@ -257,35 +256,35 @@ export default function EditProfileScreen({ navigation }) {
             />
 
             <View style={styles.twoCol}>
-              <InputField
+              <CustomInput
                 label="Height (cm)"
                 value={form.height}
                 onChangeText={(v) => updateField('height', v)}
-                placeholder="165"
+                placeholder="162"
                 keyboardType="numeric"
                 error={errors.height}
                 style={styles.colInput}
               />
-              <InputField
+              <CustomInput
                 label="Weight (kg)"
                 value={form.weight}
                 onChangeText={(v) => updateField('weight', v)}
-                placeholder="68"
+                placeholder="66"
                 keyboardType="numeric"
                 error={errors.weight}
                 style={styles.colInput}
               />
             </View>
 
-            <InputField
+            <CustomInput
               label="Known Allergies"
               value={form.allergies}
               onChangeText={(v) => updateField('allergies', v)}
-              placeholder="e.g. Penicillin, Peanuts, Latex"
+              placeholder="e.g. Penicillin, Sulfa drugs"
               multiline
             />
 
-            <InputField
+            <CustomInput
               label="Existing Medical Conditions"
               value={form.conditions}
               onChangeText={(v) => updateField('conditions', v)}
@@ -293,11 +292,11 @@ export default function EditProfileScreen({ navigation }) {
               multiline
             />
 
-            <InputField
+            <CustomInput
               label="Emergency Medical Instructions"
               value={form.emergencyInstructions}
               onChangeText={(v) => updateField('emergencyInstructions', v)}
-              placeholder="Special responder notes for your Emergency Card"
+              placeholder="Important instructions shown on your Emergency Card"
               multiline
               style={{ marginBottom: 0 }}
             />
@@ -305,7 +304,7 @@ export default function EditProfileScreen({ navigation }) {
 
           <Text style={styles.sectionHeading}>Emergency Contact</Text>
           <Card style={styles.sectionCard}>
-            <InputField
+            <CustomInput
               label="Emergency Contact Name"
               required
               value={form.emergencyContactName}
@@ -314,14 +313,14 @@ export default function EditProfileScreen({ navigation }) {
               error={errors.emergencyContactName}
             />
 
-            <InputField
+            <CustomInput
               label="Relationship"
               value={form.emergencyContactRelation}
               onChangeText={(v) => updateField('emergencyContactRelation', v)}
               placeholder="e.g. Son, Spouse, Caregiver"
             />
 
-            <InputField
+            <CustomInput
               label="Emergency Contact Phone"
               required
               value={form.emergencyContactPhone}
@@ -333,7 +332,7 @@ export default function EditProfileScreen({ navigation }) {
             />
           </Card>
 
-          <Button
+          <PrimaryButton
             title="Save Patient Profile"
             onPress={handleSave}
             loading={saving}
@@ -383,7 +382,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.primarySoft,
+    backgroundColor: COLORS.primaryLight,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: RADIUS.sm,
@@ -397,9 +396,9 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
   },
   sectionHeading: {
-    ...TYPOGRAPHY.h3,
+    ...TYPOGRAPHY.overline,
     marginBottom: SPACING.sm,
-    marginLeft: 2,
+    marginLeft: 4,
   },
   sectionCard: {
     marginBottom: SPACING.xl,

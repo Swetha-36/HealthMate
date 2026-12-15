@@ -1,50 +1,51 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { FilePlus2, Pill, ShieldAlert, UserRound } from 'lucide-react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { Calendar, FilePlus2, Pill, ShieldAlert } from 'lucide-react-native';
+import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 
 export default function QuickActionsRow({
   onAddMedicine,
   onUploadReport,
-  onViewProfile,
+  onViewAppointments,
   onEmergencyCard,
 }) {
   const actions = [
     {
-      title: 'Add Medicine',
-      icon: <Pill size={20} color={COLORS.primary} />,
+      title: 'Add\nmedicine',
+      icon: <Pill size={ICON_SIZES.md} color={COLORS.primary} />,
       bg: COLORS.primaryLight,
       onPress: onAddMedicine,
     },
     {
-      title: 'Upload Report',
-      icon: <FilePlus2 size={20} color={COLORS.secondaryDark} />,
+      title: 'Upload\nreport',
+      icon: <FilePlus2 size={ICON_SIZES.md} color={COLORS.secondaryDark} />,
       bg: COLORS.secondaryLight,
       onPress: onUploadReport,
     },
     {
-      title: 'Medical Profile',
-      icon: <UserRound size={20} color={COLORS.primary} />,
-      bg: COLORS.primarySoft,
-      onPress: onViewProfile,
+      title: 'View\nappointments',
+      icon: <Calendar size={ICON_SIZES.md} color={COLORS.primary} />,
+      bg: COLORS.primaryLight,
+      onPress: onViewAppointments,
     },
     {
-      title: 'Emergency Card',
-      icon: <ShieldAlert size={20} color={COLORS.danger} />,
+      title: 'Emergency\ncard',
+      icon: <ShieldAlert size={ICON_SIZES.md} color={COLORS.danger} />,
       bg: COLORS.dangerBg,
       onPress: onEmergencyCard,
     },
   ];
 
   return (
-    <View style={styles.grid}>
+    <View style={styles.row}>
       {actions.map((item) => (
         <TouchableOpacity
           key={item.title}
           activeOpacity={0.8}
           onPress={item.onPress}
           accessibilityRole="button"
-          style={styles.card}
+          accessibilityLabel={item.title.replace('\n', ' ')}
+          style={styles.item}
         >
           <View style={[styles.iconBox, { backgroundColor: item.bg }]}>{item.icon}</View>
           <Text style={styles.title} numberOfLines={2}>
@@ -57,36 +58,35 @@ export default function QuickActionsRow({
 }
 
 const styles = StyleSheet.create({
-  grid: {
+  row: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: SPACING.md,
+    gap: SPACING.sm,
   },
-  card: {
-    width: '48%',
+  item: {
+    flex: 1,
     backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: COLORS.borderLight,
-    padding: SPACING.md,
-    flexDirection: 'row',
+    paddingVertical: SPACING.md,
+    paddingHorizontal: 6,
     alignItems: 'center',
-    minHeight: 64,
-    ...SHADOWS.card,
+    minHeight: 88,
+    ...SHADOWS.subtle,
   },
   iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: RADIUS.md,
+    width: 38,
+    height: 38,
+    borderRadius: RADIUS.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: SPACING.sm,
+    marginBottom: SPACING.xs + 2,
   },
   title: {
-    flex: 1,
-    fontSize: 13,
+    fontSize: 11,
     fontWeight: '600',
     color: COLORS.textPrimary,
+    textAlign: 'center',
+    lineHeight: 14,
   },
 });

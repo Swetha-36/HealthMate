@@ -1,42 +1,47 @@
 import { Platform } from 'react-native';
 
+/**
+ * MediConnect Clinical Editorial + Modern Minimalism Design System
+ */
 export const COLORS = {
-  // Core Healthcare Palette
-  primary: '#246B8A',
-  primaryDark: '#1A5068',
-  primaryLight: '#E6F1F5',
-  primarySoft: '#F0F7FA',
+  // Primary & Accent Brand Palette
+  primary: '#245C4D',       // Forest green
+  primaryDark: '#194237',
+  primaryLight: '#E7EFEA',
+  primarySoft: '#F1F6F3',
 
-  secondary: '#39A99A',
-  secondaryDark: '#2A8579',
-  secondaryLight: '#E7F6F4',
+  secondary: '#A8C4B5',     // Muted sage
+  secondaryDark: '#3E6E5D',
+  secondaryLight: '#EDF3F0',
 
   // Surfaces
-  background: '#F4F8FA',
-  surface: '#FFFFFF',
-  surfaceMuted: '#EEF3F6',
+  background: '#F7F8F5',    // Warm off-white
+  surface: '#FFFFFF',       // Pure white
+  surfaceSubtle: '#F1F3EE', // Hairline inset surface
+  surfaceMuted: '#EAECE7',
 
   // Typography
-  textPrimary: '#162A35',
-  textSecondary: '#4B616E',
-  textMuted: '#788C97',
+  textPrimary: '#202D29',   // Dark charcoal
+  textSecondary: '#4F5C57',
+  textMuted: '#78847F',     // Muted grey
   textInverse: '#FFFFFF',
 
   // Borders & Dividers
-  border: '#DCE6EC',
-  borderLight: '#EBF1F5',
+  border: '#DFE4DC',
+  borderLight: '#ECEFE9',
 
-  // Clinical Status Colors
-  success: '#268466',
-  successBg: '#E6F4EF',
-  warning: '#C57B14',
-  warningBg: '#FDF3E1',
-  danger: '#C44545',
-  dangerBg: '#FCEAEA',
-  info: '#246B8A',
-  infoBg: '#E6F1F5',
-  neutral: '#5A6E7A',
-  neutralBg: '#EEF3F6',
+  // Semantic Clinical Status Colors
+  success: '#245C4D',
+  successBg: '#E7EFEA',
+  warning: '#D49B45',       // Soft warning amber
+  warningText: '#946519',
+  warningBg: '#FBF4E6',
+  danger: '#C65C58',        // Critical red
+  dangerBg: '#FAECEB',
+  info: '#245C4D',
+  infoBg: '#E7EFEA',
+  neutral: '#78847F',
+  neutralBg: '#EFF1ED',
 };
 
 export const SPACING = {
@@ -50,41 +55,55 @@ export const SPACING = {
 };
 
 export const RADIUS = {
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
+  xs: 6,
+  sm: 10,
+  md: 14,
+  lg: 18,
+  xl: 24,
   full: 999,
 };
 
+export const ICON_SIZES = {
+  xs: 14,
+  sm: 16,
+  md: 20,
+  lg: 22,
+  xl: 26,
+};
+
 export const TYPOGRAPHY = {
-  hero: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-    letterSpacing: -0.3,
-  },
-  h1: {
+  greeting: {
     fontSize: 22,
     fontWeight: '700',
     color: COLORS.textPrimary,
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
+    lineHeight: 28,
   },
-  h2: {
-    fontSize: 18,
+  h1: {
+    fontSize: 20,
     fontWeight: '700',
     color: COLORS.textPrimary,
+    letterSpacing: -0.2,
+    lineHeight: 26,
+  },
+  h2: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    letterSpacing: -0.1,
+    lineHeight: 23,
   },
   h3: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
     color: COLORS.textPrimary,
+    lineHeight: 21,
   },
   bodyLarge: {
     fontSize: 16,
     fontWeight: '400',
     color: COLORS.textPrimary,
-    lineHeight: 22,
+    lineHeight: 23,
   },
   body: {
     fontSize: 14,
@@ -96,52 +115,86 @@ export const TYPOGRAPHY = {
     fontSize: 14,
     fontWeight: '600',
     color: COLORS.textPrimary,
+    lineHeight: 20,
   },
   caption: {
     fontSize: 12,
     fontWeight: '500',
     color: COLORS.textMuted,
+    lineHeight: 16,
+  },
+  overline: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.textMuted,
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
   },
   label: {
     fontSize: 13,
     fontWeight: '600',
     color: COLORS.textPrimary,
+    lineHeight: 18,
+  },
+  metricValue: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    fontVariant: ['tabular-nums'],
   },
 };
 
 export const SHADOWS = {
+  none: {},
+  subtle: Platform.select({
+    ios: {
+      shadowColor: '#202D29',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.04,
+      shadowRadius: 4,
+    },
+    android: {
+      elevation: 1,
+    },
+    default: {
+      shadowColor: '#202D29',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.04,
+      shadowRadius: 4,
+    },
+  }),
   card: Platform.select({
     ios: {
-      shadowColor: '#162A35',
+      shadowColor: '#202D29',
       shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.06,
+      shadowOpacity: 0.05,
       shadowRadius: 8,
     },
     android: {
       elevation: 2,
     },
     default: {
-      shadowColor: '#162A35',
+      shadowColor: '#202D29',
       shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.06,
+      shadowOpacity: 0.05,
       shadowRadius: 8,
     },
   }),
   elevated: Platform.select({
     ios: {
-      shadowColor: '#162A35',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.1,
-      shadowRadius: 12,
+      shadowColor: '#202D29',
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.09,
+      shadowRadius: 16,
     },
     android: {
-      elevation: 4,
+      elevation: 5,
     },
     default: {
-      shadowColor: '#162A35',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.1,
-      shadowRadius: 12,
+      shadowColor: '#202D29',
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.09,
+      shadowRadius: 16,
     },
   }),
 };
@@ -181,8 +234,8 @@ export const FOOD_INSTRUCTIONS = [
 export const DOCUMENT_CATEGORIES = [
   'Prescription',
   'Blood Test',
-  'Medical Certificate',
   'Scan Report',
+  'Medical Certificate',
   'Other',
 ];
 

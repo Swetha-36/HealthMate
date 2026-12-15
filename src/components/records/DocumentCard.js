@@ -1,64 +1,133 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Eye, FileText, Image as ImageIcon, Trash2 } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import {
+  Building2,
+  Eye,
+  FileSpreadsheet,
+  FileText,
+  Image as ImageIcon,
+  Stethoscope,
+  Trash2,
+} from 'lucide-react-native';
+import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import { formatTimestamp } from '../../utils/dateUtils';
-import Badge from '../common/Badge';
-import Card from '../common/Card';
+import StatusBadge from '../common/StatusBadge';
 
 function formatFileSize(bytes) {
-  if (!bytes) return '';
+  if (!bytes) return 'Size N/A';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function getFileVisual(doc) {
+  const isImage = doc.mimeType && doc.mimeType.startsWith('image/');
+  const isPdf = doc.mimeType === 'application/pdf' || (doc.fileName || '').toLowerCase().endsWith('.pdf');
+
+  if (isImage) {
+    return {
+      kindLabel: 'IMAGE',
+      bg: COLORS.secondaryLight,
+      border: '#C8DCD1',
+      accent: COLORS.secondaryDark,
+      Icon: ImageIcon,
+    };
+  }
+  if (isPdf) {
+    return {
+      kindLabel: 'PDF',
+      bg: COLORS.dangerBg,
+      border: '#ECC8C6',
+      accent: COLORS.danger,
+      Icon: FileText,
+    };
+  }
+  return {
+    kindLabel: 'REPORT',
+    bg: COLORS.primaryLight,
+    border: '#CBE0D3',
+    accent: COLORS.primary,
+    Icon: FileSpreadsheet,
+  };
+}
+
 export default function DocumentCard({ document, onView, onDelete }) {
-  const isImage = document.mimeType && document.mimeType.startsWith('image/');
+  const visual = getFileVisual(document);
+  const IconComp = visual.Icon;
 
   return (
-    <Card style={styles.card}>
+    <TouchableOpacity
+      activeOpacity={0.85}
+      onPress={onView}
+      style={styles.card}
+      accessibilityRole="button"
+      accessibilityLabel={`Preview ${document.title}`}
+    >
       <View style={styles.topRow}>
-        <View style={styles.iconBox}>
-          {isImage ? (
-            <ImageIcon size={20} color={COLORS.secondaryDark} />
-          ) : (
-            <FileText size={20} color={COLORS.primary} />
-          )}
+        <View
+          style={[
+            styles.fileTypeTile,
+            { backgroundColor: visual.bg, borderColor: visual.border },
+          ]}
+        >
+          <IconComp size={ICON_SIZES.md} color={visual.accent} />
+          <Text style={[styles.fileKindText, { color: visual.accent }]}>
+            {visual.kindLabel}
+          </Text>
         </View>
-        <View style={styles.contentWrap}>
-          <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
+
+        <View style={styles.titleWrap}>
+          <View style={styles.badgesRow}>
+            <StatusBadge label={document.category} tone="sage" />
+            {document.isSample ? (
+              <View style={styles.demoTag}>
+                <Text style={styles.demoTagText}>Demo</Text>
+              </View>
+            ) : null}
+          </View>
+          <Text style={[TYPOGRAPHY.h3, styles.docTitle]} numberOfLines={2}>
             {document.title}
           </Text>
           <Text style={styles.fileMeta} numberOfLines={1}>
-            {document.fileName}
-            {document.fileSize ? ` • ${formatFileSize(document.fileSize)}` : ''}
+            {document.fileName}  •  {formatFileSize(document.fileSize)}
           </Text>
         </View>
-        <Badge label={document.category} tone="teal" />
       </View>
 
-      {document.notes ? (
-        <Text style={styles.notes} numberOfLines={2}>
-          {document.notes}
-        </Text>
+      {document.doctorName || document.hospitalName ? (
+        <View style={styles.clinicalRow}>
+          {document.doctorName ? (
+            <View style={styles.clinicalItem}>
+              <Stethoscope size={13} color={COLORS.primary} />
+              <Text style={styles.clinicalText} numberOfLines={1}>
+                {document.doctorName}
+              </Text>
+            </View>
+          ) : null}
+          {document.hospitalName ? (
+            <View style={styles.clinicalItem}>
+              <Building2 size={13} color={COLORS.textMuted} />
+              <Text style={styles.clinicalText} numberOfLines={1}>
+                {document.hospitalName}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       ) : null}
 
       <View style={styles.footerRow}>
-        <View style={styles.storageTag}>
-          <Text style={styles.storageText}>
-            {formatTimestamp(document.uploadedAt)} • Device storage
-          </Text>
-        </View>
+        <Text style={styles.dateText}>
+          Uploaded {formatTimestamp(document.uploadedAt)}
+        </Text>
         <View style={styles.actions}>
           <TouchableOpacity
             onPress={onView}
             style={styles.viewBtn}
             accessibilityRole="button"
-            accessibilityLabel={`View ${document.title}`}
+            accessibilityLabel={`Preview ${document.title}`}
           >
-            <Eye size={15} color={COLORS.primary} />
-            <Text style={styles.viewText}>View</Text>
+            <Eye size={14} color={COLORS.primary} />
+            <Text style={styles.viewText}>Preview</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={onDelete}
@@ -70,39 +139,85 @@ export default function DocumentCard({ document, onView, onDelete }) {
           </TouchableOpacity>
         </View>
       </View>
-    </Card>
+    </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    padding: SPACING.lg,
     marginBottom: SPACING.md,
+    ...SHADOWS.card,
   },
   topRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
   },
-  iconBox: {
-    width: 42,
-    height: 42,
+  fileTypeTile: {
+    width: 54,
+    height: 60,
     borderRadius: RADIUS.md,
-    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: SPACING.md,
+    gap: 4,
   },
-  contentWrap: {
+  fileKindText: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  titleWrap: {
     flex: 1,
-    marginRight: SPACING.sm,
+  },
+  badgesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  demoTag: {
+    backgroundColor: COLORS.warningBg,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.full,
+  },
+  demoTagText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.warningText,
+  },
+  docTitle: {
+    marginBottom: 2,
   },
   fileMeta: {
     fontSize: 12,
     color: COLORS.textMuted,
-    marginTop: 2,
   },
-  notes: {
-    ...TYPOGRAPHY.body,
-    marginTop: SPACING.sm,
+  clinicalRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginTop: SPACING.md,
+    paddingTop: SPACING.sm,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderLight,
+  },
+  clinicalItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    maxWidth: '48%',
+  },
+  clinicalText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
   },
   footerRow: {
     flexDirection: 'row',
@@ -113,13 +228,11 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.borderLight,
   },
-  storageTag: {
-    flex: 1,
-    marginRight: SPACING.sm,
-  },
-  storageText: {
+  dateText: {
     fontSize: 12,
     color: COLORS.textMuted,
+    flex: 1,
+    marginRight: SPACING.sm,
   },
   actions: {
     flexDirection: 'row',
@@ -130,14 +243,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.primarySoft,
+    backgroundColor: COLORS.primaryLight,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: RADIUS.sm,
   },
   viewText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
     color: COLORS.primary,
   },
   deleteBtn: {

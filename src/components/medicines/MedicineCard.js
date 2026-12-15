@@ -1,139 +1,193 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Clock, Pill, Utensils, ChevronRight } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
-import { formatTime12h } from '../../utils/dateUtils';
-import Badge from '../common/Badge';
-import Card from '../common/Card';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Calendar, ChevronRight, Clock, Paperclip, Pill } from 'lucide-react-native';
+import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { formatDisplayDate, formatTime12h } from '../../utils/dateUtils';
+import StatusBadge from '../common/StatusBadge';
 
+/**
+ * Pharmaceutical-inspired MedicineCard with prescription stripe and clear dosage/timing specs.
+ */
 export default function MedicineCard({ medicine, onPress }) {
-  const timingsText = (medicine.timings || [])
-    .map((t) => formatTime12h(t))
-    .join(' • ');
+  const timingsText = (medicine.timings || []).map((t) => formatTime12h(t)).join('  •  ');
+  const isActive = medicine.status === 'Active';
+  const hasRx = Boolean(medicine.prescriptionAttachment);
 
   return (
-    <Card onPress={onPress} style={styles.card}>
-      <View style={styles.topRow}>
-        <View
-          style={[
-            styles.iconWrap,
-            medicine.status !== 'Active' && styles.iconWrapMuted,
-          ]}
-        >
-          <Pill
-            size={20}
-            color={medicine.status === 'Active' ? COLORS.primary : COLORS.neutral}
-          />
+    <TouchableOpacity
+      activeOpacity={0.82}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${medicine.name}, ${medicine.dosage}`}
+      style={styles.card}
+    >
+      <View
+        style={[
+          styles.rxStripe,
+          { backgroundColor: isActive ? COLORS.primary : COLORS.neutral },
+        ]}
+      />
+      <View style={styles.content}>
+        <View style={styles.topRow}>
+          <View style={styles.rxTag}>
+            <Pill size={13} color={isActive ? COLORS.primary : COLORS.neutral} />
+            <Text style={styles.rxTagText}>Rx • {medicine.type}</Text>
+          </View>
+          <StatusBadge label={medicine.status} showDot />
         </View>
-        <View style={styles.titleWrap}>
-          <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
+
+        <View style={styles.titleBlock}>
+          <Text style={TYPOGRAPHY.h2} numberOfLines={1}>
             {medicine.name}
           </Text>
-          <Text style={styles.subtitle}>
-            {medicine.dosage} • {medicine.type}
+          <Text style={styles.dosage}>
+            {medicine.dosage}  •  {medicine.frequency}
           </Text>
         </View>
-        <Badge label={medicine.status} />
-      </View>
 
-      <View style={styles.detailsRow}>
-        <View style={styles.tag}>
-          <Text style={styles.tagText}>{medicine.category}</Text>
-        </View>
-        <View style={styles.tag}>
-          <Text style={styles.tagText}>{medicine.frequency}</Text>
-        </View>
-      </View>
-
-      <View style={styles.footerRow}>
-        <View style={styles.metaGroup}>
-          <View style={styles.metaItem}>
-            <Clock size={14} color={COLORS.primary} />
+        <View style={styles.metaGrid}>
+          <View style={styles.metaRow}>
+            <Clock size={ICON_SIZES.xs} color={COLORS.primary} />
             <Text style={styles.metaText} numberOfLines={1}>
-              {timingsText || 'No timings set'}
+              {timingsText || 'No timings scheduled'}
             </Text>
           </View>
-          <View style={styles.metaItem}>
-            <Utensils size={14} color={COLORS.secondaryDark} />
-            <Text style={styles.metaText}>{medicine.foodInstruction}</Text>
+          <View style={styles.metaRow}>
+            <Calendar size={ICON_SIZES.xs} color={COLORS.textMuted} />
+            <Text style={styles.metaText}>
+              {formatDisplayDate(medicine.startDate)} →{' '}
+              {medicine.endDate ? formatDisplayDate(medicine.endDate) : 'Ongoing'}
+            </Text>
           </View>
         </View>
-        <ChevronRight size={18} color={COLORS.textMuted} />
+
+        <View style={styles.footer}>
+          <View style={styles.footerLeft}>
+            <View style={styles.categoryChip}>
+              <Text style={styles.categoryText}>{medicine.category}</Text>
+            </View>
+            <View style={[styles.rxStatusChip, hasRx && styles.rxStatusAttached]}>
+              <Paperclip
+                size={11}
+                color={hasRx ? COLORS.primary : COLORS.textMuted}
+              />
+              <Text
+                style={[styles.rxStatusText, hasRx && styles.rxStatusTextAttached]}
+              >
+                {hasRx ? 'Rx Attached' : 'No Rx File'}
+              </Text>
+            </View>
+          </View>
+          <ChevronRight size={ICON_SIZES.sm + 2} color={COLORS.textMuted} />
+        </View>
       </View>
-    </Card>
+    </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
     marginBottom: SPACING.md,
+    overflow: 'hidden',
+    ...SHADOWS.card,
+  },
+  rxStripe: {
+    width: 4,
+  },
+  content: {
+    flex: 1,
+    padding: SPACING.lg,
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: SPACING.xs + 2,
   },
-  iconWrap: {
-    width: 42,
-    height: 42,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.primarySoft,
+  rxTag: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: SPACING.md,
+    gap: 5,
   },
-  iconWrapMuted: {
-    backgroundColor: COLORS.neutralBg,
+  rxTagText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
-  titleWrap: {
-    flex: 1,
-    marginRight: SPACING.sm,
+  titleBlock: {
+    marginBottom: SPACING.md,
   },
-  subtitle: {
-    fontSize: 13,
+  dosage: {
+    fontSize: 14,
+    fontWeight: '500',
     color: COLORS.textSecondary,
     marginTop: 2,
   },
-  detailsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: SPACING.md,
-  },
-  tag: {
+  metaGrid: {
     backgroundColor: COLORS.background,
-    borderRadius: RADIUS.full,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderRadius: RADIUS.sm,
+    padding: SPACING.sm + 2,
+    gap: 6,
   },
-  tagText: {
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  metaText: {
     fontSize: 12,
-    fontWeight: '500',
-    color: COLORS.textSecondary,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    flex: 1,
   },
-  footerRow: {
+  footer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: SPACING.md,
-    paddingTop: SPACING.sm,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
   },
-  metaGroup: {
-    flex: 1,
-    gap: 4,
-  },
-  metaItem: {
+  footerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    flexWrap: 'wrap',
   },
-  metaText: {
-    fontSize: 12,
+  categoryChip: {
+    backgroundColor: COLORS.surfaceSubtle,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
+  },
+  categoryText: {
+    fontSize: 11,
+    fontWeight: '600',
     color: COLORS.textSecondary,
-    fontWeight: '500',
-    flexShrink: 1,
+  },
+  rxStatusChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.surfaceSubtle,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
+  },
+  rxStatusAttached: {
+    backgroundColor: COLORS.primaryLight,
+  },
+  rxStatusText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+  },
+  rxStatusTextAttached: {
+    color: COLORS.primary,
   },
 });

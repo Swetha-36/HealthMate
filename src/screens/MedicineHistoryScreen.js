@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,15 +7,16 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CheckCircle2, Clock, History, XCircle, AlertCircle } from 'lucide-react-native';
+import { AlertCircle, CheckCircle2, Clock, History, XCircle } from 'lucide-react-native';
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { medicineService } from '../services/medicineService';
 import { useAppData } from '../hooks/useAppData';
 import { formatDisplayDate, formatTime12h } from '../utils/dateUtils';
-import ScreenHeader from '../components/common/ScreenHeader';
+import AppHeader from '../components/common/AppHeader';
 import Card from '../components/common/Card';
-import Badge from '../components/common/Badge';
+import StatusBadge from '../components/common/StatusBadge';
 import EmptyState from '../components/common/EmptyState';
+import SkeletonLoader from '../components/common/SkeletonLoader';
 import AdherenceChart from '../components/medicines/AdherenceChart';
 
 const PERIODS = [
@@ -55,9 +55,9 @@ export default function MedicineHistoryScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScreenHeader
+      <AppHeader
         title="Medicine History"
-        subtitle="Real intake adherence & dose logs"
+        subtitle="Adherence & intake log"
         onBack={() => navigation.goBack()}
       />
 
@@ -85,8 +85,8 @@ export default function MedicineHistoryScreen({ navigation }) {
         </View>
 
         {loading && !report ? (
-          <View style={styles.center}>
-            <ActivityIndicator size="large" color={COLORS.primary} />
+          <View style={styles.loaderWrap}>
+            <SkeletonLoader rows={3} />
           </View>
         ) : (
           <ScrollView
@@ -99,32 +99,31 @@ export default function MedicineHistoryScreen({ navigation }) {
               period={period}
             />
 
-            {/* Metrics Grid */}
             <View style={styles.metricsGrid}>
               <Card style={styles.metricCard} padding={SPACING.md}>
-                <CheckCircle2 size={18} color={COLORS.success} />
-                <Text style={[styles.metricValue, { color: COLORS.success }]}>
+                <CheckCircle2 size={17} color={COLORS.primary} />
+                <Text style={[styles.metricValue, { color: COLORS.primary }]}>
                   {summary.taken}
                 </Text>
                 <Text style={styles.metricLabel}>Taken</Text>
               </Card>
               <Card style={styles.metricCard} padding={SPACING.md}>
-                <XCircle size={18} color={COLORS.neutral} />
+                <XCircle size={17} color={COLORS.neutral} />
                 <Text style={[styles.metricValue, { color: COLORS.neutral }]}>
                   {summary.skipped}
                 </Text>
                 <Text style={styles.metricLabel}>Skipped</Text>
               </Card>
               <Card style={styles.metricCard} padding={SPACING.md}>
-                <AlertCircle size={18} color={COLORS.danger} />
+                <AlertCircle size={17} color={COLORS.danger} />
                 <Text style={[styles.metricValue, { color: COLORS.danger }]}>
                   {summary.missed}
                 </Text>
                 <Text style={styles.metricLabel}>Missed</Text>
               </Card>
               <Card style={styles.metricCard} padding={SPACING.md}>
-                <Clock size={18} color={COLORS.warning} />
-                <Text style={[styles.metricValue, { color: COLORS.warning }]}>
+                <Clock size={17} color={COLORS.warningText} />
+                <Text style={[styles.metricValue, { color: COLORS.warningText }]}>
                   {summary.unconfirmed}
                 </Text>
                 <Text style={styles.metricLabel}>Unconfirmed</Text>
@@ -135,7 +134,7 @@ export default function MedicineHistoryScreen({ navigation }) {
 
             {!report?.logs || report.logs.length === 0 ? (
               <EmptyState
-                icon={<History size={24} color={COLORS.primary} />}
+                icon={<History size={22} color={COLORS.primary} />}
                 title="No history in this period"
                 message="Your confirmed, skipped, and missed doses will appear here."
               />
@@ -153,10 +152,11 @@ export default function MedicineHistoryScreen({ navigation }) {
                         <Text style={styles.logNote}>{item.note}</Text>
                       ) : null}
                     </View>
-                    <Badge
+                    <StatusBadge
                       label={
                         item.status === 'Scheduled' ? 'Upcoming' : item.status
                       }
+                      showDot
                     />
                   </View>
                 </Card>
@@ -205,10 +205,8 @@ const styles = StyleSheet.create({
   segmentTextActive: {
     color: COLORS.textInverse,
   },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+  loaderWrap: {
+    padding: SPACING.lg,
   },
   scrollContent: {
     padding: SPACING.lg,
@@ -227,6 +225,7 @@ const styles = StyleSheet.create({
   metricValue: {
     fontSize: 18,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   metricLabel: {
     fontSize: 11,

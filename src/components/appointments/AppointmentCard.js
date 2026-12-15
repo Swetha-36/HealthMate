@@ -1,91 +1,167 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Building2, Calendar, Clock, Stethoscope } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
-import { formatDisplayDate, formatTime12h } from '../../utils/dateUtils';
-import Badge from '../common/Badge';
-import Card from '../common/Card';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Building2, Clock } from 'lucide-react-native';
+import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { formatTime12h, parseLocalDate } from '../../utils/dateUtils';
+import StatusBadge from '../common/StatusBadge';
+
+function getDoctorInitials(name) {
+  if (!name) return 'DR';
+  const cleaned = name.replace(/^Dr\.?\s+/i, '').trim();
+  const parts = cleaned.split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
 
 export default function AppointmentCard({ appointment, onPress }) {
+  const dateObj = parseLocalDate(appointment.date);
+  const dayNum = dateObj ? String(dateObj.getDate()).padStart(2, '0') : '--';
+  const monthText = dateObj
+    ? dateObj.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()
+    : '';
+
   return (
-    <Card onPress={onPress} style={styles.card}>
-      <View style={styles.topRow}>
-        <View style={styles.iconBox}>
-          <Stethoscope size={20} color={COLORS.primary} />
+    <TouchableOpacity
+      activeOpacity={0.84}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Appointment with ${appointment.doctorName} on ${appointment.date}`}
+      style={styles.card}
+    >
+      {/* Left Date Column */}
+      <View style={styles.dateBox}>
+        <Text style={styles.dateMonth}>{monthText}</Text>
+        <Text style={styles.dateDay}>{dayNum}</Text>
+      </View>
+
+      {/* Main Content */}
+      <View style={styles.content}>
+        <View style={styles.headerRow}>
+          <View style={styles.doctorRow}>
+            <View style={styles.doctorAvatar}>
+              <Text style={styles.doctorInitials}>
+                {getDoctorInitials(appointment.doctorName)}
+              </Text>
+            </View>
+            <View style={styles.doctorMeta}>
+              <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
+                {appointment.doctorName}
+              </Text>
+              {appointment.specialty ? (
+                <Text style={styles.specialty} numberOfLines={1}>
+                  {appointment.specialty}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+          <StatusBadge label={appointment.status} showDot />
         </View>
-        <View style={styles.titleWrap}>
-          <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
-            {appointment.doctorName}
+
+        {appointment.reason ? (
+          <Text style={styles.reason} numberOfLines={2}>
+            {appointment.reason}
           </Text>
-          <View style={styles.clinicRow}>
-            <Building2 size={13} color={COLORS.textMuted} />
-            <Text style={styles.clinicText} numberOfLines={1}>
+        ) : null}
+
+        <View style={styles.footerRow}>
+          <View style={styles.metaItem}>
+            <Building2 size={ICON_SIZES.xs} color={COLORS.textMuted} />
+            <Text style={styles.metaText} numberOfLines={1}>
               {appointment.hospitalName}
             </Text>
           </View>
-        </View>
-        <Badge label={appointment.status} />
-      </View>
-
-      {appointment.reason ? (
-        <Text style={styles.reason} numberOfLines={2}>
-          {appointment.reason}
-        </Text>
-      ) : null}
-
-      <View style={styles.footerRow}>
-        <View style={styles.metaItem}>
-          <Calendar size={14} color={COLORS.primary} />
-          <Text style={styles.metaText}>{formatDisplayDate(appointment.date)}</Text>
-        </View>
-        <View style={styles.metaItem}>
-          <Clock size={14} color={COLORS.secondaryDark} />
-          <Text style={styles.metaText}>{formatTime12h(appointment.time)}</Text>
+          <View style={styles.metaItem}>
+            <Clock size={ICON_SIZES.xs} color={COLORS.primary} />
+            <Text style={styles.timeText}>{formatTime12h(appointment.time)}</Text>
+          </View>
         </View>
       </View>
-    </Card>
+    </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    marginBottom: SPACING.md,
-  },
-  topRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+    ...SHADOWS.card,
   },
-  iconBox: {
-    width: 42,
-    height: 42,
+  dateBox: {
+    width: 54,
     borderRadius: RADIUS.md,
-    backgroundColor: COLORS.primarySoft,
+    backgroundColor: COLORS.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: SPACING.sm,
     marginRight: SPACING.md,
+    alignSelf: 'flex-start',
   },
-  titleWrap: {
+  dateMonth: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: COLORS.primary,
+    letterSpacing: 0.6,
+  },
+  dateDay: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: COLORS.primary,
+    marginTop: 1,
+    fontVariant: ['tabular-nums'],
+  },
+  content: {
     flex: 1,
-    marginRight: SPACING.sm,
   },
-  clinicRow: {
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  doctorRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginTop: 2,
+    flex: 1,
+    gap: 8,
   },
-  clinicText: {
-    fontSize: 13,
-    color: COLORS.textSecondary,
-    flexShrink: 1,
+  doctorAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: COLORS.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  doctorInitials: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  doctorMeta: {
+    flex: 1,
+  },
+  specialty: {
+    fontSize: 12,
+    color: COLORS.secondaryDark,
+    fontWeight: '600',
   },
   reason: {
     ...TYPOGRAPHY.body,
+    fontSize: 13,
     marginTop: SPACING.sm,
   },
   footerRow: {
     flexDirection: 'row',
-    gap: 16,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
     marginTop: SPACING.md,
     paddingTop: SPACING.sm,
     borderTopWidth: 1,
@@ -94,11 +170,17 @@ const styles = StyleSheet.create({
   metaItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
+    flexShrink: 1,
   },
   metaText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    flexShrink: 1,
+  },
+  timeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
   },
 });

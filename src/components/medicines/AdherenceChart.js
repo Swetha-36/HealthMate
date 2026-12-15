@@ -6,15 +6,15 @@ import { parseLocalDate } from '../../utils/dateUtils';
 import Card from '../common/Card';
 
 function AdherenceRing({ percentage }) {
-  const size = 96;
-  const strokeWidth = 10;
+  const size = 94;
+  const strokeWidth = 9;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(100, percentage || 0));
   const strokeDashoffset = circumference - (clamped / 100) * circumference;
 
   const ringColor =
-    clamped >= 80 ? COLORS.success : clamped >= 50 ? COLORS.warning : COLORS.danger;
+    clamped >= 80 ? COLORS.primary : clamped >= 50 ? COLORS.warning : COLORS.danger;
 
   return (
     <View style={styles.ringWrap}>
@@ -49,8 +49,7 @@ function AdherenceRing({ percentage }) {
   );
 }
 
-export default function AdherenceChart({ summary, dailyBreakdown = [], period }) {
-  // Show up to 7 most recent bars (or aggregate by 5-day buckets for 30-day monthly view)
+export default function AdherenceChart({ summary, dailyBreakdown = [], period = 'weekly' }) {
   const bars = React.useMemo(() => {
     if (period === 'monthly' && dailyBreakdown.length > 10) {
       const chunks = [];
@@ -91,14 +90,14 @@ export default function AdherenceChart({ summary, dailyBreakdown = [], period })
       <View style={styles.topSection}>
         <AdherenceRing percentage={summary.adherencePercentage} />
         <View style={styles.statsColumn}>
-          <Text style={TYPOGRAPHY.h3}>Adherence Overview</Text>
+          <Text style={TYPOGRAPHY.h3}>Adherence Summary</Text>
           <Text style={styles.subText}>
-            {summary.taken} of {summary.totalDue} scheduled doses taken
+            {summary.taken} of {summary.totalDue} scheduled doses confirmed
           </Text>
 
           <View style={styles.statPills}>
             <View style={styles.statPill}>
-              <View style={[styles.dot, { backgroundColor: COLORS.success }]} />
+              <View style={[styles.dot, { backgroundColor: COLORS.primary }]} />
               <Text style={styles.statText}>Taken: {summary.taken}</Text>
             </View>
             <View style={styles.statPill}>
@@ -132,7 +131,7 @@ export default function AdherenceChart({ summary, dailyBreakdown = [], period })
                         height: `${bar.hasData ? Math.max(8, bar.pct) : 0}%`,
                         backgroundColor:
                           bar.pct >= 80
-                            ? COLORS.secondary
+                            ? COLORS.primary
                             : bar.pct >= 50
                               ? COLORS.warning
                               : COLORS.danger,
@@ -159,8 +158,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ringWrap: {
-    width: 96,
-    height: 96,
+    width: 94,
+    height: 94,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: SPACING.lg,
@@ -170,9 +169,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ringValue: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '700',
     color: COLORS.textPrimary,
+    fontVariant: ['tabular-nums'],
   },
   ringLabel: {
     fontSize: 10,
@@ -191,7 +191,7 @@ const styles = StyleSheet.create({
   statPills: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 6,
   },
   statPill: {
     flexDirection: 'row',
@@ -240,16 +240,16 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   barTrack: {
-    width: 18,
+    width: 16,
     height: 72,
-    borderRadius: RADIUS.sm,
+    borderRadius: RADIUS.xs,
     backgroundColor: COLORS.surfaceMuted,
     justifyContent: 'flex-end',
     overflow: 'hidden',
   },
   barFill: {
     width: '100%',
-    borderRadius: RADIUS.sm,
+    borderRadius: RADIUS.xs,
   },
   barLabel: {
     fontSize: 11,

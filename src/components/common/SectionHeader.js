@@ -2,10 +2,19 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { COLORS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 
-export default function SectionHeader({ title, actionLabel, onActionPress, style }) {
+export default function SectionHeader({
+  title,
+  subtitle,
+  actionLabel,
+  onActionPress,
+  style,
+}) {
   return (
     <View style={[styles.row, style]}>
-      <Text style={TYPOGRAPHY.h2}>{title}</Text>
+      <View style={styles.titleWrap}>
+        <Text style={TYPOGRAPHY.h2}>{title}</Text>
+        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+      </View>
       {actionLabel && onActionPress ? (
         <TouchableOpacity
           onPress={onActionPress}
@@ -22,12 +31,20 @@ export default function SectionHeader({ title, actionLabel, onActionPress, style
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     justifyContent: 'space-between',
     marginBottom: SPACING.md,
   },
+  titleWrap: {
+    flex: 1,
+    marginRight: SPACING.sm,
+  },
+  subtitle: {
+    ...TYPOGRAPHY.caption,
+    marginTop: 2,
+  },
   action: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
     color: COLORS.primary,
   },
