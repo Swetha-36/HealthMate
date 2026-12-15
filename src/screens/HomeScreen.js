@@ -13,27 +13,34 @@ import {
   AlertTriangle,
   Calendar,
   ChevronRight,
-  Clock,
   Droplet,
   HeartPulse,
+  Info,
   Pill,
 } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { medicineService } from '../services/medicineService';
 import { appointmentService } from '../services/appointmentService';
 import { formatDisplayDate, formatTime12h } from '../utils/dateUtils';
 import DashboardHeader from '../components/dashboard/DashboardHeader';
-import HealthSummaryGrid from '../components/dashboard/HealthSummaryGrid';
-import DoseScheduleCard from '../components/dashboard/DoseScheduleCard';
+import HealthMetric from '../components/dashboard/HealthMetric';
+import TimelineItem from '../components/dashboard/TimelineItem';
 import QuickActionsRow from '../components/dashboard/QuickActionsRow';
 import SectionHeader from '../components/common/SectionHeader';
-import Card from '../components/common/Card';
 import EmptyState from '../components/common/EmptyState';
 import PermissionBanner from '../components/common/PermissionBanner';
 import SnoozeModal from '../components/medicines/SnoozeModal';
 import AppointmentDetailModal from '../components/appointments/AppointmentDetailModal';
-import ConfirmModal from '../components/common/ConfirmModal';
+import ConfirmationDialog from '../components/common/ConfirmationDialog';
+
+function getDoctorInitials(name) {
+  if (!name) return 'DR';
+  const cleaned = name.replace(/^Dr\.?\s+/i, '').trim();
+  const parts = cleaned.split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
 
 export default function HomeScreen({ navigation }) {
   const {
@@ -41,6 +48,7 @@ export default function HomeScreen({ navigation }) {
     medicines,
     todaySchedule,
     appointments,
+    documents,
     unreadNotificationsCount,
     notificationPermission,
     refreshAll,
@@ -61,9 +69,17 @@ export default function HomeScreen({ navigation }) {
       d.status === 'Unconfirmed'
   ).length;
 
+  const progressPct =
+    todaySchedule.length > 0
+      ? Math.round((takenTodayCount / todaySchedule.length) * 100)
+      : 0;
+
   const upcomingAppointments = appointments
     .filter((a) => a.status === 'Upcoming')
     .slice(0, 2);
+
+  const hasDemoRecords =
+    documents.some((d) => d.isSample) || profile?.id === 'patient_primary';
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -129,6 +145,7 @@ export default function HomeScreen({ navigation }) {
       />
 
       <ScrollView
+        style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -143,51 +160,97 @@ export default function HomeScreen({ navigation }) {
           <PermissionBanner onRequestPermission={requestNotificationAccess} />
         ) : null}
 
-        {/* A. Health Summary */}
+        {/* A. Daily Health Overview (compact editorial strip) */}
         <View style={styles.section}>
           <SectionHeader
-            title="Health Summary"
-            actionLabel="Adherence History"
+            title="Daily Health Overview"
+            actionLabel="Adherence"
             onActionPress={() => navigation.navigate('MedicineHistory')}
           />
-          <HealthSummaryGrid
-            activeMedicinesCount={activeMedicines.length}
-            scheduledTodayCount={todaySchedule.length}
-            takenTodayCount={takenTodayCount}
-            pendingTodayCount={pendingTodayCount}
+          <View style={styles.overviewStrip}>
+            <View style={styles.metricsRow}>
+              <HealthMetric
+                label="Active Meds"
+                value={activeMedicines.length}
+                accentColor={COLORS.primary}
+                showDivider
+              />
+              <HealthMetric
+                label="Today's Doses"
+                value={todaySchedule.length}
+                showDivider
+              />
+              <HealthMetric
+                label="Taken"
+                value={takenTodayCount}
+                accentColor={COLORS.primary}
+                showDivider
+              />
+              <HealthMetric
+                label="Pending"
+                value={pendingTodayCount}
+                accentColor={pendingTodayCount > 0 ? COLORS.warningText : COLORS.textMuted}
+              />
+            </View>
+            <View style={styles.progressTrackWrap}>
+              <View style={styles.progressTrack}>
+                <View
+                  style={[styles.progressFill, { width: `${progressPct}%` }]}
+                />
+              </View>
+              <Text style={styles.progressLabel}>
+                {progressPct}% of today&apos;s schedule completed
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* E. Quick Actions */}
+        <View style={styles.section}>
+          <QuickActionsRow
+            onAddMedicine={() => navigation.navigate('AddMedicine')}
+            onUploadReport={() =>
+              navigation.navigate('HealthRecords', { openUpload: true })
+            }
+            onViewAppointments={() => navigation.navigate('Appointments')}
+            onEmergencyCard={() => navigation.navigate('EmergencyCard')}
           />
         </View>
 
-        {/* B. Today's Medicine Schedule */}
+        {/* B. Medication Schedule (Clinical Timeline) */}
         <View style={styles.section}>
           <SectionHeader
-            title="Today's Medicine Schedule"
+            title="Medication Schedule"
+            subtitle="Today's timeline"
             actionLabel="All Medicines"
             onActionPress={() => navigation.navigate('Medicines')}
           />
           {todaySchedule.length === 0 ? (
             <EmptyState
-              icon={<Pill size={24} color={COLORS.primary} />}
+              icon={<Pill size={ICON_SIZES.lg} color={COLORS.primary} />}
               title="No doses scheduled today"
-              message="Add your active prescriptions to get timely daily medicine reminders."
+              message="Add your active prescriptions to see your daily timeline and receive reminders."
               actionTitle="Add Medicine"
               onAction={() => navigation.navigate('AddMedicine')}
             />
           ) : (
-            todaySchedule.map((dose) => (
-              <DoseScheduleCard
-                key={dose.doseKey}
-                dose={dose}
-                onMarkTaken={() => handleMarkDose(dose, 'Taken')}
-                onMarkSkipped={() => handleMarkDose(dose, 'Skipped')}
-                onRemindLater={() => setSnoozeDose(dose)}
-                onPressMedicine={() =>
-                  navigation.navigate('MedicineDetails', {
-                    medicineId: dose.medicineId,
-                  })
-                }
-              />
-            ))
+            <View style={styles.timelineWrap}>
+              {todaySchedule.map((dose, idx) => (
+                <TimelineItem
+                  key={dose.doseKey}
+                  dose={dose}
+                  isLast={idx === todaySchedule.length - 1}
+                  onMarkTaken={() => handleMarkDose(dose, 'Taken')}
+                  onMarkSkipped={() => handleMarkDose(dose, 'Skipped')}
+                  onRemindLater={() => setSnoozeDose(dose)}
+                  onPressMedicine={() =>
+                    navigation.navigate('MedicineDetails', {
+                      medicineId: dose.medicineId,
+                    })
+                  }
+                />
+              ))}
+            </View>
           )}
         </View>
 
@@ -200,110 +263,110 @@ export default function HomeScreen({ navigation }) {
           />
           {upcomingAppointments.length === 0 ? (
             <EmptyState
-              icon={<Calendar size={24} color={COLORS.primary} />}
+              icon={<Calendar size={ICON_SIZES.lg} color={COLORS.primary} />}
               title="No upcoming appointments"
-              message="Keep track of upcoming doctor visits and clinic follow-ups."
+              message="Add doctor visits to receive reminders before your scheduled time."
               actionTitle="Add Appointment"
               onAction={() => navigation.navigate('Appointments', { openAdd: true })}
             />
           ) : (
-            upcomingAppointments.map((appt) => (
-              <Card key={appt.id} style={styles.apptCard}>
-                <View style={styles.apptHeader}>
+            <View style={styles.apptListCard}>
+              {upcomingAppointments.map((appt, index) => (
+                <TouchableOpacity
+                  key={appt.id}
+                  activeOpacity={0.8}
+                  onPress={() => setSelectedAppt(appt)}
+                  accessibilityRole="button"
+                  style={[
+                    styles.apptRow,
+                    index < upcomingAppointments.length - 1 && styles.apptRowBorder,
+                  ]}
+                >
+                  <View style={styles.doctorAvatar}>
+                    <Text style={styles.doctorInitials}>
+                      {getDoctorInitials(appt.doctorName)}
+                    </Text>
+                  </View>
                   <View style={styles.apptInfo}>
-                    <Text style={TYPOGRAPHY.h3}>{appt.doctorName}</Text>
-                    <Text style={styles.apptClinic}>{appt.hospitalName}</Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => setSelectedAppt(appt)}
-                    style={styles.apptDetailBtn}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.apptDetailBtnText}>View Details</Text>
-                    <ChevronRight size={15} color={COLORS.primary} />
-                  </TouchableOpacity>
-                </View>
-                <View style={styles.apptFooter}>
-                  <View style={styles.apptMeta}>
-                    <Calendar size={14} color={COLORS.primary} />
-                    <Text style={styles.apptMetaText}>
-                      {formatDisplayDate(appt.date)}
+                    <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
+                      {appt.doctorName}
+                    </Text>
+                    <Text style={styles.apptClinic} numberOfLines={1}>
+                      {appt.hospitalName}
+                    </Text>
+                    <Text style={styles.apptDateTime}>
+                      {formatDisplayDate(appt.date)} • {formatTime12h(appt.time)}
                     </Text>
                   </View>
-                  <View style={styles.apptMeta}>
-                    <Clock size={14} color={COLORS.secondaryDark} />
-                    <Text style={styles.apptMetaText}>
-                      {formatTime12h(appt.time)}
-                    </Text>
+                  <View style={styles.apptActionPill}>
+                    <Text style={styles.apptActionText}>Details</Text>
+                    <ChevronRight size={14} color={COLORS.primary} />
                   </View>
-                </View>
-              </Card>
-            ))
+                </TouchableOpacity>
+              ))}
+            </View>
           )}
         </View>
 
-        {/* D. Quick Actions */}
-        <View style={styles.section}>
-          <SectionHeader title="Quick Actions" />
-          <QuickActionsRow
-            onAddMedicine={() => navigation.navigate('AddMedicine')}
-            onUploadReport={() =>
-              navigation.navigate('HealthRecords', { openUpload: true })
-            }
-            onViewProfile={() => navigation.navigate('Profile')}
-            onEmergencyCard={() => navigation.navigate('EmergencyCard')}
-          />
-        </View>
-
-        {/* E. Health Overview */}
+        {/* D. Health Snapshot */}
         <View style={styles.section}>
           <SectionHeader
-            title="Health Overview"
+            title="Health Snapshot"
             actionLabel="Edit Profile"
             onActionPress={() => navigation.navigate('EditProfile')}
           />
-          <Card>
-            <View style={styles.overviewRow}>
-              <View style={[styles.overviewIcon, { backgroundColor: COLORS.dangerBg }]}>
-                <Droplet size={18} color={COLORS.danger} />
+          <View style={styles.snapshotPanel}>
+            <View style={styles.snapshotRow}>
+              <View style={[styles.snapshotIcon, { backgroundColor: COLORS.dangerBg }]}>
+                <Droplet size={17} color={COLORS.danger} />
               </View>
-              <View style={styles.overviewText}>
-                <Text style={styles.overviewLabel}>Blood Group</Text>
-                <Text style={styles.overviewValue}>
+              <View style={styles.snapshotBody}>
+                <Text style={styles.snapshotLabel}>Blood Group</Text>
+                <Text style={styles.snapshotValue}>
                   {profile?.bloodGroup || 'Not specified'}
                 </Text>
               </View>
             </View>
 
-            <View style={styles.divider} />
+            <View style={styles.hairline} />
 
-            <View style={styles.overviewRow}>
-              <View style={[styles.overviewIcon, { backgroundColor: COLORS.warningBg }]}>
-                <AlertTriangle size={18} color={COLORS.warning} />
+            <View style={styles.snapshotRow}>
+              <View style={[styles.snapshotIcon, { backgroundColor: COLORS.warningBg }]}>
+                <AlertTriangle size={17} color={COLORS.warningText} />
               </View>
-              <View style={styles.overviewText}>
-                <Text style={styles.overviewLabel}>Known Allergies</Text>
-                <Text style={styles.overviewValue}>
+              <View style={styles.snapshotBody}>
+                <Text style={styles.snapshotLabel}>Allergies</Text>
+                <Text style={styles.snapshotValue}>
                   {profile?.allergies || 'None recorded'}
                 </Text>
               </View>
             </View>
 
-            <View style={styles.divider} />
+            <View style={styles.hairline} />
 
-            <View style={styles.overviewRow}>
-              <View style={[styles.overviewIcon, { backgroundColor: COLORS.primaryLight }]}>
-                <HeartPulse size={18} color={COLORS.primary} />
+            <View style={styles.snapshotRow}>
+              <View style={[styles.snapshotIcon, { backgroundColor: COLORS.primaryLight }]}>
+                <HeartPulse size={17} color={COLORS.primary} />
               </View>
-              <View style={styles.overviewText}>
-                <Text style={styles.overviewLabel}>Existing Health Conditions</Text>
-                <Text style={styles.overviewValue}>
+              <View style={styles.snapshotBody}>
+                <Text style={styles.snapshotLabel}>Existing Conditions</Text>
+                <Text style={styles.snapshotValue}>
                   {profile?.conditions || 'None recorded'}
                 </Text>
               </View>
             </View>
-          </Card>
+          </View>
         </View>
+
+        {hasDemoRecords ? (
+          <View style={styles.demoNotice}>
+            <Info size={14} color={COLORS.textMuted} />
+            <Text style={styles.demoNoticeText}>
+              Demonstration profile and sample records are preloaded for preview.
+              Sample values are not verified clinical results.
+            </Text>
+          </View>
+        ) : null}
       </ScrollView>
 
       <SnoozeModal
@@ -317,6 +380,11 @@ export default function HomeScreen({ navigation }) {
         visible={Boolean(selectedAppt)}
         appointment={selectedAppt}
         onClose={() => setSelectedAppt(null)}
+        onEdit={() => {
+          const id = selectedAppt.id;
+          setSelectedAppt(null);
+          navigation.navigate('Appointments', { editAppointmentId: id });
+        }}
         onMarkCompleted={() =>
           handleUpdateApptStatus(selectedAppt.id, 'Completed')
         }
@@ -326,7 +394,7 @@ export default function HomeScreen({ navigation }) {
         onDelete={() => setDeleteApptId(selectedAppt.id)}
       />
 
-      <ConfirmModal
+      <ConfirmationDialog
         visible={Boolean(deleteApptId)}
         title="Delete Appointment"
         message="Are you sure you want to remove this appointment record?"
@@ -343,21 +411,84 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.surface,
   },
-  scrollContent: {
+  scrollView: {
+    flex: 1,
     backgroundColor: COLORS.background,
+  },
+  scrollContent: {
     padding: SPACING.lg,
     paddingBottom: SPACING.xxxl,
   },
   section: {
     marginBottom: SPACING.xl,
   },
-  apptCard: {
-    marginBottom: SPACING.md,
+  overviewStrip: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    padding: SPACING.md,
+    ...SHADOWS.card,
   },
-  apptHeader: {
+  metricsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+  },
+  progressTrackWrap: {
+    marginTop: SPACING.md,
+    paddingTop: SPACING.sm,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderLight,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.surfaceMuted,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 3,
+    backgroundColor: COLORS.primary,
+  },
+  progressLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+    marginTop: 6,
+  },
+  timelineWrap: {
+    marginTop: 2,
+  },
+  apptListCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    ...SHADOWS.card,
+  },
+  apptRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: SPACING.lg,
+  },
+  apptRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderLight,
+  },
+  doctorAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: SPACING.md,
+  },
+  doctorInitials: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.primary,
   },
   apptInfo: {
     flex: 1,
@@ -366,45 +497,41 @@ const styles = StyleSheet.create({
   apptClinic: {
     fontSize: 13,
     color: COLORS.textSecondary,
-    marginTop: 2,
+    marginTop: 1,
   },
-  apptDetailBtn: {
+  apptDateTime: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.primary,
+    marginTop: 4,
+  },
+  apptActionPill: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: COLORS.primarySoft,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: RADIUS.full,
+    gap: 2,
   },
-  apptDetailBtnText: {
+  apptActionText: {
     fontSize: 12,
     fontWeight: '600',
     color: COLORS.primary,
-    marginRight: 2,
   },
-  apptFooter: {
-    flexDirection: 'row',
-    gap: 16,
-    marginTop: SPACING.md,
-    paddingTop: SPACING.sm,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
+  snapshotPanel: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    padding: SPACING.lg,
+    ...SHADOWS.card,
   },
-  apptMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  apptMetaText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-  },
-  overviewRow: {
+  snapshotRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
   },
-  overviewIcon: {
+  snapshotIcon: {
     width: 36,
     height: 36,
     borderRadius: RADIUS.sm,
@@ -412,23 +539,36 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: SPACING.md,
   },
-  overviewText: {
+  snapshotBody: {
     flex: 1,
   },
-  overviewLabel: {
+  snapshotLabel: {
     fontSize: 12,
     fontWeight: '600',
     color: COLORS.textMuted,
   },
-  overviewValue: {
+  snapshotValue: {
     fontSize: 14,
     fontWeight: '600',
     color: COLORS.textPrimary,
     marginTop: 2,
   },
-  divider: {
+  hairline: {
     height: 1,
     backgroundColor: COLORS.borderLight,
     marginVertical: SPACING.md,
+  },
+  demoNotice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingHorizontal: SPACING.sm,
+    marginTop: SPACING.xs,
+  },
+  demoNoticeText: {
+    flex: 1,
+    fontSize: 12,
+    color: COLORS.textMuted,
+    lineHeight: 17,
   },
 });

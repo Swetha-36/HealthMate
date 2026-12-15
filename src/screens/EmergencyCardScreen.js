@@ -26,13 +26,14 @@ import {
   Share2,
   ShieldCheck,
 } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { profileService } from '../services/profileService';
-import ScreenHeader from '../components/common/ScreenHeader';
+import AppHeader from '../components/common/AppHeader';
 import Card from '../components/common/Card';
-import Button from '../components/common/Button';
-import Avatar from '../components/profile/Avatar';
+import PrimaryButton from '../components/common/PrimaryButton';
+import SecondaryButton from '../components/common/SecondaryButton';
+import ProfileAvatar from '../components/profile/ProfileAvatar';
 
 export default function EmergencyCardScreen({ navigation }) {
   const { profile, emergencySettings, refreshAll } = useAppData();
@@ -52,8 +53,8 @@ export default function EmergencyCardScreen({ navigation }) {
   );
 
   /**
-   * Builds a strictly scoped, consent-gated QR payload.
-   * Never exposes complete medical records, uploaded documents, address, or full medicine history.
+   * Builds a strictly scoped, permission-controlled QR payload.
+   * Never exposes complete medical records, uploaded documents, address, or medication history.
    */
   const qrPayload = useMemo(() => {
     if (!settings.consentGranted || !profile) return null;
@@ -156,9 +157,10 @@ export default function EmergencyCardScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScreenHeader
+      <AppHeader
+        overline="Digital Medical ID"
         title="Emergency Medical Card"
-        subtitle="Consent-protected rapid responder summary"
+        subtitle="Consent-controlled responder summary"
         onBack={() => navigation.goBack()}
       />
 
@@ -167,27 +169,27 @@ export default function EmergencyCardScreen({ navigation }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Capturable Emergency Card */}
-        <View ref={cardCaptureRef} collapsable={false} style={styles.captureFrame}>
-          <View style={styles.cardHeader}>
+        {/* Distinctive Medical ID Card */}
+        <View ref={cardCaptureRef} collapsable={false} style={styles.idCard}>
+          <View style={styles.idHeader}>
             <View>
-              <Text style={styles.cardBrand}>MEDICONNECT • EMERGENCY ID</Text>
-              <Text style={styles.cardSub}>Limited Emergency Responder View</Text>
+              <Text style={styles.idBrand}>MEDICONNECT • MEDICAL ID</Text>
+              <Text style={styles.idSub}>Authorized Emergency Summary</Text>
             </View>
             <View style={styles.bloodBadge}>
-              <Droplet size={15} color={COLORS.textInverse} />
+              <Droplet size={14} color={COLORS.textInverse} />
               <Text style={styles.bloodBadgeText}>
                 {profile?.bloodGroup || 'N/A'}
               </Text>
             </View>
           </View>
 
-          <View style={styles.cardBody}>
+          <View style={styles.idBody}>
             <View style={styles.identityRow}>
-              <Avatar
+              <ProfileAvatar
                 uri={profile?.photoUri}
                 name={profile?.fullName}
-                size={64}
+                size={62}
               />
               <View style={styles.identityMeta}>
                 <Text style={TYPOGRAPHY.h2}>{profile?.fullName || 'Patient'}</Text>
@@ -200,28 +202,32 @@ export default function EmergencyCardScreen({ navigation }) {
               </View>
             </View>
 
-            <View style={styles.criticalSection}>
-              <View style={styles.criticalItem}>
+            <View style={styles.criticalBlock}>
+              <View style={styles.criticalRow}>
                 <View style={styles.criticalTitleRow}>
-                  <AlertTriangle size={15} color={COLORS.danger} />
-                  <Text style={styles.criticalLabel}>Known Allergies</Text>
+                  <AlertTriangle size={14} color={COLORS.danger} />
+                  <Text style={styles.criticalLabel}>Allergies</Text>
                 </View>
                 <Text style={styles.criticalValue}>
                   {profile?.allergies || 'No known allergies'}
                 </Text>
               </View>
 
-              <View style={styles.criticalItem}>
+              <View style={styles.criticalDivider} />
+
+              <View style={styles.criticalRow}>
                 <View style={styles.criticalTitleRow}>
-                  <HeartPulse size={15} color={COLORS.primary} />
-                  <Text style={styles.criticalLabel}>Medical Conditions</Text>
+                  <HeartPulse size={14} color={COLORS.primary} />
+                  <Text style={styles.criticalLabel}>Existing Conditions</Text>
                 </View>
                 <Text style={styles.criticalValue}>
                   {profile?.conditions || 'None recorded'}
                 </Text>
               </View>
 
-              <View style={styles.criticalItem}>
+              <View style={styles.criticalDivider} />
+
+              <View style={styles.criticalRow}>
                 <Text style={styles.criticalLabel}>Emergency Contact</Text>
                 <Text style={styles.criticalValue}>
                   {profile?.emergencyContactName || 'Not set'}
@@ -235,34 +241,36 @@ export default function EmergencyCardScreen({ navigation }) {
               </View>
 
               {profile?.emergencyInstructions ? (
-                <View style={styles.criticalItem}>
-                  <Text style={styles.criticalLabel}>
-                    Important Medical Instructions
-                  </Text>
-                  <Text style={styles.criticalValue}>
-                    {profile.emergencyInstructions}
-                  </Text>
-                </View>
+                <>
+                  <View style={styles.criticalDivider} />
+                  <View style={styles.criticalRow}>
+                    <Text style={styles.criticalLabel}>
+                      Responder Instructions
+                    </Text>
+                    <Text style={styles.criticalValue}>
+                      {profile.emergencyInstructions}
+                    </Text>
+                  </View>
+                </>
               ) : null}
             </View>
 
-            {/* Scoped QR Section */}
             <View style={styles.qrBox}>
               {qrPayload ? (
                 <>
                   <QRCode
                     value={qrPayload}
-                    size={132}
+                    size={128}
                     color={COLORS.textPrimary}
                     backgroundColor={COLORS.surface}
                   />
                   <Text style={styles.qrCaption}>
-                    Authorized Emergency Token: {settings.accessToken}
+                    Scoped Token: {settings.accessToken}
                   </Text>
                 </>
               ) : (
                 <View style={styles.qrLocked}>
-                  <Lock size={28} color={COLORS.textMuted} />
+                  <Lock size={26} color={COLORS.textMuted} />
                   <Text style={styles.qrLockedText}>
                     Emergency QR Access is Paused by Patient
                   </Text>
@@ -272,19 +280,17 @@ export default function EmergencyCardScreen({ navigation }) {
           </View>
         </View>
 
-        {/* Actions */}
         <View style={styles.actionButtons}>
-          <Button
+          <PrimaryButton
             title="Share Card"
             icon={<Share2 size={16} color={COLORS.textInverse} />}
             loading={busyAction === 'share'}
             onPress={handleShareCard}
             style={styles.halfBtn}
           />
-          <Button
+          <SecondaryButton
             title="Save Image"
-            variant="secondary"
-            icon={<Download size={16} color={COLORS.textInverse} />}
+            icon={<Download size={16} color={COLORS.primary} />}
             loading={busyAction === 'save'}
             onPress={handleSaveCard}
             style={styles.halfBtn}
@@ -292,37 +298,37 @@ export default function EmergencyCardScreen({ navigation }) {
         </View>
 
         {profile?.emergencyContactPhone ? (
-          <Button
+          <SecondaryButton
             title={`Call ${profile.emergencyContactName || 'Emergency Contact'}`}
-            variant="outline"
+            variant="soft"
             icon={<PhoneCall size={16} color={COLORS.primary} />}
             onPress={handleCallEmergencyContact}
             style={styles.callBtn}
           />
         ) : null}
 
-        {/* Consent & Privacy Controls */}
+        {/* Permission-Controlled QR Settings */}
         <Card style={styles.securityCard}>
           <View style={styles.securityHeader}>
             <ShieldCheck size={20} color={COLORS.primary} />
-            <Text style={TYPOGRAPHY.h3}>QR Privacy & Consent Controls</Text>
+            <Text style={TYPOGRAPHY.h3}>Permission-Controlled QR Access</Text>
           </View>
           <Text style={styles.securityNotice}>
-            For your safety, this QR code never exposes your complete medical records,
-            uploaded reports, or home address. Full record access requires explicit
-            authorized responder authentication.
+            This QR code never exposes your complete medical records, uploaded
+            documents, or home address. Full clinical access requires authorized
+            provider verification.
           </Text>
 
           <View style={styles.switchRow}>
             <View style={styles.switchLabelWrap}>
               <Text style={styles.switchTitle}>Enable Emergency QR Access</Text>
-              <Text style={styles.switchSub}>Patient consent for limited QR summary</Text>
+              <Text style={styles.switchSub}>Patient consent for scoped QR summary</Text>
             </View>
             <Switch
               value={settings.consentGranted}
               onValueChange={(v) => updateConsentSetting({ consentGranted: v })}
               trackColor={{ false: COLORS.border, true: COLORS.secondary }}
-              thumbColor={COLORS.surface}
+              thumbColor={COLORS.primary}
             />
           </View>
 
@@ -336,7 +342,7 @@ export default function EmergencyCardScreen({ navigation }) {
                 updateConsentSetting({ includeAllergiesAndConditions: v })
               }
               trackColor={{ false: COLORS.border, true: COLORS.secondary }}
-              thumbColor={COLORS.surface}
+              thumbColor={COLORS.primary}
             />
           </View>
 
@@ -350,7 +356,7 @@ export default function EmergencyCardScreen({ navigation }) {
                 updateConsentSetting({ includeEmergencyContact: v })
               }
               trackColor={{ false: COLORS.border, true: COLORS.secondary }}
-              thumbColor={COLORS.surface}
+              thumbColor={COLORS.primary}
             />
           </View>
 
@@ -377,29 +383,30 @@ const styles = StyleSheet.create({
     padding: SPACING.lg,
     paddingBottom: SPACING.xxxl,
   },
-  captureFrame: {
+  idCard: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: COLORS.border,
     marginBottom: SPACING.lg,
+    ...SHADOWS.card,
   },
-  cardHeader: {
+  idHeader: {
     backgroundColor: COLORS.primary,
     padding: SPACING.lg,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  cardBrand: {
+  idBrand: {
     color: COLORS.textInverse,
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.8,
   },
-  cardSub: {
-    color: '#D5E9F2',
+  idSub: {
+    color: '#D5E5DD',
     fontSize: 11,
     marginTop: 2,
   },
@@ -414,10 +421,10 @@ const styles = StyleSheet.create({
   },
   bloodBadgeText: {
     color: COLORS.textInverse,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
   },
-  cardBody: {
+  idBody: {
     padding: SPACING.lg,
   },
   identityRow: {
@@ -434,14 +441,20 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: 2,
   },
-  criticalSection: {
+  criticalBlock: {
     backgroundColor: COLORS.background,
     borderRadius: RADIUS.md,
     padding: SPACING.md,
-    gap: SPACING.md,
     marginBottom: SPACING.lg,
   },
-  criticalItem: {},
+  criticalRow: {
+    paddingVertical: 4,
+  },
+  criticalDivider: {
+    height: 1,
+    backgroundColor: COLORS.borderLight,
+    marginVertical: 8,
+  },
   criticalTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -452,7 +465,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.textMuted,
     textTransform: 'uppercase',
-    letterSpacing: 0.3,
+    letterSpacing: 0.4,
   },
   criticalValue: {
     fontSize: 14,
@@ -463,7 +476,7 @@ const styles = StyleSheet.create({
   qrBox: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: SPACING.md,
+    paddingTop: SPACING.md,
     borderTopWidth: 1,
     borderTopColor: COLORS.borderLight,
   },
@@ -512,7 +525,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: SPACING.sm,
+    paddingVertical: SPACING.sm + 2,
     borderTopWidth: 1,
     borderTopColor: COLORS.borderLight,
   },
@@ -535,8 +548,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     marginTop: SPACING.md,
-    paddingVertical: SPACING.sm,
-    backgroundColor: COLORS.primarySoft,
+    paddingVertical: SPACING.sm + 2,
+    backgroundColor: COLORS.primaryLight,
     borderRadius: RADIUS.sm,
   },
   rotateText: {

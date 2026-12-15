@@ -98,4 +98,25 @@ export const profileService = {
     const token = `MC-EMG-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
     return this.updateEmergencyCardSettings({ accessToken: token });
   },
+
+  async getAppPreferences() {
+    const existing = await storageService.getItem(STORAGE_KEYS.PREFERENCES, null);
+    if (existing) return existing;
+    const defaults = {
+      medicineReminders: true,
+      appointmentReminders: true,
+      missedDoseAlerts: true,
+      recordUpdates: true,
+      largeTextMode: false,
+    };
+    await storageService.setItem(STORAGE_KEYS.PREFERENCES, defaults);
+    return defaults;
+  },
+
+  async updateAppPreferences(patch) {
+    const current = await this.getAppPreferences();
+    const next = { ...current, ...patch };
+    await storageService.setItem(STORAGE_KEYS.PREFERENCES, next);
+    return next;
+  },
 };

@@ -489,4 +489,40 @@ export const medicineService = {
       }),
     };
   },
+
+  /**
+   * Computes adherence statistics and dose history for a single medicine over recent days.
+   */
+  async getMedicineHistoryStats(medicineId, daysCount = 14) {
+    const dates = getPastDateRange(daysCount);
+    let taken = 0;
+    let skipped = 0;
+    let missed = 0;
+    let unconfirmed = 0;
+    const logs = [];
+
+    for (const d of dates) {
+      const dayDoses = await this.getScheduleForDate(d);
+      dayDoses
+        .filter((dose) => dose.medicineId === medicineId)
+        .forEach((dose) => {
+          if (dose.status === 'Taken') taken += 1;
+          else if (dose.status === 'Skipped') skipped += 1;
+          else if (dose.status === 'Missed') missed += 1;
+          else if (dose.status === 'Unconfirmed') unconfirmed += 1;
+          logs.push(dose);
+        });
+    }
+
+    const totalDue = taken + skipped + missed + unconfirmed;
+    const adherencePercentage = totalDue > 0 ? Math.round((taken / totalDue) * 100) : 0;
+
+    return {
+      summary: { taken, skipped, missed, unconfirmed, totalDue, adherencePercentage },
+      logs: logs.sort((a, b) => {
+        if (a.date !== b.date) return b.date.localeCompare(a.date);
+        return b.scheduledTime.localeCompare(a.scheduledTime);
+      }),
+    };
+  },
 };

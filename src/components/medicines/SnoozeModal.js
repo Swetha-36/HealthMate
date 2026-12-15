@@ -1,8 +1,8 @@
 import React from 'react';
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { AlarmClock } from 'lucide-react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
-import Button from '../common/Button';
+import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import SecondaryButton from '../common/SecondaryButton';
 
 const SNOOZE_OPTIONS = [15, 30, 60];
 
@@ -23,13 +23,13 @@ export default function SnoozeModal({ visible, dose, onSelectDelay, onCancel }) 
           onPress={onCancel}
         />
         <View style={styles.dialog}>
-          <View style={styles.iconCircle}>
-            <AlarmClock size={24} color={COLORS.primary} />
+          <View style={styles.iconBox}>
+            <AlarmClock size={ICON_SIZES.lg} color={COLORS.primary} />
           </View>
           <Text style={TYPOGRAPHY.h2}>Remind Me Later</Text>
           <Text style={styles.subtitle}>
             Schedule a follow-up reminder for {dose.medicineName} ({dose.dosage}).
-            Your dose will remain unconfirmed until you mark it taken.
+            Your dose remains unconfirmed until you mark it taken.
           </Text>
 
           <View style={styles.optionsList}>
@@ -47,7 +47,7 @@ export default function SnoozeModal({ visible, dose, onSelectDelay, onCancel }) 
             ))}
           </View>
 
-          <Button title="Cancel" variant="ghost" size="sm" onPress={onCancel} />
+          <SecondaryButton title="Cancel" variant="ghost" size="sm" onPress={onCancel} />
         </View>
       </View>
     </Modal>
@@ -57,7 +57,7 @@ export default function SnoozeModal({ visible, dose, onSelectDelay, onCancel }) 
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(22, 42, 53, 0.45)',
+    backgroundColor: 'rgba(32, 45, 41, 0.45)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: SPACING.xl,
@@ -69,12 +69,14 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.lg,
     padding: SPACING.xl,
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
     ...SHADOWS.elevated,
   },
-  iconCircle: {
+  iconBox: {
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: RADIUS.md,
     backgroundColor: COLORS.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
@@ -95,7 +97,7 @@ const styles = StyleSheet.create({
     minHeight: 46,
     borderRadius: RADIUS.md,
     borderWidth: 1,
-    borderColor: COLORS.primaryLight,
+    borderColor: '#CBE0D3',
     backgroundColor: COLORS.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',

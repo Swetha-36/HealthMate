@@ -1,18 +1,18 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { BellOff } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING } from '../../constants/theme';
+import { COLORS, ICON_SIZES, RADIUS, SPACING } from '../../constants/theme';
 
 export default function PermissionBanner({ onRequestPermission }) {
   return (
     <View style={styles.banner}>
       <View style={styles.iconBox}>
-        <BellOff size={18} color={COLORS.warning} />
+        <BellOff size={ICON_SIZES.sm + 1} color={COLORS.warningText} />
       </View>
       <View style={styles.textWrap}>
-        <Text style={styles.title}>Medicine notifications are disabled</Text>
+        <Text style={styles.title}>Reminders paused at device level</Text>
         <Text style={styles.body}>
-          Reminders still show in-app, but device alerts require notification permission.
+          Allow notifications to receive timely medicine and appointment alerts.
         </Text>
       </View>
       <TouchableOpacity
@@ -20,7 +20,7 @@ export default function PermissionBanner({ onRequestPermission }) {
         style={styles.btn}
         accessibilityRole="button"
       >
-        <Text style={styles.btnText}>Enable</Text>
+        <Text style={styles.btnText}>Allow</Text>
       </TouchableOpacity>
     </View>
   );
@@ -33,14 +33,14 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.warningBg,
     borderRadius: RADIUS.md,
     borderWidth: 1,
-    borderColor: '#F3D9A6',
+    borderColor: '#EAD5AC',
     padding: SPACING.md,
     marginBottom: SPACING.lg,
   },
   iconBox: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.surface,
     alignItems: 'center',
     justifyContent: 'center',
@@ -61,8 +61,8 @@ const styles = StyleSheet.create({
   },
   btn: {
     backgroundColor: COLORS.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: RADIUS.sm,
     marginLeft: SPACING.sm,
   },

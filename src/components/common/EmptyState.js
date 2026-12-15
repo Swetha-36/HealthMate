@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
-import Button from './Button';
+import PrimaryButton from './PrimaryButton';
 
 export default function EmptyState({
   icon,
@@ -13,11 +13,11 @@ export default function EmptyState({
 }) {
   return (
     <View style={[styles.container, style]}>
-      {icon ? <View style={styles.iconCircle}>{icon}</View> : null}
+      {icon ? <View style={styles.iconBox}>{icon}</View> : null}
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.message}>{message}</Text>
       {actionTitle && onAction ? (
-        <Button
+        <PrimaryButton
           title={actionTitle}
           onPress={onAction}
           size="sm"
@@ -38,11 +38,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: COLORS.primarySoft,
+  iconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: SPACING.md,

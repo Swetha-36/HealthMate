@@ -1,0 +1,285 @@
+import React from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { AlarmClock, Check, Utensils, X } from 'lucide-react-native';
+import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { formatTime12h } from '../../utils/dateUtils';
+import StatusBadge from '../common/StatusBadge';
+
+export default function TimelineItem({
+  dose,
+  isLast = false,
+  onMarkTaken,
+  onMarkSkipped,
+  onRemindLater,
+  onPressMedicine,
+}) {
+  const isCompleted = dose.status === 'Taken' || dose.status === 'Skipped';
+  const displayStatus = dose.status === 'Scheduled' ? 'Upcoming' : dose.status;
+
+  const nodeColor =
+    dose.status === 'Taken'
+      ? COLORS.primary
+      : dose.status === 'Pending' || dose.status === 'Unconfirmed'
+        ? COLORS.warning
+        : dose.status === 'Missed'
+          ? COLORS.danger
+          : COLORS.secondary;
+
+  return (
+    <View style={styles.row}>
+      {/* Time & Vertical Rail */}
+      <View style={styles.railCol}>
+        <Text style={styles.timeText}>{formatTime12h(dose.scheduledTime)}</Text>
+        <View style={styles.lineWrap}>
+          <View
+            style={[
+              styles.node,
+              {
+                backgroundColor:
+                  dose.status === 'Taken' ? COLORS.primary : COLORS.surface,
+                borderColor: nodeColor,
+              },
+            ]}
+          >
+            {dose.status === 'Taken' ? (
+              <Check size={10} color={COLORS.textInverse} strokeWidth={3} />
+            ) : null}
+          </View>
+          {!isLast ? <View style={styles.connector} /> : null}
+        </View>
+      </View>
+
+      {/* Dose Card Content */}
+      <View style={[styles.card, isCompleted && styles.cardCompleted]}>
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={onPressMedicine}
+          accessibilityRole="button"
+          accessibilityLabel={`View details for ${dose.medicineName}`}
+          style={styles.cardTop}
+        >
+          <View style={styles.titleWrap}>
+            <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
+              {dose.medicineName}
+            </Text>
+            <Text style={styles.dosageText}>{dose.dosage}</Text>
+          </View>
+          <StatusBadge label={displayStatus} showDot />
+        </TouchableOpacity>
+
+        <View style={styles.instructionRow}>
+          <Utensils size={13} color={COLORS.secondaryDark} />
+          <Text style={styles.instructionText}>
+            {dose.foodInstruction || 'No food instruction'}
+          </Text>
+        </View>
+
+        {dose.snoozedUntil && !isCompleted ? (
+          <Text style={styles.snoozeText}>
+            Reminder snoozed until {formatTime12h(dose.snoozedUntil)}
+          </Text>
+        ) : null}
+
+        <View style={styles.actionsRow}>
+          <TouchableOpacity
+            onPress={onMarkTaken}
+            accessibilityRole="button"
+            accessibilityLabel={`Mark ${dose.medicineName} as Taken`}
+            style={[
+              styles.actionBtn,
+              dose.status === 'Taken' ? styles.takenActive : styles.takenBtn,
+            ]}
+          >
+            <Check
+              size={ICON_SIZES.xs}
+              color={dose.status === 'Taken' ? COLORS.textInverse : COLORS.primary}
+            />
+            <Text
+              style={[
+                styles.actionText,
+                {
+                  color:
+                    dose.status === 'Taken' ? COLORS.textInverse : COLORS.primary,
+                },
+              ]}
+            >
+              {dose.status === 'Taken' ? 'Taken' : 'Mark Taken'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={onMarkSkipped}
+            accessibilityRole="button"
+            accessibilityLabel={`Skip dose for ${dose.medicineName}`}
+            style={[
+              styles.actionBtn,
+              styles.compactBtn,
+              dose.status === 'Skipped' ? styles.skipActive : styles.skipBtn,
+            ]}
+          >
+            <X
+              size={ICON_SIZES.xs}
+              color={
+                dose.status === 'Skipped'
+                  ? COLORS.textInverse
+                  : COLORS.textSecondary
+              }
+            />
+            <Text
+              style={[
+                styles.actionText,
+                {
+                  color:
+                    dose.status === 'Skipped'
+                      ? COLORS.textInverse
+                      : COLORS.textSecondary,
+                },
+              ]}
+            >
+              Skip
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={onRemindLater}
+            accessibilityRole="button"
+            accessibilityLabel={`Remind later for ${dose.medicineName}`}
+            style={[styles.actionBtn, styles.compactBtn, styles.laterBtn]}
+          >
+            <AlarmClock size={ICON_SIZES.xs} color={COLORS.warningText} />
+            <Text style={[styles.actionText, { color: COLORS.warningText }]}>
+              Later
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  railCol: {
+    width: 74,
+    paddingTop: 6,
+    alignItems: 'flex-start',
+  },
+  timeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  lineWrap: {
+    flex: 1,
+    alignItems: 'center',
+    width: 24,
+    marginTop: 8,
+    marginLeft: 18,
+  },
+  node: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  connector: {
+    flex: 1,
+    width: 2,
+    backgroundColor: COLORS.border,
+    marginVertical: 4,
+  },
+  card: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+    ...SHADOWS.subtle,
+  },
+  cardCompleted: {
+    backgroundColor: '#FCFDFB',
+    borderColor: COLORS.borderLight,
+  },
+  cardTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  titleWrap: {
+    flex: 1,
+  },
+  dosageText: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    marginTop: 2,
+  },
+  instructionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: SPACING.sm,
+  },
+  instructionText: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    fontWeight: '500',
+  },
+  snoozeText: {
+    fontSize: 12,
+    color: COLORS.warningText,
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: SPACING.md,
+  },
+  actionBtn: {
+    minHeight: 40,
+    borderRadius: RADIUS.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    flex: 1.35,
+  },
+  compactBtn: {
+    flex: 0.85,
+  },
+  takenBtn: {
+    backgroundColor: COLORS.primaryLight,
+    borderColor: '#CBE0D3',
+  },
+  takenActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  skipBtn: {
+    backgroundColor: COLORS.surfaceSubtle,
+    borderColor: COLORS.border,
+  },
+  skipActive: {
+    backgroundColor: COLORS.neutral,
+    borderColor: COLORS.neutral,
+  },
+  laterBtn: {
+    backgroundColor: COLORS.warningBg,
+    borderColor: '#EAD5AC',
+  },
+  actionText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+});

@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { API_ENDPOINTS, apiRequest, isRemoteEnabled } from './apiClient';
 import { createEntityId, STORAGE_KEYS, storageService } from './storageService';
+import { notificationService } from './notificationService';
 
 const RECORDS_DIR_NAME = 'mediconnect_records';
 
@@ -34,7 +35,7 @@ export const documentService = {
       : [];
   },
 
-  async addDocument({ title, category, notes = '', fileAsset }) {
+  async addDocument({ title, category, notes = '', doctorName = '', hospitalName = '', fileAsset }) {
     if (!title || title.trim().length < 2) {
       const err = new Error('Document title is required.');
       err.validationErrors = { title: 'Enter a document title (at least 2 characters).' };
@@ -69,6 +70,8 @@ export const documentService = {
       title: title.trim(),
       category: category || 'Other',
       notes: notes.trim(),
+      doctorName: doctorName.trim(),
+      hospitalName: hospitalName.trim(),
       fileName: originalName,
       mimeType: fileAsset.mimeType || 'application/octet-stream',
       fileSize: fileAsset.size || null,
@@ -81,6 +84,14 @@ export const documentService = {
     const existing = await this.getDocuments();
     const updated = [doc, ...existing];
     await storageService.setItem(STORAGE_KEYS.DOCUMENTS, updated);
+
+    await notificationService.addNotification({
+      type: 'HEALTH_RECORD',
+      title: `Record Added: ${doc.title}`,
+      body: `${doc.category} saved locally on your device.`,
+      relatedId: doc.id,
+    });
+
     return doc;
   },
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AlertTriangle,
@@ -16,32 +16,32 @@ import {
   UserCheck,
   Weight,
 } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { formatDisplayDate } from '../utils/dateUtils';
-import ScreenHeader from '../components/common/ScreenHeader';
-import Card from '../components/common/Card';
-import Button from '../components/common/Button';
-import Avatar from '../components/profile/Avatar';
+import AppHeader from '../components/common/AppHeader';
+import PrimaryButton from '../components/common/PrimaryButton';
+import SecondaryButton from '../components/common/SecondaryButton';
+import ProfileAvatar from '../components/profile/ProfileAvatar';
 
-function InfoRow({ icon, label, value }) {
+function FieldRow({ icon, label, value, isLast = false }) {
   return (
-    <View style={styles.infoRow}>
-      <View style={styles.infoIcon}>{icon}</View>
-      <View style={styles.infoContent}>
-        <Text style={styles.infoLabel}>{label}</Text>
-        <Text style={styles.infoValue}>{value || 'Not provided'}</Text>
+    <View style={[styles.fieldRow, !isLast && styles.fieldBorder]}>
+      <View style={styles.fieldIcon}>{icon}</View>
+      <View style={styles.fieldBody}>
+        <Text style={styles.fieldLabel}>{label}</Text>
+        <Text style={styles.fieldValue}>{value || 'Not provided'}</Text>
       </View>
     </View>
   );
 }
 
 export default function ProfileScreen({ navigation }) {
-  const { profile } = useAppData();
+  const { profile, preferences, updatePreferences } = useAppData();
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScreenHeader
+      <AppHeader
         title="Patient Profile"
         subtitle="Personal & medical identity"
         rightAction={
@@ -51,7 +51,7 @@ export default function ProfileScreen({ navigation }) {
             accessibilityRole="button"
             accessibilityLabel="Edit Profile"
           >
-            <Edit3 size={18} color={COLORS.primary} />
+            <Edit3 size={ICON_SIZES.sm} color={COLORS.primary} />
             <Text style={styles.editIconText}>Edit</Text>
           </TouchableOpacity>
         }
@@ -62,12 +62,16 @@ export default function ProfileScreen({ navigation }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Identity Summary */}
-        <Card style={styles.heroCard}>
+        {/* Editorial Profile Identity Banner */}
+        <View style={styles.heroCard}>
           <View style={styles.heroRow}>
-            <Avatar uri={profile?.photoUri} name={profile?.fullName} size={76} />
+            <ProfileAvatar
+              uri={profile?.photoUri}
+              name={profile?.fullName}
+              size={72}
+            />
             <View style={styles.heroMeta}>
-              <Text style={TYPOGRAPHY.h2}>{profile?.fullName || 'Patient'}</Text>
+              <Text style={TYPOGRAPHY.h1}>{profile?.fullName || 'Patient'}</Text>
               <Text style={styles.heroSub}>
                 {profile?.age !== null && profile?.age !== undefined
                   ? `${profile.age} years`
@@ -77,54 +81,52 @@ export default function ProfileScreen({ navigation }) {
               <View style={styles.bloodBadge}>
                 <Droplet size={13} color={COLORS.danger} />
                 <Text style={styles.bloodText}>
-                  Blood Group: {profile?.bloodGroup || 'N/A'}
+                  Blood Group {profile?.bloodGroup || 'N/A'}
                 </Text>
               </View>
             </View>
           </View>
 
-          <View style={styles.quickActionRow}>
-            <Button
+          <View style={styles.heroActions}>
+            <PrimaryButton
               title="Emergency Card"
-              variant="secondary"
               size="sm"
               icon={<ShieldAlert size={16} color={COLORS.textInverse} />}
               onPress={() => navigation.navigate('EmergencyCard')}
               style={styles.halfBtn}
             />
-            <Button
+            <SecondaryButton
               title="Notifications"
-              variant="outline"
               size="sm"
               icon={<Bell size={16} color={COLORS.primary} />}
               onPress={() => navigation.navigate('Notifications')}
               style={styles.halfBtn}
             />
           </View>
-        </Card>
+        </View>
 
-        {/* Body Measurements */}
-        <Text style={styles.sectionTitle}>Physical & Demographics</Text>
-        <Card style={styles.card}>
-          <View style={styles.vitalsRow}>
-            <View style={styles.vitalBox}>
-              <Ruler size={18} color={COLORS.primary} />
+        {/* Personal Information */}
+        <Text style={styles.sectionTitle}>Personal Information</Text>
+        <View style={styles.groupCard}>
+          <View style={styles.vitalsStrip}>
+            <View style={styles.vitalCell}>
+              <Ruler size={16} color={COLORS.primary} />
               <Text style={styles.vitalValue}>
                 {profile?.height ? `${profile.height} cm` : '—'}
               </Text>
               <Text style={styles.vitalLabel}>Height</Text>
             </View>
             <View style={styles.vitalDivider} />
-            <View style={styles.vitalBox}>
-              <Weight size={18} color={COLORS.secondaryDark} />
+            <View style={styles.vitalCell}>
+              <Weight size={16} color={COLORS.secondaryDark} />
               <Text style={styles.vitalValue}>
                 {profile?.weight ? `${profile.weight} kg` : '—'}
               </Text>
               <Text style={styles.vitalLabel}>Weight</Text>
             </View>
             <View style={styles.vitalDivider} />
-            <View style={styles.vitalBox}>
-              <Calendar size={18} color={COLORS.primary} />
+            <View style={styles.vitalCell}>
+              <Calendar size={16} color={COLORS.primary} />
               <Text style={styles.vitalValue}>
                 {profile?.age !== null && profile?.age !== undefined
                   ? `${profile.age} yrs`
@@ -133,51 +135,63 @@ export default function ProfileScreen({ navigation }) {
               <Text style={styles.vitalLabel}>Age</Text>
             </View>
           </View>
-
-          <View style={styles.rowDivider} />
-          <InfoRow
-            icon={<Calendar size={17} color={COLORS.primary} />}
+          <View style={styles.stripBorder} />
+          <FieldRow
+            icon={<Calendar size={16} color={COLORS.primary} />}
             label="Date of Birth"
             value={formatDisplayDate(profile?.dateOfBirth)}
+            isLast
           />
-          <InfoRow
-            icon={<Phone size={17} color={COLORS.primary} />}
+        </View>
+
+        {/* Contact Information */}
+        <Text style={styles.sectionTitle}>Contact Information</Text>
+        <View style={styles.groupCard}>
+          <FieldRow
+            icon={<Phone size={16} color={COLORS.primary} />}
             label="Phone Number"
             value={profile?.phone}
           />
-          <InfoRow
-            icon={<Mail size={17} color={COLORS.primary} />}
+          <FieldRow
+            icon={<Mail size={16} color={COLORS.primary} />}
             label="Email Address"
             value={profile?.email}
           />
-          <InfoRow
-            icon={<MapPin size={17} color={COLORS.primary} />}
-            label="Residential Address"
+          <FieldRow
+            icon={<MapPin size={16} color={COLORS.primary} />}
+            label="Address"
             value={profile?.address}
+            isLast
           />
-        </Card>
+        </View>
 
-        {/* Clinical Information */}
-        <Text style={styles.sectionTitle}>Medical Background</Text>
-        <Card style={styles.card}>
-          <InfoRow
-            icon={<AlertTriangle size={17} color={COLORS.warning} />}
-            label="Known Allergies"
+        {/* Medical Information, Allergies & Conditions */}
+        <Text style={styles.sectionTitle}>Medical Information</Text>
+        <View style={styles.groupCard}>
+          <FieldRow
+            icon={<Droplet size={16} color={COLORS.danger} />}
+            label="Blood Group"
+            value={profile?.bloodGroup}
+          />
+          <FieldRow
+            icon={<AlertTriangle size={16} color={COLORS.warningText} />}
+            label="Allergies"
             value={profile?.allergies || 'No known allergies'}
           />
-          <InfoRow
-            icon={<HeartPulse size={17} color={COLORS.primary} />}
-            label="Existing Medical Conditions"
+          <FieldRow
+            icon={<HeartPulse size={16} color={COLORS.primary} />}
+            label="Existing Conditions"
             value={profile?.conditions || 'None recorded'}
+            isLast
           />
-        </Card>
+        </View>
 
         {/* Emergency Contact */}
         <Text style={styles.sectionTitle}>Emergency Contact</Text>
-        <Card style={styles.card}>
-          <InfoRow
-            icon={<UserCheck size={17} color={COLORS.danger} />}
-            label="Emergency Contact Person"
+        <View style={styles.groupCard}>
+          <FieldRow
+            icon={<UserCheck size={16} color={COLORS.danger} />}
+            label="Contact Person"
             value={
               profile?.emergencyContactName
                 ? `${profile.emergencyContactName}${
@@ -188,17 +202,58 @@ export default function ProfileScreen({ navigation }) {
                 : null
             }
           />
-          <InfoRow
-            icon={<Phone size={17} color={COLORS.danger} />}
-            label="Emergency Contact Phone"
+          <FieldRow
+            icon={<Phone size={16} color={COLORS.danger} />}
+            label="Emergency Phone"
             value={profile?.emergencyContactPhone}
+            isLast
           />
-        </Card>
+        </View>
 
-        <Button
+        {/* App Preferences */}
+        <Text style={styles.sectionTitle}>App Preferences</Text>
+        <View style={styles.groupCard}>
+          <View style={[styles.prefRow, styles.fieldBorder]}>
+            <View style={styles.prefTextWrap}>
+              <Text style={styles.prefTitle}>Medicine Dose Reminders</Text>
+              <Text style={styles.prefSub}>Daily alerts at scheduled timings</Text>
+            </View>
+            <Switch
+              value={Boolean(preferences?.medicineReminders)}
+              onValueChange={(v) => updatePreferences({ medicineReminders: v })}
+              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              thumbColor={COLORS.primary}
+            />
+          </View>
+          <View style={[styles.prefRow, styles.fieldBorder]}>
+            <View style={styles.prefTextWrap}>
+              <Text style={styles.prefTitle}>Appointment Reminders</Text>
+              <Text style={styles.prefSub}>Alerts 2 hours before scheduled visits</Text>
+            </View>
+            <Switch
+              value={Boolean(preferences?.appointmentReminders)}
+              onValueChange={(v) => updatePreferences({ appointmentReminders: v })}
+              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              thumbColor={COLORS.primary}
+            />
+          </View>
+          <View style={styles.prefRow}>
+            <View style={styles.prefTextWrap}>
+              <Text style={styles.prefTitle}>Missed Dose Alerts</Text>
+              <Text style={styles.prefSub}>Surface unconfirmed reminders in inbox</Text>
+            </View>
+            <Switch
+              value={Boolean(preferences?.missedDoseAlerts)}
+              onValueChange={(v) => updatePreferences({ missedDoseAlerts: v })}
+              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              thumbColor={COLORS.primary}
+            />
+          </View>
+        </View>
+
+        <PrimaryButton
           title="Edit Patient Profile"
           onPress={() => navigation.navigate('EditProfile')}
-          style={styles.bottomEditBtn}
         />
       </ScrollView>
     </SafeAreaView>
@@ -221,7 +276,7 @@ const styles = StyleSheet.create({
   editIconBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.primarySoft,
+    backgroundColor: COLORS.primaryLight,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: RADIUS.full,
@@ -233,7 +288,13 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
   },
   heroCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    padding: SPACING.lg,
     marginBottom: SPACING.xl,
+    ...SHADOWS.card,
   },
   heroRow: {
     flexDirection: 'row',
@@ -264,7 +325,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.danger,
   },
-  quickActionRow: {
+  heroActions: {
     flexDirection: 'row',
     gap: SPACING.md,
     marginTop: SPACING.lg,
@@ -276,72 +337,100 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sectionTitle: {
-    ...TYPOGRAPHY.h3,
+    ...TYPOGRAPHY.overline,
     marginBottom: SPACING.sm,
-    marginLeft: 2,
+    marginLeft: 4,
   },
-  card: {
+  groupCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
     marginBottom: SPACING.xl,
+    ...SHADOWS.card,
   },
-  vitalsRow: {
+  vitalsStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: SPACING.xs,
+    paddingVertical: SPACING.md,
   },
-  vitalBox: {
+  vitalCell: {
     flex: 1,
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
   },
   vitalValue: {
     fontSize: 16,
     fontWeight: '700',
     color: COLORS.textPrimary,
+    fontVariant: ['tabular-nums'],
   },
   vitalLabel: {
-    fontSize: 12,
+    fontSize: 11,
     color: COLORS.textMuted,
+    fontWeight: '600',
   },
   vitalDivider: {
     width: 1,
-    height: 40,
+    height: 36,
     backgroundColor: COLORS.borderLight,
   },
-  rowDivider: {
+  stripBorder: {
     height: 1,
     backgroundColor: COLORS.borderLight,
-    marginVertical: SPACING.md,
   },
-  infoRow: {
+  fieldRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    marginBottom: SPACING.md,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
   },
-  infoIcon: {
-    width: 34,
-    height: 34,
+  fieldBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderLight,
+  },
+  fieldIcon: {
+    width: 32,
+    height: 32,
     borderRadius: RADIUS.sm,
     backgroundColor: COLORS.background,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: SPACING.md,
   },
-  infoContent: {
+  fieldBody: {
     flex: 1,
   },
-  infoLabel: {
+  fieldLabel: {
     fontSize: 12,
     fontWeight: '600',
     color: COLORS.textMuted,
   },
-  infoValue: {
+  fieldValue: {
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
     color: COLORS.textPrimary,
     marginTop: 2,
   },
-  bottomEditBtn: {
-    marginTop: SPACING.xs,
+  prefRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+  },
+  prefTextWrap: {
+    flex: 1,
+    marginRight: SPACING.md,
+  },
+  prefTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  prefSub: {
+    fontSize: 12,
+    color: COLORS.textMuted,
+    marginTop: 2,
   },
 });

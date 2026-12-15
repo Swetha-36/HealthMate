@@ -1,17 +1,31 @@
+
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { COLORS, TYPOGRAPHY } from '../constants/theme';
+
+import { COLORS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+
 import TabNavigator from './TabNavigator';
+
 import AddMedicineScreen from '../screens/AddMedicineScreen';
 import MedicineDetailsScreen from '../screens/MedicineDetailsScreen';
 import MedicineHistoryScreen from '../screens/MedicineHistoryScreen';
 import EditProfileScreen from '../screens/EditProfileScreen';
 import EmergencyCardScreen from '../screens/EmergencyCardScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
-import Button from '../components/common/Button';
+
+import PrimaryButton from '../components/common/PrimaryButton';
+import SkeletonLoader from '../components/common/SkeletonLoader';
+
 import FeaturesIntroScreen from '../screens/onboarding/FeaturesIntroScreen';
 import LoginScreen from '../screens/onboarding/LoginScreen';
 import SignUpScreen from '../screens/onboarding/SignUpScreen';
@@ -26,9 +40,12 @@ function ExistingAppGate() {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
-        <Text style={styles.loadingText}>Loading HealthMate...</Text>
+      <View style={styles.loadingWrap}>
+        <Text style={styles.loadingTitle}>MediConnect</Text>
+        <Text style={styles.loadingSub}>
+          Preparing your care summary...
+        </Text>
+        <SkeletonLoader rows={3} />
       </View>
     );
   }
@@ -36,9 +53,11 @@ function ExistingAppGate() {
   if (error) {
     return (
       <View style={styles.center}>
-        <Text style={TYPOGRAPHY.h2}>Unable to Load Health Data</Text>
+        <Text style={TYPOGRAPHY.h2}>
+          Unable to Load Health Data
+        </Text>
         <Text style={styles.errorText}>{error}</Text>
-        <Button title="Try Again" onPress={refreshAll} />
+        <PrimaryButton title="Try Again" onPress={refreshAll} />
       </View>
     );
   }
@@ -47,6 +66,8 @@ function ExistingAppGate() {
 }
 
 export default function AppNavigator() {
+  const reduceMotion = useReducedMotion();
+
   return (
     <NavigationContainer>
       <Stack.Navigator
@@ -54,7 +75,7 @@ export default function AppNavigator() {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: COLORS.background },
-          animation: 'slide_from_right',
+          animation: reduceMotion ? 'none' : 'slide_from_right',
         }}
       >
         <Stack.Screen name="FeaturesIntro" component={FeaturesIntroScreen} />
@@ -63,7 +84,9 @@ export default function AppNavigator() {
         <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
         <Stack.Screen name="PatientDetails" component={PatientDetailsScreen} />
         <Stack.Screen name="OnboardingHome" component={OnboardingHomeScreen} />
+
         <Stack.Screen name="MainTabs" component={ExistingAppGate} />
+
         <Stack.Screen name="AddMedicine" component={AddMedicineScreen} />
         <Stack.Screen name="MedicineDetails" component={MedicineDetailsScreen} />
         <Stack.Screen name="MedicineHistory" component={MedicineHistoryScreen} />
@@ -76,16 +99,28 @@ export default function AppNavigator() {
 }
 
 const styles = StyleSheet.create({
+  loadingWrap: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    justifyContent: 'center',
+    padding: SPACING.xl,
+  },
+  loadingTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: COLORS.primary,
+    marginBottom: 4,
+  },
+  loadingSub: {
+    ...TYPOGRAPHY.body,
+    marginBottom: SPACING.xl,
+  },
   center: {
     flex: 1,
     backgroundColor: COLORS.background,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
-  },
-  loadingText: {
-    ...TYPOGRAPHY.body,
-    marginTop: 12,
+    padding: SPACING.xl,
   },
   errorText: {
     ...TYPOGRAPHY.body,

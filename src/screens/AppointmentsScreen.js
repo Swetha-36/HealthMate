@@ -12,8 +12,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Calendar, Plus, X } from 'lucide-react-native';
 import {
-  APPOINTMENT_STATUSES,
   COLORS,
+  ICON_SIZES,
   RADIUS,
   SHADOWS,
   SPACING,
@@ -21,22 +21,32 @@ import {
 } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { appointmentService } from '../services/appointmentService';
-import { addDays, toLocalDateString } from '../utils/dateUtils';
-import ScreenHeader from '../components/common/ScreenHeader';
+import { addDays, formatDisplayDate, toLocalDateString } from '../utils/dateUtils';
+import AppHeader from '../components/common/AppHeader';
 import AppointmentCard from '../components/appointments/AppointmentCard';
 import AppointmentDetailModal from '../components/appointments/AppointmentDetailModal';
+import CalendarPicker from '../components/appointments/CalendarPicker';
 import EmptyState from '../components/common/EmptyState';
-import InputField from '../components/common/InputField';
-import Button from '../components/common/Button';
-import ConfirmModal from '../components/common/ConfirmModal';
+import CustomInput from '../components/common/CustomInput';
+import PrimaryButton from '../components/common/PrimaryButton';
+import ConfirmationDialog from '../components/common/ConfirmationDialog';
 
-const TABS = [...APPOINTMENT_STATUSES, 'All'];
+const TABS = [
+  { key: 'Upcoming', label: 'Upcoming' },
+  { key: 'Completed', label: 'Past' },
+  { key: 'Cancelled', label: 'Cancelled' },
+  { key: 'All', label: 'All' },
+];
 
 export default function AppointmentsScreen({ route, navigation }) {
   const { appointments, refreshAll } = useAppData();
 
   const [statusFilter, setStatusFilter] = useState('Upcoming');
-  const [addVisible, setAddVisible] = useState(false);
+  const [showCalendarFilter, setShowCalendarFilter] = useState(false);
+  const [selectedFilterDate, setSelectedFilterDate] = useState(null);
+
+  const [formVisible, setFormVisible] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [selectedAppt, setSelectedAppt] = useState(null);
   const [deleteApptId, setDeleteApptId] = useState(null);
 
@@ -52,20 +62,57 @@ export default function AppointmentsScreen({ route, navigation }) {
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
+  const openEditForm = React.useCallback((appt) => {
+    setEditingId(appt.id);
+    setForm({
+      doctorName: appt.doctorName || '',
+      specialty: appt.specialty || '',
+      hospitalName: appt.hospitalName || '',
+      date: appt.date || toLocalDateString(new Date()),
+      time: appt.time || '10:00',
+      reason: appt.reason || '',
+      notes: appt.notes || '',
+    });
+    setErrors({});
+    setSelectedAppt(null);
+    setFormVisible(true);
+  }, []);
+
   useEffect(() => {
     if (route?.params?.openAdd) {
       const frame = requestAnimationFrame(() => {
-        setAddVisible(true);
+        setEditingId(null);
+        setFormVisible(true);
         navigation.setParams({ openAdd: false });
       });
       return () => cancelAnimationFrame(frame);
     }
-  }, [route?.params?.openAdd, navigation]);
+    if (route?.params?.editAppointmentId) {
+      const target = appointments.find(
+        (a) => a.id === route.params.editAppointmentId
+      );
+      if (target) {
+        const frame = requestAnimationFrame(() => {
+          openEditForm(target);
+          navigation.setParams({ editAppointmentId: null });
+        });
+        return () => cancelAnimationFrame(frame);
+      }
+    }
+  }, [route?.params?.openAdd, route?.params?.editAppointmentId, appointments, navigation, openEditForm]);
+
+  const markedDates = useMemo(
+    () => appointments.map((a) => a.date).filter(Boolean),
+    [appointments]
+  );
 
   const filteredAppointments = useMemo(() => {
-    if (statusFilter === 'All') return appointments;
-    return appointments.filter((a) => a.status === statusFilter);
-  }, [appointments, statusFilter]);
+    return appointments.filter((a) => {
+      if (statusFilter !== 'All' && a.status !== statusFilter) return false;
+      if (selectedFilterDate && a.date !== selectedFilterDate) return false;
+      return true;
+    });
+  }, [appointments, statusFilter, selectedFilterDate]);
 
   const updateField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -73,6 +120,7 @@ export default function AppointmentsScreen({ route, navigation }) {
   };
 
   const resetForm = () => {
+    setEditingId(null);
     setForm({
       doctorName: '',
       specialty: '',
@@ -85,12 +133,16 @@ export default function AppointmentsScreen({ route, navigation }) {
     setErrors({});
   };
 
-  const handleCreate = async () => {
+  const handleSave = async () => {
     setSaving(true);
     try {
-      await appointmentService.addAppointment(form);
+      if (editingId) {
+        await appointmentService.updateAppointment(editingId, form);
+      } else {
+        await appointmentService.addAppointment(form);
+      }
       await refreshAll();
-      setAddVisible(false);
+      setFormVisible(false);
       resetForm();
     } catch (err) {
       if (err.validationErrors) {
@@ -119,37 +171,85 @@ export default function AppointmentsScreen({ route, navigation }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScreenHeader
+      <AppHeader
         title="Appointments"
-        subtitle="Manage doctor visits & follow-ups"
+        subtitle="Doctor visits & follow-ups"
         rightAction={
-          <TouchableOpacity
-            onPress={() => setAddVisible(true)}
-            style={styles.addBtn}
-            accessibilityRole="button"
-          >
-            <Plus size={18} color={COLORS.textInverse} />
-            <Text style={styles.addBtnText}>Add</Text>
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              onPress={() => setShowCalendarFilter((v) => !v)}
+              style={[
+                styles.calToggleBtn,
+                showCalendarFilter && styles.calToggleBtnActive,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Toggle calendar filter"
+            >
+              <Calendar
+                size={ICON_SIZES.sm + 2}
+                color={showCalendarFilter ? COLORS.textInverse : COLORS.primary}
+              />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                resetForm();
+                setFormVisible(true);
+              }}
+              style={styles.addBtn}
+              accessibilityRole="button"
+            >
+              <Plus size={ICON_SIZES.sm + 1} color={COLORS.textInverse} />
+              <Text style={styles.addBtnText}>Add</Text>
+            </TouchableOpacity>
+          </View>
         }
       />
 
       <View style={styles.container}>
-        <View style={styles.tabsRow}>
-          {TABS.map((tab) => {
-            const active = tab === statusFilter;
-            return (
-              <TouchableOpacity
-                key={tab}
-                onPress={() => setStatusFilter(tab)}
-                style={[styles.tabChip, active && styles.tabChipActive]}
-              >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                  {tab}
-                </Text>
+        <View style={styles.topControls}>
+          <View style={styles.segmentWrap}>
+            {TABS.map((tab) => {
+              const active = tab.key === statusFilter;
+              return (
+                <TouchableOpacity
+                  key={tab.key}
+                  onPress={() => setStatusFilter(tab.key)}
+                  style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                >
+                  <Text
+                    style={[
+                      styles.segmentText,
+                      active && styles.segmentTextActive,
+                    ]}
+                  >
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {showCalendarFilter ? (
+            <CalendarPicker
+              selectedDate={selectedFilterDate}
+              markedDates={markedDates}
+              onSelectDate={(d) =>
+                setSelectedFilterDate((prev) => (prev === d ? null : d))
+              }
+              style={styles.calendarCard}
+            />
+          ) : null}
+
+          {selectedFilterDate ? (
+            <View style={styles.dateFilterBar}>
+              <Text style={styles.dateFilterText}>
+                Filtered by {formatDisplayDate(selectedFilterDate)}
+              </Text>
+              <TouchableOpacity onPress={() => setSelectedFilterDate(null)}>
+                <Text style={styles.clearFilterText}>Clear</Text>
               </TouchableOpacity>
-            );
-          })}
+            </View>
+          ) : null}
         </View>
 
         <FlatList
@@ -165,35 +265,48 @@ export default function AppointmentsScreen({ route, navigation }) {
           )}
           ListEmptyComponent={
             <EmptyState
-              icon={<Calendar size={24} color={COLORS.primary} />}
-              title={`No ${statusFilter.toLowerCase()} appointments`}
-              message="Manually add doctor visits, clinic follow-ups, and checkup reminders."
+              icon={<Calendar size={ICON_SIZES.lg} color={COLORS.primary} />}
+              title="No matching appointments"
+              message={
+                selectedFilterDate
+                  ? 'No appointments scheduled on the selected calendar date.'
+                  : 'Add doctor visits manually to keep track of dates, clinics, and reasons.'
+              }
               actionTitle="Add Appointment"
-              onAction={() => setAddVisible(true)}
+              onAction={() => {
+                resetForm();
+                if (selectedFilterDate) {
+                  updateField('date', selectedFilterDate);
+                }
+                setFormVisible(true);
+              }}
             />
           }
         />
       </View>
 
-      {/* Add Appointment Modal */}
+      {/* Add / Edit Appointment Modal */}
       <Modal
-        visible={addVisible}
+        visible={formVisible}
         transparent
         animationType="slide"
-        onRequestClose={() => setAddVisible(false)}
+        onRequestClose={() => setFormVisible(false)}
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
+            <View style={styles.sheetHandle} />
             <View style={styles.modalHeader}>
-              <Text style={TYPOGRAPHY.h2}>Add Appointment</Text>
+              <Text style={TYPOGRAPHY.h2}>
+                {editingId ? 'Edit Appointment' : 'New Appointment'}
+              </Text>
               <TouchableOpacity
                 onPress={() => {
-                  setAddVisible(false);
+                  setFormVisible(false);
                   resetForm();
                 }}
                 style={styles.closeBtn}
               >
-                <X size={20} color={COLORS.textPrimary} />
+                <X size={ICON_SIZES.md} color={COLORS.textPrimary} />
               </TouchableOpacity>
             </View>
 
@@ -201,7 +314,7 @@ export default function AppointmentsScreen({ route, navigation }) {
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
-              <InputField
+              <CustomInput
                 label="Doctor Name"
                 required
                 value={form.doctorName}
@@ -210,14 +323,14 @@ export default function AppointmentsScreen({ route, navigation }) {
                 error={errors.doctorName}
               />
 
-              <InputField
+              <CustomInput
                 label="Specialty (Optional)"
                 value={form.specialty}
                 onChangeText={(v) => updateField('specialty', v)}
-                placeholder="e.g. Cardiology, General Medicine"
+                placeholder="e.g. Cardiology, Internal Medicine"
               />
 
-              <InputField
+              <CustomInput
                 label="Hospital / Clinic Name"
                 required
                 value={form.hospitalName}
@@ -226,9 +339,17 @@ export default function AppointmentsScreen({ route, navigation }) {
                 error={errors.hospitalName}
               />
 
+              <Text style={styles.calPickLabel}>Select Date from Calendar</Text>
+              <CalendarPicker
+                selectedDate={form.date}
+                markedDates={markedDates}
+                onSelectDate={(d) => updateField('date', d)}
+                style={styles.modalCalendar}
+              />
+
               <View style={styles.twoCol}>
-                <InputField
-                  label="Date"
+                <CustomInput
+                  label="Date (YYYY-MM-DD)"
                   required
                   value={form.date}
                   onChangeText={(v) => updateField('date', v)}
@@ -236,8 +357,8 @@ export default function AppointmentsScreen({ route, navigation }) {
                   error={errors.date}
                   style={styles.colInput}
                 />
-                <InputField
-                  label="Time (24h)"
+                <CustomInput
+                  label="Time (24h HH:mm)"
                   required
                   value={form.time}
                   onChangeText={(v) => updateField('time', v)}
@@ -247,26 +368,26 @@ export default function AppointmentsScreen({ route, navigation }) {
                 />
               </View>
 
-              <InputField
-                label="Reason for Appointment"
+              <CustomInput
+                label="Visit Reason"
                 required
                 value={form.reason}
                 onChangeText={(v) => updateField('reason', v)}
-                placeholder="e.g. Follow-up blood pressure check"
+                placeholder="e.g. Quarterly HbA1c & blood pressure check"
                 error={errors.reason}
               />
 
-              <InputField
+              <CustomInput
                 label="Notes (Optional)"
                 value={form.notes}
                 onChangeText={(v) => updateField('notes', v)}
-                placeholder="Documents to bring or fasting instructions"
+                placeholder="Documents to bring or preparation instructions"
                 multiline
               />
 
-              <Button
-                title="Save Appointment"
-                onPress={handleCreate}
+              <PrimaryButton
+                title={editingId ? 'Update Appointment' : 'Save Appointment'}
+                onPress={handleSave}
                 loading={saving}
               />
             </ScrollView>
@@ -278,6 +399,7 @@ export default function AppointmentsScreen({ route, navigation }) {
         visible={Boolean(selectedAppt)}
         appointment={selectedAppt}
         onClose={() => setSelectedAppt(null)}
+        onEdit={() => openEditForm(selectedAppt)}
         onMarkCompleted={() =>
           handleStatusChange(selectedAppt.id, 'Completed')
         }
@@ -287,7 +409,7 @@ export default function AppointmentsScreen({ route, navigation }) {
         onDelete={() => setDeleteApptId(selectedAppt.id)}
       />
 
-      <ConfirmModal
+      <ConfirmationDialog
         visible={Boolean(deleteApptId)}
         title="Delete Appointment?"
         message="Are you sure you want to delete this appointment record?"
@@ -308,12 +430,28 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  calToggleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  calToggleBtnActive: {
+    backgroundColor: COLORS.primary,
+  },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: COLORS.primary,
     paddingHorizontal: 14,
-    height: 38,
+    height: 40,
     borderRadius: RADIUS.full,
     gap: 4,
   },
@@ -322,32 +460,60 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-  tabsRow: {
-    flexDirection: 'row',
+  topControls: {
     paddingHorizontal: SPACING.lg,
     paddingTop: SPACING.md,
-    paddingBottom: SPACING.sm,
-    gap: 8,
   },
-  tabChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: RADIUS.full,
+  segmentWrap: {
+    flexDirection: 'row',
     backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.md,
+    padding: 4,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.borderLight,
+    marginBottom: SPACING.sm,
   },
-  tabChipActive: {
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: RADIUS.sm,
+    alignItems: 'center',
+  },
+  segmentBtnActive: {
     backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
   },
-  tabText: {
+  segmentText: {
     fontSize: 12,
     fontWeight: '600',
     color: COLORS.textSecondary,
   },
-  tabTextActive: {
+  segmentTextActive: {
     color: COLORS.textInverse,
+  },
+  calendarCard: {
+    marginTop: SPACING.sm,
+    marginBottom: SPACING.sm,
+  },
+  dateFilterBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    marginTop: SPACING.xs,
+    marginBottom: SPACING.xs,
+  },
+  dateFilterText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.primary,
+  },
+  clearFilterText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.danger,
   },
   listContent: {
     padding: SPACING.lg,
@@ -355,7 +521,7 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(22, 42, 53, 0.45)',
+    backgroundColor: 'rgba(32, 45, 41, 0.45)',
     justifyContent: 'flex-end',
   },
   modalSheet: {
@@ -363,8 +529,17 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: RADIUS.xl,
     borderTopRightRadius: RADIUS.xl,
     padding: SPACING.xl,
-    maxHeight: '90%',
+    paddingTop: SPACING.md,
+    maxHeight: '92%',
     ...SHADOWS.elevated,
+  },
+  sheetHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: COLORS.border,
+    alignSelf: 'center',
+    marginBottom: SPACING.md,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -379,6 +554,13 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  calPickLabel: {
+    ...TYPOGRAPHY.label,
+    marginBottom: 8,
+  },
+  modalCalendar: {
+    marginBottom: SPACING.md,
   },
   twoCol: {
     flexDirection: 'row',

@@ -53,6 +53,44 @@ export const appointmentService = {
     return appointment;
   },
 
+  async updateAppointment(id, input) {
+    const validation = validateAppointmentForm(input);
+    if (!validation.isValid) {
+      const err = new Error('Validation failed');
+      err.validationErrors = validation.errors;
+      throw err;
+    }
+
+    const existing = await this.getAppointments();
+    const current = existing.find((a) => a.id === id);
+    if (!current) throw new Error('Appointment not found');
+
+    if (current.notificationId) {
+      await notificationService.cancelScheduledNotifications([current.notificationId]);
+    }
+
+    const updatedAppt = {
+      ...current,
+      doctorName: input.doctorName.trim(),
+      specialty: (input.specialty || '').trim(),
+      hospitalName: input.hospitalName.trim(),
+      date: input.date.trim(),
+      time: input.time.trim(),
+      reason: input.reason.trim(),
+      notes: (input.notes || '').trim(),
+      notificationId: null,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (updatedAppt.status === 'Upcoming') {
+      updatedAppt.notificationId = await notificationService.scheduleAppointmentReminder(updatedAppt);
+    }
+
+    const nextList = existing.map((a) => (a.id === id ? updatedAppt : a));
+    await storageService.setItem(STORAGE_KEYS.APPOINTMENTS, nextList);
+    return updatedAppt;
+  },
+
   async updateAppointmentStatus(id, status) {
     const existing = await this.getAppointments();
     const current = existing.find((a) => a.id === id);

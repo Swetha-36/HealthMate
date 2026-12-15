@@ -21,6 +21,13 @@ export function AppDataProvider({ children }) {
   const [documents, setDocuments] = useState([]);
   const [appointments, setAppointments] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [preferences, setPreferences] = useState({
+    medicineReminders: true,
+    appointmentReminders: true,
+    missedDoseAlerts: true,
+    recordUpdates: true,
+    largeTextMode: false,
+  });
   const [notificationPermission, setNotificationPermission] = useState({
     granted: false,
     status: 'undetermined',
@@ -41,6 +48,7 @@ export function AppDataProvider({ children }) {
         loadedDocuments,
         loadedAppointments,
         loadedNotifications,
+        loadedPreferences,
         permStatus,
       ] = await Promise.all([
         profileService.getProfile(),
@@ -50,6 +58,7 @@ export function AppDataProvider({ children }) {
         documentService.getDocuments(),
         appointmentService.getAppointments(),
         notificationService.getNotifications(),
+        profileService.getAppPreferences(),
         notificationService.getPermissionStatus(),
       ]);
 
@@ -60,6 +69,7 @@ export function AppDataProvider({ children }) {
       setDocuments(loadedDocuments);
       setAppointments(appointmentService.sortAppointments(loadedAppointments));
       setNotifications(loadedNotifications);
+      setPreferences(loadedPreferences);
       setNotificationPermission(permStatus);
     } catch (err) {
       console.error('Failed to load app data:', err);
@@ -143,6 +153,12 @@ export function AppDataProvider({ children }) {
     return perm;
   }, [refreshAll]);
 
+  const updatePreferences = useCallback(async (patch) => {
+    const next = await profileService.updateAppPreferences(patch);
+    setPreferences(next);
+    return next;
+  }, []);
+
   const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
 
   const value = {
@@ -155,10 +171,12 @@ export function AppDataProvider({ children }) {
     documents,
     appointments,
     notifications,
+    preferences,
     unreadNotificationsCount,
     notificationPermission,
     refreshAll,
     requestNotificationAccess,
+    updatePreferences,
   };
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;

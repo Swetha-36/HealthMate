@@ -1,6 +1,21 @@
+
 import React from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import {
+  View,
+  Text,
+  TextInput,
+  StyleSheet,
+} from 'react-native';
+
+import CustomInput from './CustomInput';
+import {
+  COLORS,
+  SPACING,
+  TYPOGRAPHY,
+  RADIUS,
+} from '../../constants/theme';
+
+export { CustomInput };
 
 export default function InputField({
   label,
@@ -33,11 +48,14 @@ export default function InputField({
         style={[
           styles.inputContainer,
           multiline && styles.multilineContainer,
-          error ? styles.inputError : null,
+          error && styles.inputError,
           !editable && styles.inputDisabled,
         ]}
       >
-        {leftElement ? <View style={styles.leftWrap}>{leftElement}</View> : null}
+        {leftElement && (
+          <View style={styles.leftWrap}>{leftElement}</View>
+        )}
+
         <TextInput
           value={value}
           onChangeText={onChangeText}
@@ -50,9 +68,15 @@ export default function InputField({
           secureTextEntry={secureTextEntry}
           editable={editable}
           textAlignVertical={multiline ? 'top' : 'center'}
-          style={[styles.input, multiline && styles.multilineInput]}
+          style={[
+            styles.input,
+            multiline && styles.multilineInput,
+          ]}
         />
-        {rightElement ? <View style={styles.rightWrap}>{rightElement}</View> : null}
+
+        {rightElement && (
+          <View style={styles.rightWrap}>{rightElement}</View>
+        )}
       </View>
 
       {error ? (
