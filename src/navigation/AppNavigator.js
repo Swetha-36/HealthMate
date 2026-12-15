@@ -1,31 +1,50 @@
+
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+
 import { COLORS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { useReducedMotion } from '../hooks/useReducedMotion';
+
 import TabNavigator from './TabNavigator';
+
 import AddMedicineScreen from '../screens/AddMedicineScreen';
 import MedicineDetailsScreen from '../screens/MedicineDetailsScreen';
 import MedicineHistoryScreen from '../screens/MedicineHistoryScreen';
 import EditProfileScreen from '../screens/EditProfileScreen';
 import EmergencyCardScreen from '../screens/EmergencyCardScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
+
 import PrimaryButton from '../components/common/PrimaryButton';
 import SkeletonLoader from '../components/common/SkeletonLoader';
 
+import FeaturesIntroScreen from '../screens/onboarding/FeaturesIntroScreen';
+import LoginScreen from '../screens/onboarding/LoginScreen';
+import SignUpScreen from '../screens/onboarding/SignUpScreen';
+import ForgotPasswordScreen from '../screens/onboarding/ForgotPasswordScreen';
+import PatientDetailsScreen from '../screens/onboarding/PatientDetailsScreen';
+import OnboardingHomeScreen from '../screens/onboarding/OnboardingHomeScreen';
+
 const Stack = createNativeStackNavigator();
 
-export default function AppNavigator() {
+function ExistingAppGate() {
   const { loading, error, refreshAll } = useAppData();
-  const reduceMotion = useReducedMotion();
 
   if (loading) {
     return (
       <View style={styles.loadingWrap}>
         <Text style={styles.loadingTitle}>MediConnect</Text>
-        <Text style={styles.loadingSub}>Preparing your care summary...</Text>
+        <Text style={styles.loadingSub}>
+          Preparing your care summary...
+        </Text>
         <SkeletonLoader rows={3} />
       </View>
     );
@@ -34,23 +53,40 @@ export default function AppNavigator() {
   if (error) {
     return (
       <View style={styles.center}>
-        <Text style={TYPOGRAPHY.h2}>Unable to Load Health Data</Text>
+        <Text style={TYPOGRAPHY.h2}>
+          Unable to Load Health Data
+        </Text>
         <Text style={styles.errorText}>{error}</Text>
         <PrimaryButton title="Try Again" onPress={refreshAll} />
       </View>
     );
   }
 
+  return <TabNavigator />;
+}
+
+export default function AppNavigator() {
+  const reduceMotion = useReducedMotion();
+
   return (
     <NavigationContainer>
       <Stack.Navigator
+        initialRouteName="FeaturesIntro"
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: COLORS.background },
           animation: reduceMotion ? 'none' : 'slide_from_right',
         }}
       >
-        <Stack.Screen name="MainTabs" component={TabNavigator} />
+        <Stack.Screen name="FeaturesIntro" component={FeaturesIntroScreen} />
+        <Stack.Screen name="Login" component={LoginScreen} />
+        <Stack.Screen name="SignUp" component={SignUpScreen} />
+        <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+        <Stack.Screen name="PatientDetails" component={PatientDetailsScreen} />
+        <Stack.Screen name="OnboardingHome" component={OnboardingHomeScreen} />
+
+        <Stack.Screen name="MainTabs" component={ExistingAppGate} />
+
         <Stack.Screen name="AddMedicine" component={AddMedicineScreen} />
         <Stack.Screen name="MedicineDetails" component={MedicineDetailsScreen} />
         <Stack.Screen name="MedicineHistory" component={MedicineHistoryScreen} />
