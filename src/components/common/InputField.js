@@ -13,7 +13,10 @@ export default function InputField({
   multiline = false,
   keyboardType = 'default',
   autoCapitalize = 'sentences',
+  autoCorrect = true,
+  secureTextEntry = false,
   editable = true,
+  leftElement = null,
   rightElement = null,
   style,
 }) {
@@ -34,6 +37,7 @@ export default function InputField({
           !editable && styles.inputDisabled,
         ]}
       >
+        {leftElement ? <View style={styles.leftWrap}>{leftElement}</View> : null}
         <TextInput
           value={value}
           onChangeText={onChangeText}
@@ -42,6 +46,8 @@ export default function InputField({
           multiline={multiline}
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
+          autoCorrect={autoCorrect}
+          secureTextEntry={secureTextEntry}
           editable={editable}
           textAlignVertical={multiline ? 'top' : 'center'}
           style={[styles.input, multiline && styles.multilineInput]}
@@ -100,6 +106,9 @@ const styles = StyleSheet.create({
   multilineInput: {
     minHeight: 76,
     paddingTop: 4,
+  },
+  leftWrap: {
+    marginRight: SPACING.sm,
   },
   rightWrap: {
     marginLeft: SPACING.sm,

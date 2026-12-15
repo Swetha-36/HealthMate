@@ -12,17 +12,23 @@ import EditProfileScreen from '../screens/EditProfileScreen';
 import EmergencyCardScreen from '../screens/EmergencyCardScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 import Button from '../components/common/Button';
+import FeaturesIntroScreen from '../screens/onboarding/FeaturesIntroScreen';
+import LoginScreen from '../screens/onboarding/LoginScreen';
+import SignUpScreen from '../screens/onboarding/SignUpScreen';
+import ForgotPasswordScreen from '../screens/onboarding/ForgotPasswordScreen';
+import PatientDetailsScreen from '../screens/onboarding/PatientDetailsScreen';
+import OnboardingHomeScreen from '../screens/onboarding/OnboardingHomeScreen';
 
 const Stack = createNativeStackNavigator();
 
-export default function AppNavigator() {
+function ExistingAppGate() {
   const { loading, error, refreshAll } = useAppData();
 
   if (loading) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color={COLORS.primary} />
-        <Text style={styles.loadingText}>Loading MediConnect...</Text>
+        <Text style={styles.loadingText}>Loading HealthMate...</Text>
       </View>
     );
   }
@@ -37,16 +43,27 @@ export default function AppNavigator() {
     );
   }
 
+  return <TabNavigator />;
+}
+
+export default function AppNavigator() {
   return (
     <NavigationContainer>
       <Stack.Navigator
+        initialRouteName="FeaturesIntro"
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: COLORS.background },
           animation: 'slide_from_right',
         }}
       >
-        <Stack.Screen name="MainTabs" component={TabNavigator} />
+        <Stack.Screen name="FeaturesIntro" component={FeaturesIntroScreen} />
+        <Stack.Screen name="Login" component={LoginScreen} />
+        <Stack.Screen name="SignUp" component={SignUpScreen} />
+        <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+        <Stack.Screen name="PatientDetails" component={PatientDetailsScreen} />
+        <Stack.Screen name="OnboardingHome" component={OnboardingHomeScreen} />
+        <Stack.Screen name="MainTabs" component={ExistingAppGate} />
         <Stack.Screen name="AddMedicine" component={AddMedicineScreen} />
         <Stack.Screen name="MedicineDetails" component={MedicineDetailsScreen} />
         <Stack.Screen name="MedicineHistory" component={MedicineHistoryScreen} />
