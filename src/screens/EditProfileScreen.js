@@ -1,0 +1,414 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
+import { Camera, ImagePlus, Trash2 } from 'lucide-react-native';
+import {
+  BLOOD_GROUPS,
+  COLORS,
+  GENDERS,
+  RADIUS,
+  SPACING,
+  TYPOGRAPHY,
+} from '../constants/theme';
+import { useAppData } from '../hooks/useAppData';
+import { profileService } from '../services/profileService';
+import { calculateAge } from '../utils/dateUtils';
+import ScreenHeader from '../components/common/ScreenHeader';
+import InputField from '../components/common/InputField';
+import ChipSelector from '../components/common/ChipSelector';
+import Button from '../components/common/Button';
+import Card from '../components/common/Card';
+import Avatar from '../components/profile/Avatar';
+
+export default function EditProfileScreen({ navigation }) {
+  const { profile, refreshAll } = useAppData();
+
+  const [form, setForm] = useState({
+    id: profile?.id || 'patient_primary',
+    fullName: profile?.fullName || '',
+    dateOfBirth: profile?.dateOfBirth || '',
+    gender: profile?.gender || '',
+    phone: profile?.phone || '',
+    email: profile?.email || '',
+    photoUri: profile?.photoUri || null,
+    bloodGroup: profile?.bloodGroup || '',
+    height: profile?.height ? String(profile.height) : '',
+    weight: profile?.weight ? String(profile.weight) : '',
+    address: profile?.address || '',
+    emergencyContactName: profile?.emergencyContactName || '',
+    emergencyContactRelation: profile?.emergencyContactRelation || '',
+    emergencyContactPhone: profile?.emergencyContactPhone || '',
+    allergies: profile?.allergies || '',
+    conditions: profile?.conditions || '',
+    emergencyInstructions: profile?.emergencyInstructions || '',
+  });
+
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  const computedAge = useMemo(() => calculateAge(form.dateOfBirth), [form.dateOfBirth]);
+
+  const updateField = (key, value) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    if (errors[key]) {
+      setErrors((prev) => ({ ...prev, [key]: null }));
+    }
+  };
+
+  const handlePickPhoto = async (source) => {
+    try {
+      if (source === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert(
+            'Camera Permission Needed',
+            'Please allow camera access to take a profile photo.'
+          );
+          return;
+        }
+        const res = await ImagePicker.launchCameraAsync({
+          allowsEditing: true,
+          aspect: [1, 1],
+          quality: 0.75,
+        });
+        if (!res.canceled && res.assets?.[0]?.uri) {
+          updateField('photoUri', res.assets[0].uri);
+        }
+      } else {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert(
+            'Photo Library Permission Needed',
+            'Please allow photo library access to choose a profile image.'
+          );
+          return;
+        }
+        const res = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          allowsEditing: true,
+          aspect: [1, 1],
+          quality: 0.75,
+        });
+        if (!res.canceled && res.assets?.[0]?.uri) {
+          updateField('photoUri', res.assets[0].uri);
+        }
+      }
+    } catch (err) {
+      Alert.alert('Photo Error', err.message || 'Could not select profile image.');
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await profileService.saveProfile(form);
+      await refreshAll();
+      Alert.alert('Profile Saved', 'Your medical profile has been updated.', [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
+    } catch (err) {
+      if (err.validationErrors) {
+        setErrors(err.validationErrors);
+        Alert.alert('Check Form Fields', 'Please correct the highlighted fields.');
+      } else {
+        Alert.alert('Save Failed', err.message || 'Unable to save profile.');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <ScreenHeader
+        title="Edit Patient Profile"
+        subtitle="Mandatory fields are marked with *"
+        onBack={() => navigation.goBack()}
+      />
+
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          style={styles.container}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Profile Photo Picker */}
+          <Card style={styles.photoCard}>
+            <Avatar uri={form.photoUri} name={form.fullName} size={84} />
+            <View style={styles.photoActions}>
+              <Text style={TYPOGRAPHY.h3}>Profile Photo</Text>
+              <Text style={styles.photoHint}>
+                Helps emergency responders and family caregivers identify your profile.
+              </Text>
+              <View style={styles.photoBtnRow}>
+                <TouchableOpacity
+                  onPress={() => handlePickPhoto('library')}
+                  style={styles.photoBtn}
+                >
+                  <ImagePlus size={15} color={COLORS.primary} />
+                  <Text style={styles.photoBtnText}>Gallery</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => handlePickPhoto('camera')}
+                  style={styles.photoBtn}
+                >
+                  <Camera size={15} color={COLORS.primary} />
+                  <Text style={styles.photoBtnText}>Camera</Text>
+                </TouchableOpacity>
+                {form.photoUri ? (
+                  <TouchableOpacity
+                    onPress={() => updateField('photoUri', null)}
+                    style={[styles.photoBtn, styles.removePhotoBtn]}
+                  >
+                    <Trash2 size={15} color={COLORS.danger} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </View>
+          </Card>
+
+          <Text style={styles.sectionHeading}>Personal Information</Text>
+          <Card style={styles.sectionCard}>
+            <InputField
+              label="Full Name"
+              required
+              value={form.fullName}
+              onChangeText={(v) => updateField('fullName', v)}
+              placeholder="e.g. Eleanor Vance"
+              error={errors.fullName}
+            />
+
+            <InputField
+              label="Date of Birth"
+              required
+              value={form.dateOfBirth}
+              onChangeText={(v) => updateField('dateOfBirth', v)}
+              placeholder="YYYY-MM-DD"
+              helperText={
+                computedAge !== null
+                  ? `Calculated Age: ${computedAge} years`
+                  : 'Use YYYY-MM-DD format (e.g. 1958-04-12)'
+              }
+              error={errors.dateOfBirth}
+            />
+
+            <ChipSelector
+              label="Gender"
+              required
+              options={GENDERS}
+              selectedValue={form.gender}
+              onSelect={(v) => updateField('gender', v)}
+              error={errors.gender}
+            />
+
+            <InputField
+              label="Phone Number"
+              required
+              value={form.phone}
+              onChangeText={(v) => updateField('phone', v)}
+              placeholder="+1 (555) 123-4567"
+              keyboardType="phone-pad"
+              error={errors.phone}
+            />
+
+            <InputField
+              label="Email Address"
+              value={form.email}
+              onChangeText={(v) => updateField('email', v)}
+              placeholder="name@example.com"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              error={errors.email}
+            />
+
+            <InputField
+              label="Address"
+              value={form.address}
+              onChangeText={(v) => updateField('address', v)}
+              placeholder="Street, Apt, City"
+              multiline
+              style={{ marginBottom: 0 }}
+            />
+          </Card>
+
+          <Text style={styles.sectionHeading}>Clinical Details</Text>
+          <Card style={styles.sectionCard}>
+            <ChipSelector
+              label="Blood Group"
+              required
+              options={BLOOD_GROUPS}
+              selectedValue={form.bloodGroup}
+              onSelect={(v) => updateField('bloodGroup', v)}
+              error={errors.bloodGroup}
+            />
+
+            <View style={styles.twoCol}>
+              <InputField
+                label="Height (cm)"
+                value={form.height}
+                onChangeText={(v) => updateField('height', v)}
+                placeholder="165"
+                keyboardType="numeric"
+                error={errors.height}
+                style={styles.colInput}
+              />
+              <InputField
+                label="Weight (kg)"
+                value={form.weight}
+                onChangeText={(v) => updateField('weight', v)}
+                placeholder="68"
+                keyboardType="numeric"
+                error={errors.weight}
+                style={styles.colInput}
+              />
+            </View>
+
+            <InputField
+              label="Known Allergies"
+              value={form.allergies}
+              onChangeText={(v) => updateField('allergies', v)}
+              placeholder="e.g. Penicillin, Peanuts, Latex"
+              multiline
+            />
+
+            <InputField
+              label="Existing Medical Conditions"
+              value={form.conditions}
+              onChangeText={(v) => updateField('conditions', v)}
+              placeholder="e.g. Type 2 Diabetes, Hypertension"
+              multiline
+            />
+
+            <InputField
+              label="Emergency Medical Instructions"
+              value={form.emergencyInstructions}
+              onChangeText={(v) => updateField('emergencyInstructions', v)}
+              placeholder="Special responder notes for your Emergency Card"
+              multiline
+              style={{ marginBottom: 0 }}
+            />
+          </Card>
+
+          <Text style={styles.sectionHeading}>Emergency Contact</Text>
+          <Card style={styles.sectionCard}>
+            <InputField
+              label="Emergency Contact Name"
+              required
+              value={form.emergencyContactName}
+              onChangeText={(v) => updateField('emergencyContactName', v)}
+              placeholder="e.g. David Vance"
+              error={errors.emergencyContactName}
+            />
+
+            <InputField
+              label="Relationship"
+              value={form.emergencyContactRelation}
+              onChangeText={(v) => updateField('emergencyContactRelation', v)}
+              placeholder="e.g. Son, Spouse, Caregiver"
+            />
+
+            <InputField
+              label="Emergency Contact Phone"
+              required
+              value={form.emergencyContactPhone}
+              onChangeText={(v) => updateField('emergencyContactPhone', v)}
+              placeholder="+1 (555) 234-8910"
+              keyboardType="phone-pad"
+              error={errors.emergencyContactPhone}
+              style={{ marginBottom: 0 }}
+            />
+          </Card>
+
+          <Button
+            title="Save Patient Profile"
+            onPress={handleSave}
+            loading={saving}
+          />
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+  },
+  flex: {
+    flex: 1,
+  },
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  scrollContent: {
+    padding: SPACING.lg,
+    paddingBottom: SPACING.xxxl,
+  },
+  photoCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: SPACING.xl,
+  },
+  photoActions: {
+    flex: 1,
+    marginLeft: SPACING.lg,
+  },
+  photoHint: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: 2,
+    marginBottom: SPACING.sm,
+  },
+  photoBtnRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  photoBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.primarySoft,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADIUS.sm,
+  },
+  removePhotoBtn: {
+    backgroundColor: COLORS.dangerBg,
+  },
+  photoBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.primary,
+  },
+  sectionHeading: {
+    ...TYPOGRAPHY.h3,
+    marginBottom: SPACING.sm,
+    marginLeft: 2,
+  },
+  sectionCard: {
+    marginBottom: SPACING.xl,
+  },
+  twoCol: {
+    flexDirection: 'row',
+    gap: SPACING.md,
+  },
+  colInput: {
+    flex: 1,
+  },
+});
