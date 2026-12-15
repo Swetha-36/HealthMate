@@ -9,17 +9,20 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Eye, EyeOff, Lock, Mail } from 'lucide-react-native';
-import { COLORS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { Eye, EyeOff, KeyRound, Lock, Mail, Sparkles } from 'lucide-react-native';
+import { DEMO_CREDENTIALS } from '../../constants/demoData';
+import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import Button from '../../components/common/Button';
 import InputField from '../../components/common/InputField';
 import Card from '../../components/common/Card';
 import GoogleAuthButton from '../../components/onboarding/GoogleAuthButton';
 import { validateLogin } from '../../utils/onboardingValidation';
+import { profileService } from '../../services/profileService';
 
 export default function LoginScreen({ navigation }) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  // Pre-filled with demo credentials so user does not have to re-type every launch
+  const [email, setEmail] = useState(DEMO_CREDENTIALS.email);
+  const [password, setPassword] = useState(DEMO_CREDENTIALS.password);
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -27,16 +30,52 @@ export default function LoginScreen({ navigation }) {
 
   useEffect(() => () => clearTimeout(submitTimer.current), []);
 
-  const onLogin = () => {
+  const onLogin = async () => {
     const result = validateLogin({ email, password });
     setErrors(result.errors);
     if (!result.isValid) return;
 
     setSubmitting(true);
+    try {
+      await profileService.signIn({ email, password, rememberMe: true });
+    } catch (err) {
+      setSubmitting(false);
+      setErrors({ password: err.message });
+      return;
+    }
+
     submitTimer.current = setTimeout(() => {
       setSubmitting(false);
-      navigation.navigate('PatientDetails', { fullName: '' });
-    }, 350);
+      // If using saved demo account, go straight to the pre-seeded dashboard
+      if (email.trim().toLowerCase() === DEMO_CREDENTIALS.email.toLowerCase()) {
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'MainTabs' }],
+        });
+      } else {
+        navigation.navigate('PatientDetails', { fullName: '' });
+      }
+    }, 250);
+  };
+
+  const onQuickDemoLogin = async () => {
+    setEmail(DEMO_CREDENTIALS.email);
+    setPassword(DEMO_CREDENTIALS.password);
+    setErrors({});
+    setSubmitting(true);
+    try {
+      await profileService.signIn({
+        email: DEMO_CREDENTIALS.email,
+        password: DEMO_CREDENTIALS.password,
+        rememberMe: true,
+      });
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'MainTabs' }],
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -51,12 +90,33 @@ export default function LoginScreen({ navigation }) {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.mark}>
-            <Text style={styles.markText}>H</Text>
+            <Text style={styles.markText}>M</Text>
           </View>
           <Text style={styles.title}>Welcome back</Text>
           <Text style={styles.subtitle}>
-            Sign in to continue setting up your HealthMate profile.
+            Demo credentials are pre-filled so you can sign in immediately without re-typing.
           </Text>
+
+          {/* Demo Credentials Banner */}
+          <View style={styles.demoCard}>
+            <View style={styles.demoHeader}>
+              <KeyRound size={15} color={COLORS.primary} />
+              <Text style={styles.demoTitle}>Demo Patient Credentials</Text>
+            </View>
+            <Text style={styles.demoText}>Email: {DEMO_CREDENTIALS.email}</Text>
+            <Text style={styles.demoText}>Password: {DEMO_CREDENTIALS.password}</Text>
+            <TouchableOpacity
+              onPress={() => {
+                setEmail(DEMO_CREDENTIALS.email);
+                setPassword(DEMO_CREDENTIALS.password);
+                setErrors({});
+              }}
+              style={styles.fillChip}
+            >
+              <Sparkles size={13} color={COLORS.primary} />
+              <Text style={styles.fillChipText}>Fill Demo Credentials</Text>
+            </TouchableOpacity>
+          </View>
 
           <Card>
             <InputField
@@ -111,6 +171,13 @@ export default function LoginScreen({ navigation }) {
               <Text style={styles.forgotText}>Forgot password?</Text>
             </TouchableOpacity>
             <Button title="Login" onPress={onLogin} loading={submitting} />
+            <Button
+              title="1-Tap Demo Dashboard"
+              variant="soft"
+              onPress={onQuickDemoLogin}
+              icon={<Sparkles size={16} color={COLORS.primary} />}
+              style={styles.demoBtn}
+            />
           </Card>
 
           <View style={styles.divider}>
@@ -122,7 +189,7 @@ export default function LoginScreen({ navigation }) {
           <GoogleAuthButton />
 
           <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>New to HealthMate?</Text>
+            <Text style={styles.switchLabel}>New to MediConnect?</Text>
             <TouchableOpacity
               onPress={() => navigation.navigate('SignUp')}
               accessibilityRole="button"
@@ -163,12 +230,54 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   title: {
-    ...TYPOGRAPHY.hero,
+    ...TYPOGRAPHY.h1,
+    fontSize: 24,
   },
   subtitle: {
     ...TYPOGRAPHY.body,
     marginTop: SPACING.sm,
-    marginBottom: SPACING.xl,
+    marginBottom: SPACING.lg,
+  },
+  demoCard: {
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: '#CBE0D3',
+    padding: SPACING.md,
+    marginBottom: SPACING.lg,
+  },
+  demoHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  demoTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  demoText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    marginTop: 2,
+  },
+  fillChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+    marginTop: SPACING.sm,
+    gap: 5,
+  },
+  fillChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
   },
   forgot: {
     alignSelf: 'flex-end',
@@ -179,6 +288,9 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     fontWeight: '600',
     fontSize: 14,
+  },
+  demoBtn: {
+    marginTop: SPACING.sm,
   },
   divider: {
     flexDirection: 'row',

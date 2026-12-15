@@ -3,6 +3,7 @@ import { STORAGE_KEYS, storageService } from './storageService';
 import { calculateAge } from '../utils/dateUtils';
 import { validateProfileForm } from '../utils/validators';
 import { notificationService } from './notificationService';
+import { DEMO_CREDENTIALS } from '../constants/demoData';
 
 export const profileService = {
   async getProfile() {
@@ -117,6 +118,60 @@ export const profileService = {
     const current = await this.getAppPreferences();
     const next = { ...current, ...patch };
     await storageService.setItem(STORAGE_KEYS.PREFERENCES, next);
+    return next;
+  },
+
+  async getSession() {
+    const existing = await storageService.getItem(STORAGE_KEYS.SESSION, null);
+    if (existing) return existing;
+    const defaultSession = {
+      signedIn: false,
+      isDemo: true,
+      email: DEMO_CREDENTIALS.email,
+      rememberMe: true,
+    };
+    await storageService.setItem(STORAGE_KEYS.SESSION, defaultSession);
+    return defaultSession;
+  },
+
+  async signIn({ email, password, rememberMe = true }) {
+    const normalizedEmail = (email || '').trim().toLowerCase();
+    const trimmedPass = (password || '').trim();
+
+    if (!normalizedEmail || !trimmedPass) {
+      throw new Error('Please enter both email and password.');
+    }
+
+    const isDemoMatch =
+      normalizedEmail === DEMO_CREDENTIALS.email.toLowerCase() &&
+      trimmedPass === DEMO_CREDENTIALS.password;
+
+    if (!isDemoMatch && trimmedPass.length < 6) {
+      throw new Error(
+        `Invalid credentials. Use the demo credentials (${DEMO_CREDENTIALS.email} / ${DEMO_CREDENTIALS.password}) or a 6+ character password.`
+      );
+    }
+
+    const session = {
+      signedIn: true,
+      isDemo: isDemoMatch,
+      email: normalizedEmail,
+      rememberMe,
+      signedInAt: new Date().toISOString(),
+    };
+    await storageService.setItem(STORAGE_KEYS.SESSION, session);
+    return session;
+  },
+
+  async signOut() {
+    const next = {
+      signedIn: false,
+      isDemo: true,
+      email: DEMO_CREDENTIALS.email,
+      rememberMe: true,
+      signedOutAt: new Date().toISOString(),
+    };
+    await storageService.setItem(STORAGE_KEYS.SESSION, next);
     return next;
   },
 };

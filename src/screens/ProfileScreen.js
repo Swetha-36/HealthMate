@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AlertTriangle,
@@ -8,14 +8,18 @@ import {
   Droplet,
   Edit3,
   HeartPulse,
+  KeyRound,
+  LogOut,
   Mail,
   MapPin,
   Phone,
+  RefreshCw,
   Ruler,
   ShieldAlert,
   UserCheck,
   Weight,
 } from 'lucide-react-native';
+import { DEMO_CREDENTIALS } from '../constants/demoData';
 import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { formatDisplayDate } from '../utils/dateUtils';
@@ -37,7 +41,32 @@ function FieldRow({ icon, label, value, isLast = false }) {
 }
 
 export default function ProfileScreen({ navigation }) {
-  const { profile, preferences, updatePreferences } = useAppData();
+  const { profile, preferences, updatePreferences, restoreDemoData, signOut } = useAppData();
+
+  const handleRestoreDemo = () => {
+    Alert.alert(
+      'Restore Sample Data?',
+      'This resets Eleanor Vance’s demo profile, medicines, appointments, and sample documents.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Restore',
+          onPress: async () => {
+            await restoreDemoData();
+            Alert.alert('Demo Data Restored', 'Sample records have been restored.');
+          },
+        },
+      ]
+    );
+  };
+
+  const handleGoToLogin = async () => {
+    await signOut();
+    navigation.reset({
+      index: 0,
+      routes: [{ name: 'Login' }],
+    });
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -254,7 +283,35 @@ export default function ProfileScreen({ navigation }) {
         <PrimaryButton
           title="Edit Patient Profile"
           onPress={() => navigation.navigate('EditProfile')}
+          style={{ marginBottom: SPACING.xl }}
         />
+
+        {/* Demo Account & Credentials */}
+        <Text style={styles.sectionTitle}>Demo Account & Sample Data</Text>
+        <View style={styles.groupCard}>
+          <FieldRow
+            icon={<KeyRound size={16} color={COLORS.primary} />}
+            label="Demo Login Credentials"
+            value={`${DEMO_CREDENTIALS.email}\nPassword: ${DEMO_CREDENTIALS.password}`}
+          />
+          <View style={styles.demoActionsRow}>
+            <SecondaryButton
+              title="Reset Sample Data"
+              size="sm"
+              icon={<RefreshCw size={14} color={COLORS.primary} />}
+              onPress={handleRestoreDemo}
+              style={styles.halfBtn}
+            />
+            <SecondaryButton
+              title="Switch / Login"
+              size="sm"
+              variant="soft"
+              icon={<LogOut size={14} color={COLORS.primary} />}
+              onPress={handleGoToLogin}
+              style={styles.halfBtn}
+            />
+          </View>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -432,5 +489,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.textMuted,
     marginTop: 2,
+  },
+  demoActionsRow: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    padding: SPACING.md,
   },
 });

@@ -17,6 +17,7 @@ export const STORAGE_KEYS = {
   NOTIFICATIONS: '@mediconnect/notifications_v1',
   EMERGENCY_CARD: '@mediconnect/emergency_card_v1',
   PREFERENCES: '@mediconnect/preferences_v1',
+  SESSION: '@mediconnect/session_v1',
 };
 
 export const storageService = {

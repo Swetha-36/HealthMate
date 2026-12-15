@@ -6,6 +6,8 @@ import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import Card from '../../components/common/Card';
 import Avatar from '../../components/profile/Avatar';
 import Button from '../../components/common/Button';
+import { DEMO_CREDENTIALS } from '../../constants/demoData';
+import { profileService } from '../../services/profileService';
 
 const FEATURES = [
   {
@@ -128,7 +130,17 @@ export default function OnboardingHomeScreen({ navigation, route }) {
         <Button
           title="Open saved health tools"
           variant="outline"
-          onPress={() => navigation.navigate('MainTabs')}
+          onPress={async () => {
+            await profileService.signIn({
+              email: DEMO_CREDENTIALS.email,
+              password: DEMO_CREDENTIALS.password,
+              rememberMe: true,
+            });
+            navigation.reset({
+              index: 0,
+              routes: [{ name: 'MainTabs' }],
+            });
+          }}
           style={styles.toolsButton}
         />
       </ScrollView>
