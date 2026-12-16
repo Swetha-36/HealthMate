@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BarChart3, Pill, Plus } from 'lucide-react-native';
+import { BarChart3, BellRing, Pill, Plus } from 'lucide-react-native';
 import {
   COLORS,
   ICON_SIZES,
@@ -56,6 +56,14 @@ export default function MedicinesScreen({ navigation }) {
         subtitle={`${activeCount} active • ${discontinuedCount} discontinued`}
         rightAction={
           <View style={styles.headerActions}>
+            <TouchableOpacity
+              onPress={() => navigation.navigate('MedicineReminderSettings')}
+              style={styles.historyBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Medicine reminder settings"
+            >
+              <BellRing size={ICON_SIZES.md - 1} color={COLORS.primary} />
+            </TouchableOpacity>
             <TouchableOpacity
               onPress={() => navigation.navigate('MedicineHistory')}
               style={styles.historyBtn}
