@@ -246,13 +246,18 @@ export default function DoctorProfileScreen({ navigation, route }) {
         {/* Hero Identity Card */}
         <View style={styles.heroCard}>
           <View style={styles.heroTop}>
-            <DoctorAvatar
-              doctorId={doctor.id}
-              name={doctor.fullName}
-              photoUrl={doctor.photoUrl}
-              size={76}
-              fallbackColor={doctor.avatarTone || COLORS.primary}
-            />
+
+            <View style={styles.heroPortraitFrame}>
+              <DoctorAvatar
+                doctorId={doctor.id}
+                name={doctor.fullName}
+                photoUrl={doctor.photoUrl}
+                size={92}
+                fallbackColor={doctor.avatarTone || COLORS.primary}
+                borderColor="#CFE2FF"
+                borderWidth={2}
+              />
+            </View>
             <View style={styles.heroMeta}>
               <View style={styles.nameRow}>
                 <Text style={TYPOGRAPHY.h1}>{doctor.fullName}</Text>
@@ -577,8 +582,18 @@ const styles = StyleSheet.create({
   },
   heroTop: {
     flexDirection: 'row',
+
+    alignItems: 'center',
     gap: SPACING.md,
   },
+  heroPortraitFrame: {
+    padding: 3,
+    borderRadius: 52,
+    backgroundColor: '#EAF2FF',
+    borderWidth: 1,
+    borderColor: '#D6E6FF',
+  },
+
   heroMeta: {
     flex: 1,
   },

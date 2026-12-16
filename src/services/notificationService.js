@@ -5,6 +5,22 @@ import { combineDateAndTime, parseTime24 } from '../utils/dateUtils';
 
 const CHANNEL_ID = 'mediconnect-reminders';
 
+const VIBRATION_MAP = {
+  gentle: [0, 250, 400, 250],
+  standard: [0, 500, 500, 500],
+  heartbeat: [0, 200, 150, 350, 600],
+  strong: [0, 700, 300, 700],
+};
+
+async function getMedicineReminderPrefs() {
+  const saved = await storageService.getItem(STORAGE_KEYS.MEDICINE_REMINDER_SETTINGS, null);
+  return {
+    soundEnabled: saved?.soundEnabled ?? true,
+    vibrationEnabled: saved?.vibrationEnabled ?? true,
+    vibrationPattern: saved?.vibrationPattern || 'standard',
+  };
+}
+
 // Configure SDK 58 foreground notification presentation
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -19,13 +35,15 @@ export const notificationService = {
   async initializeChannel() {
     if (Platform.OS === 'android') {
       try {
+        const prefs = await getMedicineReminderPrefs();
         // AndroidImportance.MAX === 7 in expo-notifications SDK 58
         await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
           name: 'Medicine & Appointment Reminders',
-          importance: 7,
+
           vibrationPattern: [0, 250, 250, 250],
           lightColor: '#087F73',
           sound: 'default',
+
         });
       } catch (error) {
         console.warn('Could not configure Android notification channel:', error);
@@ -79,6 +97,7 @@ export const notificationService = {
     }
 
     await this.initializeChannel();
+    const prefs = await getMedicineReminderPrefs();
     const scheduledIds = [];
 
     for (const timeStr of medicine.timings || []) {
@@ -93,7 +112,7 @@ export const notificationService = {
                 ? ` • ${medicine.foodInstruction}`
                 : ''
             }`,
-            sound: 'default',
+            sound: prefs.soundEnabled ? 'default' : undefined,
             data: {
               type: 'MEDICINE_REMINDER',
               medicineId: medicine.id,

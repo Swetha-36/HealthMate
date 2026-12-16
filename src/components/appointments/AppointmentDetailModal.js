@@ -81,7 +81,9 @@ export default function AppointmentDetailModal({
                 doctorId={appointment.doctorId}
                 name={appointment.doctorName}
                 photoUrl={appointment.doctorPhotoUrl}
+
                 size={48}
+
                 style={styles.doctorModalAvatar}
               />
               <View style={styles.doctorMeta}>

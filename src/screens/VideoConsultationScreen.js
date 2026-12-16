@@ -320,7 +320,9 @@ export default function VideoConsultationScreen({ navigation, route }) {
                     doctorId={appointment.doctorId}
                     name={appointment.doctorName}
                     photoUrl={appointment.doctorPhotoUrl}
+
                     size={68}
+
                     style={{ marginBottom: 4 }}
                   />
                 )}
@@ -412,7 +414,9 @@ export default function VideoConsultationScreen({ navigation, route }) {
                       doctorId={appointment.doctorId}
                       name={appointment.doctorName}
                       photoUrl={appointment.doctorPhotoUrl}
+
                       size={72}
+
                     />
                   )}
                   <Text style={styles.remoteName}>

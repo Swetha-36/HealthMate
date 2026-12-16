@@ -109,6 +109,16 @@ export default function BookAppointmentScreen({ navigation, route }) {
           ? consultationType
           : doc.consultationTypes?.[0] || 'In-Person';
         setConsultationType(validType);
+        setReason((prev) =>
+          prev && prev.trim().length > 0
+            ? prev
+            : `${doc.diseasesTreated?.[0] || doc.specialization} consultation & follow-up`
+        );
+        setNotes((prev) =>
+          prev && prev.trim().length > 0
+            ? prev
+            : 'Pre-filled consultation notes. Please bring recent readings or prescriptions.'
+        );
       }
       setLoadingDoctor(false);
     });
@@ -144,6 +154,13 @@ export default function BookAppointmentScreen({ navigation, route }) {
       .then((list) => {
         if (!active) return;
         setSlots(list);
+        setSelectedTime((prev) => {
+          if (prev && list.some((s) => s.time === prev && s.available)) {
+            return prev;
+          }
+          const firstOpen = list.find((s) => s.available);
+          return firstOpen ? firstOpen.time : '';
+        });
         setLoadingSlots(false);
       });
     return () => {
@@ -311,7 +328,9 @@ export default function BookAppointmentScreen({ navigation, route }) {
                 doctorId={confirmedAppt.doctorId}
                 name={confirmedAppt.doctorName}
                 photoUrl={confirmedAppt.doctorPhotoUrl}
+
                 size={46}
+
               />
               <View style={styles.confirmDoctorMeta}>
                 <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
@@ -403,6 +422,25 @@ export default function BookAppointmentScreen({ navigation, route }) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        {/* Selected Doctor Banner */}
+        <View style={styles.doctorBannerCard}>
+          <DoctorAvatar
+            doctorId={doctor.id}
+            name={doctor.fullName}
+            photoUrl={doctor.photoUrl}
+            size={48}
+            fallbackColor={doctor.avatarTone || COLORS.primary}
+          />
+          <View style={styles.doctorBannerMeta}>
+            <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
+              {doctor.fullName}
+            </Text>
+            <Text style={styles.doctorBannerSub} numberOfLines={1}>
+              {doctor.specialization} • {doctor.hospitalName}
+            </Text>
+          </View>
+        </View>
+
         {/* 5-Step Progress Indicator */}
         <View style={styles.stepper}>
           {STEPS.map((item) => {
@@ -646,7 +684,9 @@ export default function BookAppointmentScreen({ navigation, route }) {
                 doctorId={confirmedAppt.doctorId}
                 name={confirmedAppt.doctorName}
                 photoUrl={confirmedAppt.doctorPhotoUrl}
+
                 size={46}
+
               />
               <View style={styles.confirmDoctorMeta}>
                 <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
@@ -854,6 +894,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: SPACING.xl,
+  },
+  doctorBannerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    ...SHADOWS.subtle,
+  },
+  doctorBannerMeta: {
+    flex: 1,
+  },
+  doctorBannerSub: {
+    fontSize: 12.5,
+    color: COLORS.textSecondary,
+    marginTop: 2,
   },
   stepper: {
     flexDirection: 'row',

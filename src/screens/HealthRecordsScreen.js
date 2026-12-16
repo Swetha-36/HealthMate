@@ -26,6 +26,7 @@ import {
   Stethoscope,
   X,
 } from 'lucide-react-native';
+import { DEMO_RECORD_PRESET } from '../constants/demoData';
 import {
   COLORS,
   DOCUMENT_CATEGORIES,
@@ -60,11 +61,11 @@ export default function HealthRecordsScreen({ route, navigation }) {
 
   // Upload modal state
   const [uploadVisible, setUploadVisible] = useState(false);
-  const [docTitle, setDocTitle] = useState('');
-  const [docCategory, setDocCategory] = useState('Prescription');
-  const [doctorName, setDoctorName] = useState('');
-  const [hospitalName, setHospitalName] = useState('');
-  const [docNotes, setDocNotes] = useState('');
+  const [docTitle, setDocTitle] = useState(DEMO_RECORD_PRESET.title);
+  const [docCategory, setDocCategory] = useState(DEMO_RECORD_PRESET.category);
+  const [doctorName, setDoctorName] = useState(DEMO_RECORD_PRESET.doctorName);
+  const [hospitalName, setHospitalName] = useState(DEMO_RECORD_PRESET.hospitalName);
+  const [docNotes, setDocNotes] = useState(DEMO_RECORD_PRESET.notes);
   const [pickedFile, setPickedFile] = useState(null);
   const [uploadErrors, setUploadErrors] = useState({});
   const [uploading, setUploading] = useState(false);
@@ -105,11 +106,11 @@ export default function HealthRecordsScreen({ route, navigation }) {
   }, [documents, search, categoryFilter, sortOrder]);
 
   const resetUploadForm = () => {
-    setDocTitle('');
-    setDocCategory('Prescription');
-    setDoctorName('');
-    setHospitalName('');
-    setDocNotes('');
+    setDocTitle(DEMO_RECORD_PRESET.title);
+    setDocCategory(DEMO_RECORD_PRESET.category);
+    setDoctorName(DEMO_RECORD_PRESET.doctorName);
+    setHospitalName(DEMO_RECORD_PRESET.hospitalName);
+    setDocNotes(DEMO_RECORD_PRESET.notes);
     setPickedFile(null);
     setUploadErrors({});
   };

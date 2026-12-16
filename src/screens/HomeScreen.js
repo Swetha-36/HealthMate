@@ -294,8 +294,9 @@ export default function HomeScreen({ navigation }) {
                     <DoctorAvatar
                       doctorId={appt.doctorId}
                       name={appt.doctorName}
-                      photoUrl={appt.doctorPhotoUrl}
+
                       size={44}
+
                       style={styles.apptDoctorAvatar}
                     />
                     <View style={styles.apptInfo}>
@@ -303,6 +304,7 @@ export default function HomeScreen({ navigation }) {
                         {appt.doctorName}
                       </Text>
                       <Text style={styles.apptClinic} numberOfLines={1}>
+                        {appt.specialty ? `${appt.specialty} • ` : ''}
                         {isVideo ? 'Video Consultation' : appt.hospitalName}
                       </Text>
                       <Text style={styles.apptDateTime}>

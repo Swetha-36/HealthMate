@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, ImagePlus, Trash2 } from 'lucide-react-native';
+import { DEMO_PROFILE_TEMPLATE } from '../constants/demoData';
 import {
   BLOOD_GROUPS,
   COLORS,
@@ -35,22 +36,26 @@ export default function EditProfileScreen({ navigation }) {
 
   const [form, setForm] = useState({
     id: profile?.id || 'patient_primary',
-    fullName: profile?.fullName || '',
-    dateOfBirth: profile?.dateOfBirth || '',
-    gender: profile?.gender || '',
-    phone: profile?.phone || '',
-    email: profile?.email || '',
+    fullName: profile?.fullName || DEMO_PROFILE_TEMPLATE.fullName,
+    dateOfBirth: profile?.dateOfBirth || DEMO_PROFILE_TEMPLATE.dateOfBirth,
+    gender: profile?.gender || DEMO_PROFILE_TEMPLATE.gender,
+    phone: profile?.phone || DEMO_PROFILE_TEMPLATE.phone,
+    email: profile?.email || DEMO_PROFILE_TEMPLATE.email,
     photoUri: profile?.photoUri || null,
-    bloodGroup: profile?.bloodGroup || '',
-    height: profile?.height ? String(profile.height) : '',
-    weight: profile?.weight ? String(profile.weight) : '',
-    address: profile?.address || '',
-    emergencyContactName: profile?.emergencyContactName || '',
-    emergencyContactRelation: profile?.emergencyContactRelation || '',
-    emergencyContactPhone: profile?.emergencyContactPhone || '',
-    allergies: profile?.allergies || '',
-    conditions: profile?.conditions || '',
-    emergencyInstructions: profile?.emergencyInstructions || '',
+    bloodGroup: profile?.bloodGroup || DEMO_PROFILE_TEMPLATE.bloodGroup,
+    height: profile?.height ? String(profile.height) : DEMO_PROFILE_TEMPLATE.height,
+    weight: profile?.weight ? String(profile.weight) : DEMO_PROFILE_TEMPLATE.weight,
+    address: profile?.address || DEMO_PROFILE_TEMPLATE.address,
+    emergencyContactName:
+      profile?.emergencyContactName || DEMO_PROFILE_TEMPLATE.emergencyContactName,
+    emergencyContactRelation:
+      profile?.emergencyContactRelation || DEMO_PROFILE_TEMPLATE.emergencyContactRelation,
+    emergencyContactPhone:
+      profile?.emergencyContactPhone || DEMO_PROFILE_TEMPLATE.emergencyContactPhone,
+    allergies: profile?.allergies || DEMO_PROFILE_TEMPLATE.allergies,
+    conditions: profile?.conditions || DEMO_PROFILE_TEMPLATE.conditions,
+    emergencyInstructions:
+      profile?.emergencyInstructions || DEMO_PROFILE_TEMPLATE.emergencyInstructions,
   });
 
   const [errors, setErrors] = useState({});

@@ -241,10 +241,21 @@ export default function DoctorDashboardScreen({ navigation }) {
         ) : activeTab === 'availability' && selectedDoctor ? (
           <ScrollView contentContainerStyle={styles.listContent}>
             <View style={styles.availCard}>
-              <Text style={TYPOGRAPHY.h2}>{selectedDoctor.fullName}</Text>
-              <Text style={styles.availSub}>
-                {selectedDoctor.specialization} • {selectedDoctor.hospitalName}
-              </Text>
+              <View style={styles.availHeaderRow}>
+                <DoctorAvatar
+                  doctorId={selectedDoctor.id}
+                  name={selectedDoctor.fullName}
+                  photoUrl={selectedDoctor.photoUrl}
+                  size={44}
+                  fallbackColor={selectedDoctor.avatarTone || COLORS.primary}
+                />
+                <View style={styles.availHeaderMeta}>
+                  <Text style={TYPOGRAPHY.h2}>{selectedDoctor.fullName}</Text>
+                  <Text style={styles.availSub}>
+                    {selectedDoctor.specialization} • {selectedDoctor.hospitalName}
+                  </Text>
+                </View>
+              </View>
 
               <View style={styles.toggleRow}>
                 <View style={styles.toggleInfo}>
@@ -571,9 +582,17 @@ const styles = StyleSheet.create({
     gap: SPACING.md,
     ...SHADOWS.card,
   },
+  availHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+  },
+  availHeaderMeta: {
+    flex: 1,
+  },
   availSub: {
     ...TYPOGRAPHY.body,
-    marginTop: -6,
+    marginTop: 2,
   },
   toggleRow: {
     flexDirection: 'row',
