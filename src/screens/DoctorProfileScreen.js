@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Linking,
   Platform,
   ScrollView,
@@ -30,16 +29,9 @@ import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme
 import { doctorService } from '../services/doctorService';
 import { addDays, formatDisplayDate, toLocalDateString } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
+import DoctorAvatar from '../components/appointments/DoctorAvatar';
 import PrimaryButton from '../components/common/PrimaryButton';
 import EmptyState from '../components/common/EmptyState';
-
-function getInitials(name) {
-  if (!name) return 'DR';
-  const cleaned = name.replace(/^Dr\.?\s+/i, '').trim();
-  const parts = cleaned.split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
 
 function ClinicLocationMapCard({ doctor, hospital }) {
   const openExternalMaps = () => {
@@ -254,18 +246,17 @@ export default function DoctorProfileScreen({ navigation, route }) {
         {/* Hero Identity Card */}
         <View style={styles.heroCard}>
           <View style={styles.heroTop}>
-            {doctor.photoUrl ? (
-              <Image source={{ uri: doctor.photoUrl }} style={styles.avatarImg} />
-            ) : (
-              <View
-                style={[
-                  styles.avatarFallback,
-                  { backgroundColor: doctor.avatarTone || COLORS.primary },
-                ]}
-              >
-                <Text style={styles.avatarInitials}>{getInitials(doctor.fullName)}</Text>
-              </View>
-            )}
+            <View style={styles.heroPortraitFrame}>
+              <DoctorAvatar
+                doctorId={doctor.id}
+                name={doctor.fullName}
+                photoUrl={doctor.photoUrl}
+                size={92}
+                fallbackColor={doctor.avatarTone || COLORS.primary}
+                borderColor="#CFE2FF"
+                borderWidth={2}
+              />
+            </View>
             <View style={styles.heroMeta}>
               <View style={styles.nameRow}>
                 <Text style={TYPOGRAPHY.h1}>{doctor.fullName}</Text>
@@ -590,25 +581,15 @@ const styles = StyleSheet.create({
   },
   heroTop: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: SPACING.md,
   },
-  avatarImg: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: COLORS.surfaceSubtle,
-  },
-  avatarFallback: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInitials: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: COLORS.textInverse,
+  heroPortraitFrame: {
+    padding: 3,
+    borderRadius: 52,
+    backgroundColor: '#EAF2FF',
+    borderWidth: 1,
+    borderColor: '#D6E6FF',
   },
   heroMeta: {
     flex: 1,

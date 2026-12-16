@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import {
   Building2,
   CalendarClock,
@@ -12,14 +12,7 @@ import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../
 import { appointmentService } from '../../services/appointmentService';
 import { formatTime12h, parseLocalDate } from '../../utils/dateUtils';
 import StatusBadge from '../common/StatusBadge';
-
-function getDoctorInitials(name) {
-  if (!name) return 'DR';
-  const cleaned = name.replace(/^Dr\.?\s+/i, '').trim();
-  const parts = cleaned.split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
+import DoctorAvatar from './DoctorAvatar';
 
 export default function AppointmentCard({
   appointment,
@@ -66,18 +59,12 @@ export default function AppointmentCard({
         <View style={styles.content}>
           <View style={styles.headerRow}>
             <View style={styles.doctorRow}>
-              {appointment.doctorPhotoUrl ? (
-                <Image
-                  source={{ uri: appointment.doctorPhotoUrl }}
-                  style={styles.doctorAvatarImg}
-                />
-              ) : (
-                <View style={styles.doctorAvatar}>
-                  <Text style={styles.doctorInitials}>
-                    {getDoctorInitials(appointment.doctorName)}
-                  </Text>
-                </View>
-              )}
+              <DoctorAvatar
+                doctorId={appointment.doctorId}
+                name={appointment.doctorName}
+                photoUrl={appointment.doctorPhotoUrl}
+                size={42}
+              />
               <View style={styles.doctorMeta}>
                 <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
                   {appointment.doctorName}
@@ -271,28 +258,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    gap: 8,
-  },
-  doctorAvatarImg: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.surfaceSubtle,
-  },
-  doctorAvatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  doctorInitials: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: COLORS.primary,
+    gap: 10,
   },
   doctorMeta: {
     flex: 1,

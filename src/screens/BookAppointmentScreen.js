@@ -29,6 +29,7 @@ import { appointmentService } from '../services/appointmentService';
 import { PAYMENT_GATEWAY_CONFIG } from '../services/apiClient';
 import { formatDisplayDate, formatTime12h, toLocalDateString } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
+import DoctorAvatar from '../components/appointments/DoctorAvatar';
 import CalendarPicker from '../components/appointments/CalendarPicker';
 import CustomInput from '../components/common/CustomInput';
 import PrimaryButton from '../components/common/PrimaryButton';
@@ -322,6 +323,23 @@ export default function BookAppointmentScreen({ navigation, route }) {
               <Text style={styles.bookingIdValue}>{confirmedAppt.bookingCode}</Text>
             </View>
 
+            <View style={styles.confirmDoctorRow}>
+              <DoctorAvatar
+                doctorId={confirmedAppt.doctorId}
+                name={confirmedAppt.doctorName}
+                photoUrl={confirmedAppt.doctorPhotoUrl}
+                size={48}
+              />
+              <View style={styles.confirmDoctorMeta}>
+                <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
+                  {confirmedAppt.doctorName}
+                </Text>
+                <Text style={styles.confirmDoctorSub} numberOfLines={1}>
+                  {confirmedAppt.specialty}
+                </Text>
+              </View>
+            </View>
+
             <View style={styles.summaryBox}>
               <SummaryRow label="Doctor" value={confirmedAppt.doctorName} />
               <SummaryRow label="Specialization" value={confirmedAppt.specialty} />
@@ -402,6 +420,25 @@ export default function BookAppointmentScreen({ navigation, route }) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        {/* Selected Doctor Banner */}
+        <View style={styles.doctorBannerCard}>
+          <DoctorAvatar
+            doctorId={doctor.id}
+            name={doctor.fullName}
+            photoUrl={doctor.photoUrl}
+            size={48}
+            fallbackColor={doctor.avatarTone || COLORS.primary}
+          />
+          <View style={styles.doctorBannerMeta}>
+            <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
+              {doctor.fullName}
+            </Text>
+            <Text style={styles.doctorBannerSub} numberOfLines={1}>
+              {doctor.specialization} • {doctor.hospitalName}
+            </Text>
+          </View>
+        </View>
+
         {/* 5-Step Progress Indicator */}
         <View style={styles.stepper}>
           {STEPS.map((item) => {
@@ -640,6 +677,23 @@ export default function BookAppointmentScreen({ navigation, route }) {
               Please review your consultation details carefully before confirming.
             </Text>
 
+            <View style={styles.confirmDoctorRow}>
+              <DoctorAvatar
+                doctorId={confirmedAppt.doctorId}
+                name={confirmedAppt.doctorName}
+                photoUrl={confirmedAppt.doctorPhotoUrl}
+                size={48}
+              />
+              <View style={styles.confirmDoctorMeta}>
+                <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
+                  {confirmedAppt.doctorName}
+                </Text>
+                <Text style={styles.confirmDoctorSub} numberOfLines={1}>
+                  {confirmedAppt.specialty}
+                </Text>
+              </View>
+            </View>
+
             <View style={styles.summaryBox}>
               <SummaryRow label="Doctor" value={doctor.fullName} />
               <SummaryRow label="Specialization" value={doctor.specialization} />
@@ -836,6 +890,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: SPACING.xl,
+  },
+  doctorBannerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    ...SHADOWS.subtle,
+  },
+  doctorBannerMeta: {
+    flex: 1,
+  },
+  doctorBannerSub: {
+    fontSize: 12.5,
+    color: COLORS.textSecondary,
+    marginTop: 2,
   },
   stepper: {
     flexDirection: 'row',
@@ -1201,6 +1274,24 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     color: COLORS.primary,
+    marginTop: 2,
+  },
+  confirmDoctorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    width: '100%',
+    backgroundColor: COLORS.background,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+  },
+  confirmDoctorMeta: {
+    flex: 1,
+  },
+  confirmDoctorSub: {
+    fontSize: 12.5,
+    color: COLORS.textSecondary,
     marginTop: 2,
   },
   confirmActions: {

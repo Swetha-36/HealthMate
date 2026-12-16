@@ -33,15 +33,8 @@ import EmptyState from '../components/common/EmptyState';
 import PermissionBanner from '../components/common/PermissionBanner';
 import SnoozeModal from '../components/medicines/SnoozeModal';
 import AppointmentDetailModal from '../components/appointments/AppointmentDetailModal';
+import DoctorAvatar from '../components/appointments/DoctorAvatar';
 import ConfirmationDialog from '../components/common/ConfirmationDialog';
-
-function getDoctorInitials(name) {
-  if (!name) return 'DR';
-  const cleaned = name.replace(/^Dr\.?\s+/i, '').trim();
-  const parts = cleaned.split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
 
 export default function HomeScreen({ navigation }) {
   const {
@@ -290,16 +283,19 @@ export default function HomeScreen({ navigation }) {
                       index < upcomingAppointments.length - 1 && styles.apptRowBorder,
                     ]}
                   >
-                    <View style={styles.doctorAvatar}>
-                      <Text style={styles.doctorInitials}>
-                        {getDoctorInitials(appt.doctorName)}
-                      </Text>
-                    </View>
+                    <DoctorAvatar
+                      doctorId={appt.doctorId}
+                      name={appt.doctorName}
+                      photoUrl={appt.doctorPhotoUrl}
+                      size={46}
+                      style={styles.apptDoctorAvatar}
+                    />
                     <View style={styles.apptInfo}>
                       <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
                         {appt.doctorName}
                       </Text>
                       <Text style={styles.apptClinic} numberOfLines={1}>
+                        {appt.specialty ? `${appt.specialty} • ` : ''}
                         {isVideo ? 'Video Consultation' : appt.hospitalName}
                       </Text>
                       <Text style={styles.apptDateTime}>
@@ -530,19 +526,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.borderLight,
   },
-  doctorAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
+  apptDoctorAvatar: {
     marginRight: SPACING.md,
-  },
-  doctorInitials: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.primary,
   },
   apptInfo: {
     flex: 1,

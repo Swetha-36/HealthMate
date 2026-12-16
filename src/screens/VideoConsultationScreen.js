@@ -33,6 +33,7 @@ import { appointmentService } from '../services/appointmentService';
 import { videoConsultationService } from '../services/videoConsultationService';
 import { formatDisplayDate, formatTime12h } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
+import DoctorAvatar from '../components/appointments/DoctorAvatar';
 import PrimaryButton from '../components/common/PrimaryButton';
 import SecondaryButton from '../components/common/SecondaryButton';
 import EmptyState from '../components/common/EmptyState';
@@ -310,9 +311,21 @@ export default function VideoConsultationScreen({ navigation, route }) {
           <View style={styles.stageSurface}>
             {inWaitingRoom ? (
               <View style={styles.waitingBody}>
-                <View style={styles.waitingIcon}>
-                  <ShieldCheck size={34} color={COLORS.primary} />
-                </View>
+                {role === 'doctor' ? (
+                  <View style={styles.waitingIcon}>
+                    <ShieldCheck size={34} color={COLORS.primary} />
+                  </View>
+                ) : (
+                  <DoctorAvatar
+                    doctorId={appointment.doctorId}
+                    name={appointment.doctorName}
+                    photoUrl={appointment.doctorPhotoUrl}
+                    size={76}
+                    borderColor="#CFE2FF"
+                    borderWidth={2}
+                    style={{ marginBottom: 4 }}
+                  />
+                )}
                 <Text style={styles.waitingTitle}>
                   {role === 'doctor'
                     ? 'Ready to Admit Patient'
@@ -392,9 +405,20 @@ export default function VideoConsultationScreen({ navigation, route }) {
             ) : (
               <View style={styles.activeCallStage}>
                 <View style={styles.remoteParticipantBox}>
-                  <View style={styles.participantCircle}>
-                    <Video size={30} color={COLORS.textInverse} />
-                  </View>
+                  {role === 'doctor' ? (
+                    <View style={styles.participantCircle}>
+                      <Video size={30} color={COLORS.textInverse} />
+                    </View>
+                  ) : (
+                    <DoctorAvatar
+                      doctorId={appointment.doctorId}
+                      name={appointment.doctorName}
+                      photoUrl={appointment.doctorPhotoUrl}
+                      size={76}
+                      borderColor="#CFE2FF"
+                      borderWidth={2}
+                    />
+                  )}
                   <Text style={styles.remoteName}>
                     {role === 'doctor'
                       ? appointment.patientName || 'Patient'
