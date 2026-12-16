@@ -24,7 +24,7 @@ export const notificationService = {
           name: 'Medicine & Appointment Reminders',
           importance: 7,
           vibrationPattern: [0, 250, 250, 250],
-          lightColor: '#245C4D',
+          lightColor: '#087F73',
           sound: 'default',
         });
       } catch (error) {

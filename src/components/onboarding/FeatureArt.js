@@ -6,9 +6,9 @@ import { COLORS } from '../../constants/theme';
 function Backdrop() {
   return (
     <>
-      <Ellipse cx="120" cy="168" rx="78" ry="14" fill="#D7E7EF" />
+      <Ellipse cx="120" cy="168" rx="78" ry="14" fill="#DDF5EF" />
       <Circle cx="120" cy="96" r="78" fill={COLORS.primaryLight} />
-      <Circle cx="120" cy="96" r="62" fill="#F7FBFC" />
+      <Circle cx="120" cy="96" r="62" fill="#EAF7F4" />
     </>
   );
 }

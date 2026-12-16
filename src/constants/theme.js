@@ -5,43 +5,44 @@ import { Platform } from 'react-native';
  */
 export const COLORS = {
   // Primary & Accent Brand Palette
-  primary: '#245C4D',       // Forest green
-  primaryDark: '#194237',
-  primaryLight: '#E7EFEA',
-  primarySoft: '#F1F6F3',
+  primary: '#087F73',       // Primary Teal
+  primaryDark: '#142B4A',   // Dark Navy
+  primaryLight: '#DDF5EF',  // Light Mint
+  primarySoft: '#EAF7F4',   // Light Accent
 
-  secondary: '#A8C4B5',     // Muted sage
-  secondaryDark: '#3E6E5D',
-  secondaryLight: '#EDF3F0',
+  secondary: '#6CC4B9',     // Soft Teal-Mint
+  secondaryDark: '#142B4A', // Dark Navy
+  secondaryLight: '#EAF7F4',
 
   // Surfaces
-  background: '#F7F8F5',    // Warm off-white
-  surface: '#FFFFFF',       // Pure white
-  surfaceSubtle: '#F1F3EE', // Hairline inset surface
-  surfaceMuted: '#EAECE7',
+  background: '#F3F7F8',    // Main Background (pale grey-blue)
+  surface: '#FFFFFF',       // Card Background
+  surfaceSubtle: '#EFF5F6', // Subtle inset surface
+  surfaceMuted: '#E3EBED',
 
   // Typography
-  textPrimary: '#202D29',   // Dark charcoal
-  textSecondary: '#4F5C57',
-  textMuted: '#78847F',     // Muted grey
+  textPrimary: '#203247',   // Primary Text
+  textSecondary: '#73818D', // Secondary Text
+  textMuted: '#73818D',     // Secondary / Muted Text
   textInverse: '#FFFFFF',
 
   // Borders & Dividers
-  border: '#DFE4DC',
-  borderLight: '#ECEFE9',
+  border: '#E3EBED',
+  borderLight: '#E3EBED',
 
   // Semantic Clinical Status Colors
-  success: '#245C4D',
-  successBg: '#E7EFEA',
+  success: '#087F73',
+  successBg: '#DDF5EF',
   warning: '#D49B45',       // Soft warning amber
   warningText: '#946519',
   warningBg: '#FBF4E6',
-  danger: '#C65C58',        // Critical red
-  dangerBg: '#FAECEB',
-  info: '#245C4D',
-  infoBg: '#E7EFEA',
-  neutral: '#78847F',
-  neutralBg: '#EFF1ED',
+  danger: '#B31E4B',        // Emergency / Alert burgundy-red
+  dangerBg: '#FCEBF0',
+  info: '#087F73',
+  infoBg: '#DDF5EF',
+  neutral: '#73818D',
+  neutralBg: '#EFF4F5',
+  disabled: '#B8C5CA',
 };
 
 export const SPACING = {
@@ -75,21 +76,21 @@ export const TYPOGRAPHY = {
   greeting: {
     fontSize: 22,
     fontWeight: '700',
-    color: COLORS.textPrimary,
+    color: '#142B4A',
     letterSpacing: -0.3,
     lineHeight: 28,
   },
   h1: {
     fontSize: 20,
     fontWeight: '700',
-    color: COLORS.textPrimary,
+    color: '#142B4A',
     letterSpacing: -0.2,
     lineHeight: 26,
   },
   h2: {
     fontSize: 17,
     fontWeight: '700',
-    color: COLORS.textPrimary,
+    color: '#142B4A',
     letterSpacing: -0.1,
     lineHeight: 23,
   },
@@ -148,7 +149,7 @@ export const SHADOWS = {
   none: {},
   subtle: Platform.select({
     ios: {
-      shadowColor: '#202D29',
+      shadowColor: '#142B4A',
       shadowOffset: { width: 0, height: 1 },
       shadowOpacity: 0.04,
       shadowRadius: 4,
@@ -157,7 +158,7 @@ export const SHADOWS = {
       elevation: 1,
     },
     default: {
-      shadowColor: '#202D29',
+      shadowColor: '#142B4A',
       shadowOffset: { width: 0, height: 1 },
       shadowOpacity: 0.04,
       shadowRadius: 4,
@@ -165,7 +166,7 @@ export const SHADOWS = {
   }),
   card: Platform.select({
     ios: {
-      shadowColor: '#202D29',
+      shadowColor: '#142B4A',
       shadowOffset: { width: 0, height: 2 },
       shadowOpacity: 0.05,
       shadowRadius: 8,
@@ -174,7 +175,7 @@ export const SHADOWS = {
       elevation: 2,
     },
     default: {
-      shadowColor: '#202D29',
+      shadowColor: '#142B4A',
       shadowOffset: { width: 0, height: 2 },
       shadowOpacity: 0.05,
       shadowRadius: 8,
@@ -182,7 +183,7 @@ export const SHADOWS = {
   }),
   elevated: Platform.select({
     ios: {
-      shadowColor: '#202D29',
+      shadowColor: '#142B4A',
       shadowOffset: { width: 0, height: 6 },
       shadowOpacity: 0.09,
       shadowRadius: 16,
@@ -191,7 +192,7 @@ export const SHADOWS = {
       elevation: 5,
     },
     default: {
-      shadowColor: '#202D29',
+      shadowColor: '#142B4A',
       shadowOffset: { width: 0, height: 6 },
       shadowOpacity: 0.09,
       shadowRadius: 16,

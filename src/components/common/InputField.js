@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
   },
   inputError: {
     borderColor: COLORS.danger,
-    backgroundColor: '#FFFBFB',
+    backgroundColor: '#FDF4F7',
   },
   inputDisabled: {
     backgroundColor: COLORS.surfaceMuted,

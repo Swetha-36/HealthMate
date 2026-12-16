@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Linking,
   Platform,
   ScrollView,
@@ -30,16 +29,9 @@ import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme
 import { doctorService } from '../services/doctorService';
 import { addDays, formatDisplayDate, toLocalDateString } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
+import DoctorAvatar from '../components/appointments/DoctorAvatar';
 import PrimaryButton from '../components/common/PrimaryButton';
 import EmptyState from '../components/common/EmptyState';
-
-function getInitials(name) {
-  if (!name) return 'DR';
-  const cleaned = name.replace(/^Dr\.?\s+/i, '').trim();
-  const parts = cleaned.split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
 
 function ClinicLocationMapCard({ doctor, hospital }) {
   const openExternalMaps = () => {
@@ -62,14 +54,14 @@ function ClinicLocationMapCard({ doctor, hospital }) {
     <View style={styles.mapCard}>
       <View style={styles.mapPreview}>
         <Svg width="100%" height="118" viewBox="0 0 320 118" preserveAspectRatio="none">
-          <Rect x="0" y="0" width="320" height="118" fill="#E7EFEA" />
+          <Rect x="0" y="0" width="320" height="118" fill="#DDF5EF" />
           <Path d="M0 30 L320 55" stroke="#FFFFFF" strokeWidth="6" />
           <Path d="M0 86 L320 68" stroke="#FFFFFF" strokeWidth="5" />
           <Path d="M75 0 L95 118" stroke="#FFFFFF" strokeWidth="6" />
           <Path d="M210 0 L195 118" stroke="#FFFFFF" strokeWidth="5" />
-          <Line x1="135" y1="0" x2="155" y2="118" stroke="#D2E0D8" strokeWidth="3" />
-          <Circle cx="160" cy="58" r="24" fill="rgba(36, 92, 77, 0.14)" />
-          <Circle cx="160" cy="58" r="8" fill="#245C4D" stroke="#FFFFFF" strokeWidth="2.5" />
+          <Line x1="135" y1="0" x2="155" y2="118" stroke="#CBEAE2" strokeWidth="3" />
+          <Circle cx="160" cy="58" r="24" fill="rgba(8, 127, 115, 0.14)" />
+          <Circle cx="160" cy="58" r="8" fill="#087F73" stroke="#FFFFFF" strokeWidth="2.5" />
         </Svg>
         <View style={styles.mapPinLabel}>
           <MapPin size={12} color={COLORS.primary} />
@@ -254,18 +246,13 @@ export default function DoctorProfileScreen({ navigation, route }) {
         {/* Hero Identity Card */}
         <View style={styles.heroCard}>
           <View style={styles.heroTop}>
-            {doctor.photoUrl ? (
-              <Image source={{ uri: doctor.photoUrl }} style={styles.avatarImg} />
-            ) : (
-              <View
-                style={[
-                  styles.avatarFallback,
-                  { backgroundColor: doctor.avatarTone || COLORS.primary },
-                ]}
-              >
-                <Text style={styles.avatarInitials}>{getInitials(doctor.fullName)}</Text>
-              </View>
-            )}
+            <DoctorAvatar
+              doctorId={doctor.id}
+              name={doctor.fullName}
+              photoUrl={doctor.photoUrl}
+              size={76}
+              fallbackColor={doctor.avatarTone || COLORS.primary}
+            />
             <View style={styles.heroMeta}>
               <View style={styles.nameRow}>
                 <Text style={TYPOGRAPHY.h1}>{doctor.fullName}</Text>
@@ -591,24 +578,6 @@ const styles = StyleSheet.create({
   heroTop: {
     flexDirection: 'row',
     gap: SPACING.md,
-  },
-  avatarImg: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: COLORS.surfaceSubtle,
-  },
-  avatarFallback: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInitials: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: COLORS.textInverse,
   },
   heroMeta: {
     flex: 1,

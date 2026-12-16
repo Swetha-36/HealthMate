@@ -33,15 +33,8 @@ import EmptyState from '../components/common/EmptyState';
 import PermissionBanner from '../components/common/PermissionBanner';
 import SnoozeModal from '../components/medicines/SnoozeModal';
 import AppointmentDetailModal from '../components/appointments/AppointmentDetailModal';
+import DoctorAvatar from '../components/appointments/DoctorAvatar';
 import ConfirmationDialog from '../components/common/ConfirmationDialog';
-
-function getDoctorInitials(name) {
-  if (!name) return 'DR';
-  const cleaned = name.replace(/^Dr\.?\s+/i, '').trim();
-  const parts = cleaned.split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
 
 export default function HomeScreen({ navigation }) {
   const {
@@ -173,24 +166,32 @@ export default function HomeScreen({ navigation }) {
               <HealthMetric
                 label="Active Meds"
                 value={activeMedicines.length}
-                accentColor={COLORS.primary}
+                accentColor={COLORS.textInverse}
+                labelColor="#B8D0E0"
+                dividerColor="#253F64"
                 showDivider
               />
               <HealthMetric
                 label="Today's Doses"
                 value={todaySchedule.length}
+                accentColor={COLORS.textInverse}
+                labelColor="#B8D0E0"
+                dividerColor="#253F64"
                 showDivider
               />
               <HealthMetric
                 label="Taken"
                 value={takenTodayCount}
-                accentColor={COLORS.primary}
+                accentColor="#38D9C0"
+                labelColor="#B8D0E0"
+                dividerColor="#253F64"
                 showDivider
               />
               <HealthMetric
                 label="Pending"
                 value={pendingTodayCount}
-                accentColor={pendingTodayCount > 0 ? COLORS.warningText : COLORS.textMuted}
+                accentColor={pendingTodayCount > 0 ? '#FCD34D' : '#B8D0E0'}
+                labelColor="#B8D0E0"
               />
             </View>
             <View style={styles.progressTrackWrap}>
@@ -290,11 +291,13 @@ export default function HomeScreen({ navigation }) {
                       index < upcomingAppointments.length - 1 && styles.apptRowBorder,
                     ]}
                   >
-                    <View style={styles.doctorAvatar}>
-                      <Text style={styles.doctorInitials}>
-                        {getDoctorInitials(appt.doctorName)}
-                      </Text>
-                    </View>
+                    <DoctorAvatar
+                      doctorId={appt.doctorId}
+                      name={appt.doctorName}
+                      photoUrl={appt.doctorPhotoUrl}
+                      size={44}
+                      style={styles.apptDoctorAvatar}
+                    />
                     <View style={styles.apptInfo}>
                       <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
                         {appt.doctorName}
@@ -477,10 +480,10 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.xl,
   },
   overviewStrip: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.primaryDark,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: COLORS.primaryDark,
     padding: SPACING.md,
     ...SHADOWS.card,
   },
@@ -492,23 +495,23 @@ const styles = StyleSheet.create({
     marginTop: SPACING.md,
     paddingTop: SPACING.sm,
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
+    borderTopColor: '#253F64',
   },
   progressTrack: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: '#253F64',
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
     borderRadius: 3,
-    backgroundColor: COLORS.primary,
+    backgroundColor: '#38D9C0',
   },
   progressLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: COLORS.textSecondary,
+    color: COLORS.primaryLight,
     marginTop: 6,
   },
   timelineWrap: {
@@ -530,19 +533,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.borderLight,
   },
-  doctorAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
+  apptDoctorAvatar: {
     marginRight: SPACING.md,
-  },
-  doctorInitials: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.primary,
   },
   apptInfo: {
     flex: 1,

@@ -442,7 +442,7 @@ const styles = StyleSheet.create({
   },
   unreadCard: {
     borderColor: COLORS.secondary,
-    backgroundColor: '#FCFDFB',
+    backgroundColor: '#EAF7F4',
   },
   row: {
     flexDirection: 'row',
@@ -494,7 +494,7 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(32, 45, 41, 0.45)',
+    backgroundColor: 'rgba(20, 43, 74, 0.45)',
     justifyContent: 'flex-end',
   },
   modalSheet: {

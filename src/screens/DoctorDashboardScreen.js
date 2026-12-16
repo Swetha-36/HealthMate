@@ -29,6 +29,7 @@ import { appointmentService } from '../services/appointmentService';
 import { doctorService } from '../services/doctorService';
 import { formatDisplayDate, formatTime12h } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
+import DoctorAvatar from '../components/appointments/DoctorAvatar';
 import StatusBadge from '../components/common/StatusBadge';
 import EmptyState from '../components/common/EmptyState';
 import PrimaryButton from '../components/common/PrimaryButton';
@@ -188,6 +189,14 @@ export default function DoctorDashboardScreen({ navigation }) {
                   onPress={() => setSelectedDoctorId(doc.id)}
                   style={[styles.docChip, active && styles.docChipActive]}
                 >
+                  <DoctorAvatar
+                    doctorId={doc.id}
+                    name={doc.fullName}
+                    photoUrl={doc.photoUrl}
+                    size={22}
+                    fallbackColor={doc.avatarTone || COLORS.primary}
+                    borderWidth={1}
+                  />
                   <Text
                     style={[styles.docChipText, active && styles.docChipTextActive]}
                   >
@@ -423,8 +432,11 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   docChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: RADIUS.full,
     backgroundColor: COLORS.background,
     borderWidth: 1,

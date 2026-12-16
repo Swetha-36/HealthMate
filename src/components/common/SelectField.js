@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
   },
   fieldError: {
     borderColor: COLORS.danger,
-    backgroundColor: '#FFFBFB',
+    backgroundColor: '#FDF4F7',
   },
   value: {
     flex: 1,
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(22, 42, 53, 0.45)',
+    backgroundColor: 'rgba(20, 43, 74, 0.45)',
     justifyContent: 'flex-end',
   },
   sheet: {

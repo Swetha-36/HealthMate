@@ -11,7 +11,6 @@ import {
   Hash,
   MapPin,
   ShieldCheck,
-  Stethoscope,
   Video,
   X,
 } from 'lucide-react-native';
@@ -19,6 +18,7 @@ import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../
 import { appointmentService } from '../../services/appointmentService';
 import { formatDisplayDate, formatTime12h } from '../../utils/dateUtils';
 import StatusBadge from '../common/StatusBadge';
+import DoctorAvatar from './DoctorAvatar';
 import PrimaryButton from '../common/PrimaryButton';
 import SecondaryButton from '../common/SecondaryButton';
 
@@ -77,13 +77,13 @@ export default function AppointmentDetailModal({
 
           <ScrollView showsVerticalScrollIndicator={false}>
             <View style={styles.doctorRow}>
-              <View style={styles.iconBox}>
-                {isVideo ? (
-                  <Video size={22} color={COLORS.primary} />
-                ) : (
-                  <Stethoscope size={22} color={COLORS.primary} />
-                )}
-              </View>
+              <DoctorAvatar
+                doctorId={appointment.doctorId}
+                name={appointment.doctorName}
+                photoUrl={appointment.doctorPhotoUrl}
+                size={48}
+                style={styles.doctorModalAvatar}
+              />
               <View style={styles.doctorMeta}>
                 <Text style={TYPOGRAPHY.h2}>{appointment.doctorName}</Text>
                 {appointment.specialty ? (
@@ -208,7 +208,7 @@ export default function AppointmentDetailModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(32, 45, 41, 0.45)',
+    backgroundColor: 'rgba(20, 43, 74, 0.45)',
     justifyContent: 'flex-end',
   },
   sheet: {
@@ -272,13 +272,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: SPACING.lg,
   },
-  iconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
+  doctorModalAvatar: {
     marginRight: SPACING.md,
   },
   doctorMeta: {

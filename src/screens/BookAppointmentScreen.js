@@ -29,6 +29,7 @@ import { appointmentService } from '../services/appointmentService';
 import { PAYMENT_GATEWAY_CONFIG } from '../services/apiClient';
 import { formatDisplayDate, formatTime12h, toLocalDateString } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
+import DoctorAvatar from '../components/appointments/DoctorAvatar';
 import CalendarPicker from '../components/appointments/CalendarPicker';
 import CustomInput from '../components/common/CustomInput';
 import PrimaryButton from '../components/common/PrimaryButton';
@@ -303,6 +304,23 @@ export default function BookAppointmentScreen({ navigation, route }) {
             <View style={styles.bookingIdPill}>
               <Text style={styles.bookingIdLabel}>BOOKING ID</Text>
               <Text style={styles.bookingIdValue}>{confirmedAppt.bookingCode}</Text>
+            </View>
+
+            <View style={styles.confirmDoctorRow}>
+              <DoctorAvatar
+                doctorId={confirmedAppt.doctorId}
+                name={confirmedAppt.doctorName}
+                photoUrl={confirmedAppt.doctorPhotoUrl}
+                size={46}
+              />
+              <View style={styles.confirmDoctorMeta}>
+                <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
+                  {confirmedAppt.doctorName}
+                </Text>
+                <Text style={styles.confirmDoctorSub} numberOfLines={1}>
+                  {confirmedAppt.specialty}
+                </Text>
+              </View>
             </View>
 
             <View style={styles.summaryBox}>
@@ -622,6 +640,23 @@ export default function BookAppointmentScreen({ navigation, route }) {
             <Text style={styles.stepSub}>
               Please review your consultation details carefully before confirming.
             </Text>
+
+            <View style={styles.confirmDoctorRow}>
+              <DoctorAvatar
+                doctorId={confirmedAppt.doctorId}
+                name={confirmedAppt.doctorName}
+                photoUrl={confirmedAppt.doctorPhotoUrl}
+                size={46}
+              />
+              <View style={styles.confirmDoctorMeta}>
+                <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
+                  {confirmedAppt.doctorName}
+                </Text>
+                <Text style={styles.confirmDoctorSub} numberOfLines={1}>
+                  {confirmedAppt.specialty}
+                </Text>
+              </View>
+            </View>
 
             <View style={styles.summaryBox}>
               <SummaryRow label="Doctor" value={doctor.fullName} />
@@ -1184,6 +1219,24 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     color: COLORS.primary,
+    marginTop: 2,
+  },
+  confirmDoctorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    width: '100%',
+    backgroundColor: COLORS.background,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+  },
+  confirmDoctorMeta: {
+    flex: 1,
+  },
+  confirmDoctorSub: {
+    fontSize: 12.5,
+    color: COLORS.textSecondary,
     marginTop: 2,
   },
   confirmActions: {

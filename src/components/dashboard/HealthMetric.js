@@ -5,11 +5,18 @@ import { COLORS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 /**
  * Compact editorial metric cell used inside the Daily Health Overview strip.
  */
-export default function HealthMetric({ label, value, accentColor = COLORS.textPrimary, showDivider = false }) {
+export default function HealthMetric({
+  label,
+  value,
+  accentColor = COLORS.textPrimary,
+  labelColor = COLORS.textMuted,
+  dividerColor = COLORS.borderLight,
+  showDivider = false,
+}) {
   return (
-    <View style={[styles.cell, showDivider && styles.divider]}>
+    <View style={[styles.cell, showDivider && [styles.divider, { borderRightColor: dividerColor }]]}>
       <Text style={[TYPOGRAPHY.metricValue, { color: accentColor }]}>{value}</Text>
-      <Text style={styles.label} numberOfLines={2}>
+      <Text style={[styles.label, { color: labelColor }]} numberOfLines={2}>
         {label}
       </Text>
     </View>
