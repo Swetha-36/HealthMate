@@ -166,24 +166,32 @@ export default function HomeScreen({ navigation }) {
               <HealthMetric
                 label="Active Meds"
                 value={activeMedicines.length}
-                accentColor={COLORS.primary}
+                accentColor={COLORS.textInverse}
+                labelColor="#B8D0E0"
+                dividerColor="#253F64"
                 showDivider
               />
               <HealthMetric
                 label="Today's Doses"
                 value={todaySchedule.length}
+                accentColor={COLORS.textInverse}
+                labelColor="#B8D0E0"
+                dividerColor="#253F64"
                 showDivider
               />
               <HealthMetric
                 label="Taken"
                 value={takenTodayCount}
-                accentColor={COLORS.primary}
+                accentColor="#38D9C0"
+                labelColor="#B8D0E0"
+                dividerColor="#253F64"
                 showDivider
               />
               <HealthMetric
                 label="Pending"
                 value={pendingTodayCount}
-                accentColor={pendingTodayCount > 0 ? COLORS.warningText : COLORS.textMuted}
+                accentColor={pendingTodayCount > 0 ? '#FCD34D' : '#B8D0E0'}
+                labelColor="#B8D0E0"
               />
             </View>
             <View style={styles.progressTrackWrap}>
@@ -286,8 +294,9 @@ export default function HomeScreen({ navigation }) {
                     <DoctorAvatar
                       doctorId={appt.doctorId}
                       name={appt.doctorName}
-                      photoUrl={appt.doctorPhotoUrl}
-                      size={46}
+
+                      size={44}
+
                       style={styles.apptDoctorAvatar}
                     />
                     <View style={styles.apptInfo}>
@@ -473,10 +482,10 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.xl,
   },
   overviewStrip: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.primaryDark,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: COLORS.primaryDark,
     padding: SPACING.md,
     ...SHADOWS.card,
   },
@@ -488,23 +497,23 @@ const styles = StyleSheet.create({
     marginTop: SPACING.md,
     paddingTop: SPACING.sm,
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
+    borderTopColor: '#253F64',
   },
   progressTrack: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: '#253F64',
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
     borderRadius: 3,
-    backgroundColor: COLORS.primary,
+    backgroundColor: '#38D9C0',
   },
   progressLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: COLORS.textSecondary,
+    color: COLORS.primaryLight,
     marginTop: 6,
   },
   timelineWrap: {

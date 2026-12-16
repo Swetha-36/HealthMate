@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
   },
   inputError: {
     borderColor: COLORS.danger,
-    backgroundColor: '#FFF9F8',
+    backgroundColor: '#FDF4F7',
   },
   inputDisabled: {
     backgroundColor: COLORS.surfaceSubtle,

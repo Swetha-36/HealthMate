@@ -81,7 +81,9 @@ export default function AppointmentDetailModal({
                 doctorId={appointment.doctorId}
                 name={appointment.doctorName}
                 photoUrl={appointment.doctorPhotoUrl}
-                size={50}
+
+                size={48}
+
                 style={styles.doctorModalAvatar}
               />
               <View style={styles.doctorMeta}>
@@ -208,7 +210,7 @@ export default function AppointmentDetailModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(32, 45, 41, 0.45)',
+    backgroundColor: 'rgba(20, 43, 74, 0.45)',
     justifyContent: 'flex-end',
   },
   sheet: {

@@ -177,7 +177,7 @@ export default function EmergencyCardScreen({ navigation }) {
               <Text style={styles.idSub}>Authorized Emergency Summary</Text>
             </View>
             <View style={styles.bloodBadge}>
-              <Droplet size={14} color={COLORS.textInverse} />
+              <Droplet size={14} color={COLORS.danger} />
               <Text style={styles.bloodBadgeText}>
                 {profile?.bloodGroup || 'N/A'}
               </Text>
@@ -290,6 +290,7 @@ export default function EmergencyCardScreen({ navigation }) {
           />
           <SecondaryButton
             title="Save Image"
+            variant="soft"
             icon={<Download size={16} color={COLORS.primary} />}
             loading={busyAction === 'save'}
             onPress={handleSaveCard}
@@ -298,10 +299,10 @@ export default function EmergencyCardScreen({ navigation }) {
         </View>
 
         {profile?.emergencyContactPhone ? (
-          <SecondaryButton
+          <PrimaryButton
             title={`Call ${profile.emergencyContactName || 'Emergency Contact'}`}
-            variant="soft"
-            icon={<PhoneCall size={16} color={COLORS.primary} />}
+            danger
+            icon={<PhoneCall size={16} color={COLORS.textInverse} />}
             onPress={handleCallEmergencyContact}
             style={styles.callBtn}
           />
@@ -393,7 +394,7 @@ const styles = StyleSheet.create({
     ...SHADOWS.card,
   },
   idHeader: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryDark,
     padding: SPACING.lg,
     flexDirection: 'row',
     alignItems: 'center',
@@ -406,21 +407,21 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   idSub: {
-    color: '#D5E5DD',
+    color: '#DDF5EF',
     fontSize: 11,
     marginTop: 2,
   },
   bloodBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.danger,
+    backgroundColor: COLORS.surface,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: RADIUS.full,
     gap: 4,
   },
   bloodBadgeText: {
-    color: COLORS.textInverse,
+    color: COLORS.danger,
     fontSize: 14,
     fontWeight: '700',
   },

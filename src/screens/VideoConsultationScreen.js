@@ -320,9 +320,9 @@ export default function VideoConsultationScreen({ navigation, route }) {
                     doctorId={appointment.doctorId}
                     name={appointment.doctorName}
                     photoUrl={appointment.doctorPhotoUrl}
-                    size={76}
-                    borderColor="#CFE2FF"
-                    borderWidth={2}
+
+                    size={68}
+
                     style={{ marginBottom: 4 }}
                   />
                 )}
@@ -414,9 +414,9 @@ export default function VideoConsultationScreen({ navigation, route }) {
                       doctorId={appointment.doctorId}
                       name={appointment.doctorName}
                       photoUrl={appointment.doctorPhotoUrl}
-                      size={76}
-                      borderColor="#CFE2FF"
-                      borderWidth={2}
+
+                      size={72}
+
                     />
                   )}
                   <Text style={styles.remoteName}>
@@ -738,7 +738,7 @@ const styles = StyleSheet.create({
   },
   activeCallStage: {
     minHeight: 260,
-    backgroundColor: '#19352E',
+    backgroundColor: '#142B4A',
     borderRadius: RADIUS.lg,
     padding: SPACING.lg,
     justifyContent: 'center',
@@ -764,7 +764,7 @@ const styles = StyleSheet.create({
   },
   remoteSub: {
     fontSize: 12,
-    color: '#D5E5DE',
+    color: '#DDF5EF',
     textAlign: 'center',
     maxWidth: 320,
   },
@@ -787,7 +787,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 12,
     bottom: 12,
-    backgroundColor: 'rgba(32, 45, 41, 0.85)',
+    backgroundColor: 'rgba(20, 43, 74, 0.85)',
     borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.25)',

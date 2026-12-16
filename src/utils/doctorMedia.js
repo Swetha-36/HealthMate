@@ -1,15 +1,15 @@
 /**
  * Centralized local 3D doctor avatar registry & resolution helpers.
- * Keeps 3D doctor avatars consistent across Dashboard, Find Doctor,
- * Doctor Profile, Appointments, Booking, and Video Consultation screens.
+
+ * Ensures the same doctor displays the same local PNG 3D avatar across
+ * Doctors, Doctor Profile, Appointments, Home, Booking, and Telehealth views.
  */
 
-export const DASHBOARD_HERO_DOCTOR = require('../../assets/images/doctors/dashboard-hero-doctor.jpg');
+const FEMALE_DOCTOR_3D = require('../../assets/images/doctors/female-doctor-3d.png');
+const MALE_DOCTOR_3D = require('../../assets/images/doctors/male-doctor-3d.png');
 
-const FEMALE_DOCTOR_3D = DASHBOARD_HERO_DOCTOR;
-const MALE_DOCTOR_3D = require('../../assets/images/doctors/dr-samuel-okoro.jpg');
+export const DOCTOR_AVATAR_BY_ID = {
 
-export const DOCTOR_PORTRAIT_BY_ID = {
   doc_helena_carter: FEMALE_DOCTOR_3D,
   doc_marcus_patel: MALE_DOCTOR_3D,
   doc_elena_rostova: FEMALE_DOCTOR_3D,
@@ -21,7 +21,9 @@ export const DOCTOR_PORTRAIT_BY_ID = {
   doc_amara_brooks: FEMALE_DOCTOR_3D,
 };
 
-const DOCTOR_PORTRAIT_BY_NAME = {
+
+const DOCTOR_AVATAR_BY_NAME = {
+
   'helena carter': FEMALE_DOCTOR_3D,
   'marcus patel': MALE_DOCTOR_3D,
   'elena rostova': FEMALE_DOCTOR_3D,
@@ -30,6 +32,7 @@ const DOCTOR_PORTRAIT_BY_NAME = {
   'samuel okoro': MALE_DOCTOR_3D,
   'david chen': MALE_DOCTOR_3D,
   'amara brooks': FEMALE_DOCTOR_3D,
+
 };
 
 function normalizeDoctorName(name) {
@@ -50,8 +53,7 @@ export function getDoctorInitials(name) {
 }
 
 /**
- * Resolves either an explicit URI/asset or a consistent bundled local 3D doctor avatar.
- * Returns a valid React Native Image source or null (triggering initials fallback).
+
  */
 export function resolveDoctorImageSource({ doctorId, doctorName, photoUrl } = {}) {
   if (typeof photoUrl === 'number') {
@@ -59,13 +61,14 @@ export function resolveDoctorImageSource({ doctorId, doctorName, photoUrl } = {}
   }
   if (typeof photoUrl === 'string' && photoUrl.trim().length > 0) {
     return { uri: photoUrl.trim() };
-  }
-  if (doctorId && DOCTOR_PORTRAIT_BY_ID[doctorId]) {
-    return DOCTOR_PORTRAIT_BY_ID[doctorId];
+
+  if (doctorId && DOCTOR_AVATAR_BY_ID[doctorId]) {
+    return DOCTOR_AVATAR_BY_ID[doctorId];
   }
   const normalized = normalizeDoctorName(doctorName);
-  if (normalized && DOCTOR_PORTRAIT_BY_NAME[normalized]) {
-    return DOCTOR_PORTRAIT_BY_NAME[normalized];
+  if (normalized && DOCTOR_AVATAR_BY_NAME[normalized]) {
+    return DOCTOR_AVATAR_BY_NAME[normalized];
+
   }
   return null;
 }

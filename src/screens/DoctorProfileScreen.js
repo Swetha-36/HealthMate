@@ -54,14 +54,14 @@ function ClinicLocationMapCard({ doctor, hospital }) {
     <View style={styles.mapCard}>
       <View style={styles.mapPreview}>
         <Svg width="100%" height="118" viewBox="0 0 320 118" preserveAspectRatio="none">
-          <Rect x="0" y="0" width="320" height="118" fill="#E7EFEA" />
+          <Rect x="0" y="0" width="320" height="118" fill="#DDF5EF" />
           <Path d="M0 30 L320 55" stroke="#FFFFFF" strokeWidth="6" />
           <Path d="M0 86 L320 68" stroke="#FFFFFF" strokeWidth="5" />
           <Path d="M75 0 L95 118" stroke="#FFFFFF" strokeWidth="6" />
           <Path d="M210 0 L195 118" stroke="#FFFFFF" strokeWidth="5" />
-          <Line x1="135" y1="0" x2="155" y2="118" stroke="#D2E0D8" strokeWidth="3" />
-          <Circle cx="160" cy="58" r="24" fill="rgba(36, 92, 77, 0.14)" />
-          <Circle cx="160" cy="58" r="8" fill="#245C4D" stroke="#FFFFFF" strokeWidth="2.5" />
+          <Line x1="135" y1="0" x2="155" y2="118" stroke="#CBEAE2" strokeWidth="3" />
+          <Circle cx="160" cy="58" r="24" fill="rgba(8, 127, 115, 0.14)" />
+          <Circle cx="160" cy="58" r="8" fill="#087F73" stroke="#FFFFFF" strokeWidth="2.5" />
         </Svg>
         <View style={styles.mapPinLabel}>
           <MapPin size={12} color={COLORS.primary} />
@@ -246,6 +246,7 @@ export default function DoctorProfileScreen({ navigation, route }) {
         {/* Hero Identity Card */}
         <View style={styles.heroCard}>
           <View style={styles.heroTop}>
+
             <View style={styles.heroPortraitFrame}>
               <DoctorAvatar
                 doctorId={doctor.id}
@@ -581,6 +582,7 @@ const styles = StyleSheet.create({
   },
   heroTop: {
     flexDirection: 'row',
+
     alignItems: 'center',
     gap: SPACING.md,
   },
@@ -591,6 +593,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#D6E6FF',
   },
+
   heroMeta: {
     flex: 1,
   },

@@ -146,8 +146,8 @@ export default function TimelineItem({
             accessibilityLabel={`Remind later for ${dose.medicineName}`}
             style={[styles.actionBtn, styles.compactBtn, styles.laterBtn]}
           >
-            <AlarmClock size={ICON_SIZES.xs} color={COLORS.warningText} />
-            <Text style={[styles.actionText, { color: COLORS.warningText }]}>
+            <AlarmClock size={ICON_SIZES.xs} color={COLORS.primary} />
+            <Text style={[styles.actionText, { color: COLORS.primary }]}>
               Later
             </Text>
           </TouchableOpacity>
@@ -205,7 +205,7 @@ const styles = StyleSheet.create({
     ...SHADOWS.subtle,
   },
   cardCompleted: {
-    backgroundColor: '#FCFDFB',
+    backgroundColor: '#EAF7F4',
     borderColor: COLORS.borderLight,
   },
   cardTop: {
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
   },
   takenBtn: {
     backgroundColor: COLORS.primaryLight,
-    borderColor: '#CBE0D3',
+    borderColor: '#B8E4DA',
   },
   takenActive: {
     backgroundColor: COLORS.primary,
@@ -275,8 +275,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.neutral,
   },
   laterBtn: {
-    backgroundColor: COLORS.warningBg,
-    borderColor: '#EAD5AC',
+    backgroundColor: COLORS.primaryLight,
+    borderColor: '#B8E4DA',
   },
   actionText: {
     fontSize: 12,

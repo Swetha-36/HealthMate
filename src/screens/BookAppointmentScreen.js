@@ -328,7 +328,9 @@ export default function BookAppointmentScreen({ navigation, route }) {
                 doctorId={confirmedAppt.doctorId}
                 name={confirmedAppt.doctorName}
                 photoUrl={confirmedAppt.doctorPhotoUrl}
-                size={48}
+
+                size={46}
+
               />
               <View style={styles.confirmDoctorMeta}>
                 <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
@@ -682,7 +684,9 @@ export default function BookAppointmentScreen({ navigation, route }) {
                 doctorId={confirmedAppt.doctorId}
                 name={confirmedAppt.doctorName}
                 photoUrl={confirmedAppt.doctorPhotoUrl}
-                size={48}
+
+                size={46}
+
               />
               <View style={styles.confirmDoctorMeta}>
                 <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
