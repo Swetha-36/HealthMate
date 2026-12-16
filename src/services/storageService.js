@@ -18,6 +18,8 @@ export const STORAGE_KEYS = {
   EMERGENCY_CARD: '@mediconnect/emergency_card_v1',
   PREFERENCES: '@mediconnect/preferences_v1',
   SESSION: '@mediconnect/session_v1',
+  MEDICINE_REMINDERS: '@mediconnect/medicine_reminders_v1',
+  MEDICINE_REMINDER_SETTINGS: '@mediconnect/medicine_reminder_settings_v1',
 };
 
 export const storageService = {

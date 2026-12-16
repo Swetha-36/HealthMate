@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { COLORS, SPACING, TYPOGRAPHY } from '../constants/theme';
@@ -19,6 +19,9 @@ import DoctorProfileScreen from '../screens/DoctorProfileScreen';
 import BookAppointmentScreen from '../screens/BookAppointmentScreen';
 import VideoConsultationScreen from '../screens/VideoConsultationScreen';
 import DoctorDashboardScreen from '../screens/DoctorDashboardScreen';
+import MedicineReminderScreen from '../screens/MedicineReminderScreen';
+import MedicineReminderSettingsScreen from '../screens/MedicineReminderSettingsScreen';
+import MedicineReminderController from '../components/medicines/MedicineReminderController';
 
 import PrimaryButton from '../components/common/PrimaryButton';
 import SkeletonLoader from '../components/common/SkeletonLoader';
@@ -35,6 +38,8 @@ const Stack = createNativeStackNavigator();
 export default function AppNavigator() {
   const { loading, error, session, refreshAll } = useAppData();
   const reduceMotion = useReducedMotion();
+  const navigationRef = useNavigationContainerRef();
+  const [navReady, setNavReady] = useState(false);
 
   if (loading) {
     return (
@@ -59,7 +64,8 @@ export default function AppNavigator() {
   const initialRoute = session?.signedIn ? 'MainTabs' : 'FeaturesIntro';
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)}>
+      <MedicineReminderController navigationRef={navigationRef} ready={navReady} />
       <Stack.Navigator
         initialRouteName={initialRoute}
         screenOptions={{
@@ -87,6 +93,15 @@ export default function AppNavigator() {
         <Stack.Screen name="BookAppointment" component={BookAppointmentScreen} />
         <Stack.Screen name="VideoConsultation" component={VideoConsultationScreen} />
         <Stack.Screen name="DoctorDashboard" component={DoctorDashboardScreen} />
+        <Stack.Screen
+          name="MedicineReminder"
+          component={MedicineReminderScreen}
+          options={{ presentation: 'fullScreenModal' }}
+        />
+        <Stack.Screen
+          name="MedicineReminderSettings"
+          component={MedicineReminderSettingsScreen}
+        />
       </Stack.Navigator>
     </NavigationContainer>
   );
