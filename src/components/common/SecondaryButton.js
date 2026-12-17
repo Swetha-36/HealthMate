@@ -28,7 +28,11 @@ export default function SecondaryButton({
     }).start();
   };
 
-  const textColor = variant === 'outlineDanger' ? COLORS.danger : COLORS.primary;
+  const textColor = isDisabled
+    ? COLORS.disabledText
+    : variant === 'outlineDanger'
+      ? COLORS.danger
+      : COLORS.primary;
 
   return (
     <Animated.View style={[{ transform: [{ scale }] }, style]}>
@@ -105,7 +109,8 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
   disabled: {
-    opacity: 0.5,
+    backgroundColor: COLORS.disabledBg,
+    borderColor: COLORS.border,
   },
   content: {
     flexDirection: 'row',

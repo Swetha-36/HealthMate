@@ -273,18 +273,18 @@ const styles = StyleSheet.create({
     ...SHADOWS.card,
   },
   takenBtn: {
-    backgroundColor: '#2E7D32',
+    backgroundColor: COLORS.primary,
   },
   skipBtn: {
-    backgroundColor: '#C62828',
+    backgroundColor: COLORS.danger,
   },
   snoozeBtn: {
-    backgroundColor: '#1565C0',
+    backgroundColor: COLORS.navyPrimary,
   },
   actionBtnText: {
     fontSize: 17,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: COLORS.textInverse,
     letterSpacing: 0.6,
   },
 });

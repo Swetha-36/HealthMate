@@ -13,7 +13,7 @@ export default function DoctorAvatar({
   photoUrl,
   size = 48,
   fallbackColor = COLORS.primary,
-  borderColor = COLORS.primaryLight,
+  borderColor = COLORS.mintBorder,
   borderWidth = 1.5,
   style,
 }) {
@@ -80,14 +80,14 @@ export default function DoctorAvatar({
 
 const styles = StyleSheet.create({
   frame: {
-    backgroundColor: COLORS.primarySoft,
+    backgroundColor: COLORS.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
     flexShrink: 0,
   },
   image: {
-    backgroundColor: COLORS.primarySoft,
+    backgroundColor: COLORS.primaryLight,
   },
   fallback: {
     alignItems: 'center',

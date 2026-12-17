@@ -166,32 +166,32 @@ export default function HomeScreen({ navigation }) {
               <HealthMetric
                 label="Active Meds"
                 value={activeMedicines.length}
-                accentColor={COLORS.textInverse}
-                labelColor="#B8D0E0"
-                dividerColor="#253F64"
+                accentColor={COLORS.textOnDark}
+                labelColor={COLORS.textMutedOnDark}
+                dividerColor={COLORS.navyMuted}
                 showDivider
               />
               <HealthMetric
                 label="Today's Doses"
                 value={todaySchedule.length}
-                accentColor={COLORS.textInverse}
-                labelColor="#B8D0E0"
-                dividerColor="#253F64"
+                accentColor={COLORS.textOnDark}
+                labelColor={COLORS.textMutedOnDark}
+                dividerColor={COLORS.navyMuted}
                 showDivider
               />
               <HealthMetric
                 label="Taken"
                 value={takenTodayCount}
-                accentColor="#38D9C0"
-                labelColor="#B8D0E0"
-                dividerColor="#253F64"
+                accentColor={COLORS.tealProgress}
+                labelColor={COLORS.textMutedOnDark}
+                dividerColor={COLORS.navyMuted}
                 showDivider
               />
               <HealthMetric
                 label="Pending"
                 value={pendingTodayCount}
-                accentColor={pendingTodayCount > 0 ? '#FCD34D' : '#B8D0E0'}
-                labelColor="#B8D0E0"
+                accentColor={pendingTodayCount > 0 ? COLORS.warningBg : COLORS.textMutedOnDark}
+                labelColor={COLORS.textMutedOnDark}
               />
             </View>
             <View style={styles.progressTrackWrap}>
@@ -482,10 +482,10 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.xl,
   },
   overviewStrip: {
-    backgroundColor: COLORS.primaryDark,
+    backgroundColor: COLORS.navyPrimary,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: COLORS.primaryDark,
+    borderColor: COLORS.navyPrimary,
     padding: SPACING.md,
     ...SHADOWS.card,
   },
@@ -497,23 +497,23 @@ const styles = StyleSheet.create({
     marginTop: SPACING.md,
     paddingTop: SPACING.sm,
     borderTopWidth: 1,
-    borderTopColor: '#253F64',
+    borderTopColor: COLORS.navyMuted,
   },
   progressTrack: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#253F64',
+    backgroundColor: COLORS.navyMuted,
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
     borderRadius: 3,
-    backgroundColor: '#38D9C0',
+    backgroundColor: COLORS.tealProgress,
   },
   progressLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: COLORS.primaryLight,
+    color: COLORS.tealOnDark,
     marginTop: 6,
   },
   timelineWrap: {

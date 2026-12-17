@@ -210,7 +210,7 @@ export default function AppointmentDetailModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20, 43, 74, 0.45)',
+    backgroundColor: COLORS.overlayNavy,
     justifyContent: 'flex-end',
   },
   sheet: {
@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   policyText: {
     flex: 1,
     fontSize: 12,
-    color: COLORS.primaryDark,
+    color: COLORS.secondaryDark,
     lineHeight: 17,
   },
   actionGroup: {

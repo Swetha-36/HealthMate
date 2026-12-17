@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
   field: {
     minHeight: 48,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.controlBorder,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.surface,
     paddingHorizontal: SPACING.md,
@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
   },
   fieldError: {
     borderColor: COLORS.danger,
-    backgroundColor: '#FDF4F7',
+    backgroundColor: COLORS.pinkLight,
   },
   value: {
     flex: 1,
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20, 43, 74, 0.45)',
+    backgroundColor: COLORS.overlayNavy,
     justifyContent: 'flex-end',
   },
   sheet: {
@@ -165,7 +165,7 @@ const styles = StyleSheet.create({
   },
   optionTextSelected: {
     fontWeight: '700',
-    color: COLORS.primaryDark,
+    color: COLORS.secondaryDark,
   },
   cancel: {
     marginTop: SPACING.sm,

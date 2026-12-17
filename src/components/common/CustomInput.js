@@ -83,7 +83,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.controlBorder,
     borderRadius: RADIUS.md,
     minHeight: 50,
     paddingHorizontal: SPACING.md,
@@ -99,10 +99,10 @@ const styles = StyleSheet.create({
   },
   inputError: {
     borderColor: COLORS.danger,
-    backgroundColor: '#FDF4F7',
+    backgroundColor: COLORS.pinkLight,
   },
   inputDisabled: {
-    backgroundColor: COLORS.surfaceSubtle,
+    backgroundColor: COLORS.disabledBg,
   },
   leftWrap: {
     marginRight: SPACING.sm,

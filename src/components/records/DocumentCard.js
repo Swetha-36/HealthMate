@@ -28,7 +28,7 @@ function getFileVisual(doc) {
     return {
       kindLabel: 'IMAGE',
       bg: COLORS.secondaryLight,
-      border: '#B8E4DA',
+      border: COLORS.mintBorder,
       accent: COLORS.secondaryDark,
       Icon: ImageIcon,
     };
@@ -37,7 +37,7 @@ function getFileVisual(doc) {
     return {
       kindLabel: 'PDF',
       bg: COLORS.dangerBg,
-      border: '#EBC2CE',
+      border: COLORS.pinkBorder,
       accent: COLORS.danger,
       Icon: FileText,
     };
@@ -45,7 +45,7 @@ function getFileVisual(doc) {
   return {
     kindLabel: 'REPORT',
     bg: COLORS.primaryLight,
-    border: '#B8E4DA',
+    border: COLORS.mintBorder,
     accent: COLORS.primary,
     Icon: FileSpreadsheet,
   };

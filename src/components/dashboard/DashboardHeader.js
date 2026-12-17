@@ -79,7 +79,7 @@ export default function DashboardHeader({
             />
           ) : (
             <View style={styles.heroAvatarFallback}>
-              <Stethoscope size={28} color="#2563EB" />
+              <Stethoscope size={28} color={COLORS.primary} />
             </View>
           )}
         </View>
@@ -160,10 +160,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#F5F9FF',
+    backgroundColor: COLORS.primarySoft,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: '#E1ECFA',
+    borderColor: COLORS.mintBorder,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
     gap: SPACING.md,
@@ -180,9 +180,9 @@ const styles = StyleSheet.create({
     width: 82,
     height: 82,
     borderRadius: 41,
-    backgroundColor: '#E6F0FF',
+    backgroundColor: COLORS.primaryLight,
     borderWidth: 2,
-    borderColor: '#CFE2FF',
+    borderColor: COLORS.mintBorder,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 3,
@@ -192,13 +192,13 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: '#EAF2FF',
+    backgroundColor: COLORS.primaryLight,
   },
   heroAvatarFallback: {
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: '#EAF2FF',
+    backgroundColor: COLORS.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
   },

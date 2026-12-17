@@ -9,6 +9,7 @@ export default function PrimaryButton({
   loading = false,
   disabled = false,
   danger = false,
+  structural = false,
   size = 'md',
   icon = null,
   style,
@@ -40,17 +41,33 @@ export default function PrimaryButton({
         style={({ pressed }) => [
           styles.base,
           size === 'sm' ? styles.sm : styles.md,
-          danger ? styles.danger : styles.primary,
-          pressed && !isDisabled && styles.pressed,
+          danger ? styles.danger : structural ? styles.structural : styles.primary,
+          pressed &&
+            !isDisabled &&
+            (danger
+              ? styles.dangerPressed
+              : structural
+                ? styles.structuralPressed
+                : styles.primaryPressed),
           isDisabled && styles.disabled,
         ]}
       >
         {loading ? (
-          <ActivityIndicator size="small" color={COLORS.textInverse} />
+          <ActivityIndicator
+            size="small"
+            color={isDisabled ? COLORS.disabledText : COLORS.textInverse}
+          />
         ) : (
           <View style={styles.content}>
             {icon ? <View style={styles.iconWrap}>{icon}</View> : null}
-            <Text style={[styles.label, size === 'sm' && styles.labelSm, textStyle]}>
+            <Text
+              style={[
+                styles.label,
+                size === 'sm' && styles.labelSm,
+                isDisabled && styles.labelDisabled,
+                textStyle,
+              ]}
+            >
               {title}
             </Text>
           </View>
@@ -79,14 +96,26 @@ const styles = StyleSheet.create({
   primary: {
     backgroundColor: COLORS.primary,
   },
+  primaryPressed: {
+    backgroundColor: COLORS.primaryPressed,
+  },
+  structural: {
+    backgroundColor: COLORS.navyPrimary,
+  },
+  structuralPressed: {
+    backgroundColor: COLORS.navyDark,
+  },
   danger: {
     backgroundColor: COLORS.danger,
   },
-  pressed: {
-    opacity: 0.9,
+  dangerPressed: {
+    backgroundColor: COLORS.pinkPressed,
   },
   disabled: {
-    opacity: 0.55,
+    backgroundColor: COLORS.disabledBg,
+  },
+  labelDisabled: {
+    color: COLORS.disabledText,
   },
   content: {
     flexDirection: 'row',

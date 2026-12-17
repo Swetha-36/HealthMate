@@ -100,7 +100,9 @@ export default function ProfileScreen({ navigation }) {
               size={72}
             />
             <View style={styles.heroMeta}>
-              <Text style={TYPOGRAPHY.h1}>{profile?.fullName || 'Patient'}</Text>
+              <Text style={[TYPOGRAPHY.h1, { color: COLORS.textOnDark }]}>
+                {profile?.fullName || 'Patient'}
+              </Text>
               <Text style={styles.heroSub}>
                 {profile?.age !== null && profile?.age !== undefined
                   ? `${profile.age} years`
@@ -250,7 +252,7 @@ export default function ProfileScreen({ navigation }) {
             <Switch
               value={Boolean(preferences?.medicineReminders)}
               onValueChange={(v) => updatePreferences({ medicineReminders: v })}
-              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
               thumbColor={COLORS.primary}
             />
           </View>
@@ -262,7 +264,7 @@ export default function ProfileScreen({ navigation }) {
             <Switch
               value={Boolean(preferences?.appointmentReminders)}
               onValueChange={(v) => updatePreferences({ appointmentReminders: v })}
-              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
               thumbColor={COLORS.primary}
             />
           </View>
@@ -274,7 +276,7 @@ export default function ProfileScreen({ navigation }) {
             <Switch
               value={Boolean(preferences?.missedDoseAlerts)}
               onValueChange={(v) => updatePreferences({ missedDoseAlerts: v })}
-              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
               thumbColor={COLORS.primary}
             />
           </View>
@@ -345,10 +347,10 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
   },
   heroCard: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.navyPrimary,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: COLORS.navyPrimary,
     padding: SPACING.lg,
     marginBottom: SPACING.xl,
     ...SHADOWS.card,
@@ -363,7 +365,7 @@ const styles = StyleSheet.create({
   },
   heroSub: {
     fontSize: 14,
-    color: COLORS.textSecondary,
+    color: COLORS.textMutedOnDark,
     marginTop: 2,
   },
   bloodBadge: {
@@ -388,7 +390,7 @@ const styles = StyleSheet.create({
     marginTop: SPACING.lg,
     paddingTop: SPACING.md,
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
+    borderTopColor: COLORS.navyMuted,
   },
   halfBtn: {
     flex: 1,

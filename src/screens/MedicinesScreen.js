@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.navyPrimary,
     paddingHorizontal: 14,
     height: 40,
     borderRadius: RADIUS.full,

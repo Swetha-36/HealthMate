@@ -283,6 +283,7 @@ export default function EmergencyCardScreen({ navigation }) {
         <View style={styles.actionButtons}>
           <PrimaryButton
             title="Share Card"
+            structural
             icon={<Share2 size={16} color={COLORS.textInverse} />}
             loading={busyAction === 'share'}
             onPress={handleShareCard}
@@ -328,7 +329,7 @@ export default function EmergencyCardScreen({ navigation }) {
             <Switch
               value={settings.consentGranted}
               onValueChange={(v) => updateConsentSetting({ consentGranted: v })}
-              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
               thumbColor={COLORS.primary}
             />
           </View>
@@ -342,7 +343,7 @@ export default function EmergencyCardScreen({ navigation }) {
               onValueChange={(v) =>
                 updateConsentSetting({ includeAllergiesAndConditions: v })
               }
-              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
               thumbColor={COLORS.primary}
             />
           </View>
@@ -356,7 +357,7 @@ export default function EmergencyCardScreen({ navigation }) {
               onValueChange={(v) =>
                 updateConsentSetting({ includeEmergencyContact: v })
               }
-              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
               thumbColor={COLORS.primary}
             />
           </View>
@@ -394,7 +395,7 @@ const styles = StyleSheet.create({
     ...SHADOWS.card,
   },
   idHeader: {
-    backgroundColor: COLORS.primaryDark,
+    backgroundColor: COLORS.navyPrimary,
     padding: SPACING.lg,
     flexDirection: 'row',
     alignItems: 'center',
@@ -407,14 +408,14 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   idSub: {
-    color: '#DDF5EF',
+    color: COLORS.textMutedOnDark,
     fontSize: 11,
     marginTop: 2,
   },
   bloodBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.dangerBg,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: RADIUS.full,

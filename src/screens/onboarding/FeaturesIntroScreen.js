@@ -32,7 +32,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react-native';
-import { RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { COLORS, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import {
   DoctorConsultationMockupCard,
@@ -354,7 +354,7 @@ export default function FeaturesIntroScreen({ navigation }) {
         <View style={styles.topBar}>
           <View style={styles.brandRow}>
             <View style={styles.brandMark}>
-              <HeartPulse size={17} color="#FFFFFF" />
+              <HeartPulse size={17} color={COLORS.textInverse} />
             </View>
             <Text style={styles.brandText}>HealthMate</Text>
           </View>
@@ -418,7 +418,7 @@ export default function FeaturesIntroScreen({ navigation }) {
             });
             const dotColor = scrollX.interpolate({
               inputRange,
-              outputRange: ['#CBD5E1', ONBOARDING_COLORS.teal, '#CBD5E1'],
+              outputRange: [COLORS.switchInactiveTrack, ONBOARDING_COLORS.teal, COLORS.switchInactiveTrack],
               extrapolate: 'clamp',
             });
 
@@ -456,7 +456,7 @@ export default function FeaturesIntroScreen({ navigation }) {
                 style={styles.getStartedBtn}
               >
                 <Text style={styles.getStartedText}>Get Started</Text>
-                <ArrowRight size={18} color="#FFFFFF" />
+                <ArrowRight size={18} color={COLORS.textInverse} />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -489,7 +489,7 @@ export default function FeaturesIntroScreen({ navigation }) {
                 style={styles.nextBtn}
               >
                 <Text style={styles.nextBtnText}>Next</Text>
-                <ArrowRight size={17} color="#FFFFFF" />
+                <ArrowRight size={17} color={COLORS.textInverse} />
               </TouchableOpacity>
             </View>
           )}
@@ -505,7 +505,7 @@ const styles = StyleSheet.create({
     backgroundColor: ONBOARDING_COLORS.canvas,
   },
   viewportDesktop: {
-    backgroundColor: '#E2E8F0',
+    backgroundColor: COLORS.navySoft,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: SPACING.md,
@@ -519,7 +519,7 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: COLORS.border,
     ...SHADOWS.elevated,
   },
   topBar: {
@@ -669,7 +669,7 @@ const styles = StyleSheet.create({
   },
   pointRowBorder: {
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: COLORS.borderMuted,
   },
   pointIconBox: {
     width: 34,
@@ -736,7 +736,7 @@ const styles = StyleSheet.create({
   nextBtnText: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: COLORS.textInverse,
   },
   finalCtaStack: {
     gap: SPACING.sm,
@@ -756,7 +756,7 @@ const styles = StyleSheet.create({
   getStartedText: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: COLORS.textInverse,
   },
   loginLinkBtn: {
     paddingVertical: 6,

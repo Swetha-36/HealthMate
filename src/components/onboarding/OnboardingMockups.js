@@ -14,25 +14,25 @@ import {
   Upload,
   Users,
 } from 'lucide-react-native';
-import { RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { COLORS, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { DASHBOARD_HERO_DOCTOR } from '../../utils/doctorMedia';
 import DoctorAvatar from '../appointments/DoctorAvatar';
 
 export const ONBOARDING_COLORS = {
-  teal: '#0F5257',
-  tealDark: '#0A3B3F',
-  mint: '#E6F4F1',
-  mintBorder: '#BFE4DC',
-  lavender: '#EDE9FE',
-  lavenderText: '#5B21B6',
-  coralBg: '#FEE2E2',
-  coralText: '#DC2626',
-  canvas: '#F8FAFC',
-  surface: '#FFFFFF',
-  ink: '#0F172A',
-  muted: '#475569',
-  subtle: '#64748B',
-  border: '#E2E8F0',
+  teal: COLORS.primary,
+  tealDark: COLORS.navyPrimary,
+  mint: COLORS.primaryLight,
+  mintBorder: COLORS.mintBorder,
+  lavender: COLORS.navySoft,
+  lavenderText: COLORS.navySecondary,
+  coralBg: COLORS.dangerBg,
+  coralText: COLORS.danger,
+  canvas: COLORS.background,
+  surface: COLORS.surface,
+  ink: COLORS.textPrimary,
+  muted: COLORS.textSecondary,
+  subtle: COLORS.textMuted,
+  border: COLORS.border,
 };
 
 /**
@@ -372,7 +372,7 @@ export function PharmacyMockupCard() {
           <Text style={styles.mockupSub}>Lisinopril 10 mg • 30 tablets</Text>
         </View>
         <View style={styles.tealActionPill}>
-          <Upload size={12} color="#FFFFFF" />
+          <Upload size={12} color={COLORS.textInverse} />
           <Text style={styles.tealActionText}>Upload Rx</Text>
         </View>
       </View>
@@ -465,9 +465,9 @@ const styles = StyleSheet.create({
     width: 78,
     height: 78,
     borderRadius: 39,
-    backgroundColor: '#EAF2FF',
+    backgroundColor: COLORS.primaryLight,
     borderWidth: 2,
-    borderColor: '#CFE2FF',
+    borderColor: COLORS.mintBorder,
     overflow: 'hidden',
   },
   peekDoctorImg: {
@@ -575,7 +575,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   softTag: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: COLORS.surfaceMuted,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: RADIUS.xs,
@@ -613,7 +613,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -627,7 +627,7 @@ const styles = StyleSheet.create({
   },
   lavenderSub: {
     fontSize: 11.5,
-    color: '#4C1D95',
+    color: COLORS.navyPrimary,
     marginTop: 1,
   },
   tealMiniChip: {
@@ -639,13 +639,13 @@ const styles = StyleSheet.create({
   tealMiniText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: COLORS.textInverse,
   },
   switcherChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: COLORS.surfaceMuted,
     borderRadius: RADIUS.full,
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -687,7 +687,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 10,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -698,11 +698,11 @@ const styles = StyleSheet.create({
   },
   coralAlertSub: {
     fontSize: 11,
-    color: '#991B1B',
+    color: COLORS.danger,
     marginTop: 1,
   },
   verifiedPill: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: COLORS.surfaceMuted,
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: RADIUS.full,
@@ -729,7 +729,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingTop: 6,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: COLORS.borderMuted,
   },
   slotChip: {
     backgroundColor: ONBOARDING_COLORS.mint,
@@ -754,13 +754,13 @@ const styles = StyleSheet.create({
   tealActionText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: COLORS.textInverse,
   },
   searchPreview: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: COLORS.surfaceMuted,
     borderRadius: RADIUS.full,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -792,6 +792,6 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingTop: 6,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: COLORS.borderMuted,
   },
 });

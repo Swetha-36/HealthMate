@@ -57,7 +57,7 @@ export default function SnoozeModal({ visible, dose, onSelectDelay, onCancel }) 
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20, 43, 74, 0.45)',
+    backgroundColor: COLORS.overlayNavy,
     alignItems: 'center',
     justifyContent: 'center',
     padding: SPACING.xl,
@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
     minHeight: 46,
     borderRadius: RADIUS.md,
     borderWidth: 1,
-    borderColor: '#B8E4DA',
+    borderColor: COLORS.mintBorder,
     backgroundColor: COLORS.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',

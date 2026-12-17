@@ -54,14 +54,14 @@ function ClinicLocationMapCard({ doctor, hospital }) {
     <View style={styles.mapCard}>
       <View style={styles.mapPreview}>
         <Svg width="100%" height="118" viewBox="0 0 320 118" preserveAspectRatio="none">
-          <Rect x="0" y="0" width="320" height="118" fill="#DDF5EF" />
-          <Path d="M0 30 L320 55" stroke="#FFFFFF" strokeWidth="6" />
-          <Path d="M0 86 L320 68" stroke="#FFFFFF" strokeWidth="5" />
-          <Path d="M75 0 L95 118" stroke="#FFFFFF" strokeWidth="6" />
-          <Path d="M210 0 L195 118" stroke="#FFFFFF" strokeWidth="5" />
-          <Line x1="135" y1="0" x2="155" y2="118" stroke="#CBEAE2" strokeWidth="3" />
-          <Circle cx="160" cy="58" r="24" fill="rgba(8, 127, 115, 0.14)" />
-          <Circle cx="160" cy="58" r="8" fill="#087F73" stroke="#FFFFFF" strokeWidth="2.5" />
+          <Rect x="0" y="0" width="320" height="118" fill={COLORS.primaryLight} />
+          <Path d="M0 30 L320 55" stroke={COLORS.textInverse} strokeWidth="6" />
+          <Path d="M0 86 L320 68" stroke={COLORS.textInverse} strokeWidth="5" />
+          <Path d="M75 0 L95 118" stroke={COLORS.textInverse} strokeWidth="6" />
+          <Path d="M210 0 L195 118" stroke={COLORS.textInverse} strokeWidth="5" />
+          <Line x1="135" y1="0" x2="155" y2="118" stroke={COLORS.mintBorder} strokeWidth="3" />
+          <Circle cx="160" cy="58" r="24" fill="rgba(0, 110, 102, 0.14)" />
+          <Circle cx="160" cy="58" r="8" fill={COLORS.primary} stroke={COLORS.textInverse} strokeWidth="2.5" />
         </Svg>
         <View style={styles.mapPinLabel}>
           <MapPin size={12} color={COLORS.primary} />
@@ -254,7 +254,7 @@ export default function DoctorProfileScreen({ navigation, route }) {
                 photoUrl={doctor.photoUrl}
                 size={92}
                 fallbackColor={doctor.avatarTone || COLORS.primary}
-                borderColor="#CFE2FF"
+                borderColor={COLORS.mintBorder}
                 borderWidth={2}
               />
             </View>
@@ -589,9 +589,9 @@ const styles = StyleSheet.create({
   heroPortraitFrame: {
     padding: 3,
     borderRadius: 52,
-    backgroundColor: '#EAF2FF',
+    backgroundColor: COLORS.primaryLight,
     borderWidth: 1,
-    borderColor: '#D6E6FF',
+    borderColor: COLORS.mintBorder,
   },
 
   heroMeta: {

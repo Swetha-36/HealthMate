@@ -1141,7 +1141,7 @@ const styles = StyleSheet.create({
   policyNoticeText: {
     flex: 1,
     fontSize: 12,
-    color: COLORS.primaryDark,
+    color: COLORS.secondaryDark,
     lineHeight: 17,
   },
   demoGatewayBanner: {
