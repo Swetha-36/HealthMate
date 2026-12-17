@@ -39,11 +39,12 @@ export const notificationService = {
         // AndroidImportance.MAX === 7 in expo-notifications SDK 58
         await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
           name: 'Medicine & Appointment Reminders',
-
-          vibrationPattern: [0, 250, 250, 250],
+          importance: 7,
+          vibrationPattern: prefs.vibrationEnabled
+            ? VIBRATION_MAP[prefs.vibrationPattern] || VIBRATION_MAP.standard
+            : [0],
           lightColor: '#087F73',
-          sound: 'default',
-
+          sound: prefs.soundEnabled ? 'default' : null,
         });
       } catch (error) {
         console.warn('Could not configure Android notification channel:', error);

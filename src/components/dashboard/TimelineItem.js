@@ -64,11 +64,15 @@ export default function TimelineItem({
             </Text>
             <Text style={styles.dosageText}>{dose.dosage}</Text>
           </View>
-          <StatusBadge label={displayStatus} showDot />
+          <StatusBadge
+            label={displayStatus}
+            tone={displayStatus === 'Upcoming' ? 'mint' : undefined}
+            showDot
+          />
         </TouchableOpacity>
 
         <View style={styles.instructionRow}>
-          <Utensils size={13} color={COLORS.secondaryDark} />
+          <Utensils size={13} color={COLORS.primary} />
           <Text style={styles.instructionText}>
             {dose.foodInstruction || 'No food instruction'}
           </Text>
@@ -205,7 +209,7 @@ const styles = StyleSheet.create({
     ...SHADOWS.subtle,
   },
   cardCompleted: {
-    backgroundColor: '#EAF7F4',
+    backgroundColor: COLORS.mintSoft,
     borderColor: COLORS.borderLight,
   },
   cardTop: {
@@ -260,14 +264,14 @@ const styles = StyleSheet.create({
   },
   takenBtn: {
     backgroundColor: COLORS.primaryLight,
-    borderColor: '#B8E4DA',
+    borderColor: COLORS.mintBorder,
   },
   takenActive: {
     backgroundColor: COLORS.primary,
     borderColor: COLORS.primary,
   },
   skipBtn: {
-    backgroundColor: COLORS.surfaceSubtle,
+    backgroundColor: COLORS.surfaceMuted,
     borderColor: COLORS.border,
   },
   skipActive: {
@@ -276,7 +280,7 @@ const styles = StyleSheet.create({
   },
   laterBtn: {
     backgroundColor: COLORS.primaryLight,
-    borderColor: '#B8E4DA',
+    borderColor: COLORS.mintBorder,
   },
   actionText: {
     fontSize: 12,

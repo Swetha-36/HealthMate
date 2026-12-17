@@ -166,7 +166,7 @@ function FilterSortSheet({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20, 43, 74, 0.45)',
+    backgroundColor: COLORS.overlayNavy,
     justifyContent: 'flex-end',
   },
   sheet: {

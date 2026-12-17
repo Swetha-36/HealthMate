@@ -969,7 +969,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.sm,
   },
   hubTabActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.navyPrimary,
   },
   hubTabText: {
     fontSize: 13,
@@ -1176,7 +1176,7 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20, 43, 74, 0.45)',
+    backgroundColor: COLORS.overlayNavy,
     justifyContent: 'flex-end',
   },
   modalSheet: {

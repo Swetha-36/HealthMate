@@ -33,7 +33,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.warningBg,
     borderRadius: RADIUS.md,
     borderWidth: 1,
-    borderColor: '#EAD5AC',
+    borderColor: COLORS.warningBorder,
     padding: SPACING.md,
     marginBottom: SPACING.lg,
   },

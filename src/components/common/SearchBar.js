@@ -41,7 +41,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.controlBorder,
     paddingHorizontal: SPACING.md,
     minHeight: 48,
     gap: 10,

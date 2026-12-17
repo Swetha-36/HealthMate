@@ -8,6 +8,8 @@
 const FEMALE_DOCTOR_3D = require('../../assets/images/doctors/female-doctor-3d.png');
 const MALE_DOCTOR_3D = require('../../assets/images/doctors/male-doctor-3d.png');
 
+export const DASHBOARD_HERO_DOCTOR = FEMALE_DOCTOR_3D;
+
 export const DOCTOR_AVATAR_BY_ID = {
 
   doc_helena_carter: FEMALE_DOCTOR_3D,
@@ -61,6 +63,7 @@ export function resolveDoctorImageSource({ doctorId, doctorName, photoUrl } = {}
   }
   if (typeof photoUrl === 'string' && photoUrl.trim().length > 0) {
     return { uri: photoUrl.trim() };
+  }
 
   if (doctorId && DOCTOR_AVATAR_BY_ID[doctorId]) {
     return DOCTOR_AVATAR_BY_ID[doctorId];

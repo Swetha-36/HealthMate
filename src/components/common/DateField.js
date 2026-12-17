@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
   field: {
     minHeight: 48,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.controlBorder,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.surface,
     paddingHorizontal: SPACING.md,
@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
   },
   fieldError: {
     borderColor: COLORS.danger,
-    backgroundColor: '#FDF4F7',
+    backgroundColor: COLORS.pinkLight,
   },
   value: {
     marginLeft: SPACING.sm,
@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20, 43, 74, 0.45)',
+    backgroundColor: COLORS.overlayNavy,
     justifyContent: 'center',
     padding: SPACING.lg,
   },
@@ -309,7 +309,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surfaceMuted,
   },
   yearChipSelected: {
-    backgroundColor: COLORS.secondary,
+    backgroundColor: COLORS.primary,
   },
   yearText: {
     fontSize: 13,

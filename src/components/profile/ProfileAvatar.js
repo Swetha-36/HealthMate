@@ -46,12 +46,12 @@ const styles = StyleSheet.create({
   image: {
     backgroundColor: COLORS.primaryLight,
     borderWidth: 1.5,
-    borderColor: COLORS.secondary,
+    borderColor: COLORS.mintBorder,
   },
   fallback: {
     backgroundColor: COLORS.primaryLight,
     borderWidth: 1.5,
-    borderColor: COLORS.secondary,
+    borderColor: COLORS.mintBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
