@@ -20,10 +20,14 @@ export const STORAGE_KEYS = {
   SESSION: '@mediconnect/session_v1',
   MEDICINE_REMINDERS: '@mediconnect/medicine_reminders_v1',
   MEDICINE_REMINDER_SETTINGS: '@mediconnect/medicine_reminder_settings_v1',
+<<<<<<< Updated upstream
   FAMILY: '@mediconnect/family_v1',
   FAMILY_MEMBERS: '@mediconnect/family_members_v1',
   PATIENT_PROFILES: '@mediconnect/patient_profiles_v1',
   FAMILY_PERMISSIONS: '@mediconnect/family_permissions_v1',
+=======
+  HAS_COMPLETED_ONBOARDING: '@mediconnect/has_completed_onboarding_v1',
+>>>>>>> Stashed changes
 };
 
 export const storageService = {
