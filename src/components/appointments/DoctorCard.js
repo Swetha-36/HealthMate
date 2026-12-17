@@ -8,7 +8,8 @@ import {
   Star,
   Video,
 } from 'lucide-react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import PrimaryButton from '../common/PrimaryButton';
 import SecondaryButton from '../common/SecondaryButton';
 import DoctorAvatar from './DoctorAvatar';
@@ -20,6 +21,7 @@ export default function DoctorCard({
   onBookAppointment,
   style,
 }) {
+  const depthEnabled = isVisualDepthEnabled();
   const supportsVideo = doctor.consultationTypes?.includes('Video');
   const supportsInPerson = doctor.consultationTypes?.includes('In-Person');
 
@@ -36,7 +38,7 @@ export default function DoctorCard({
       onPress={onViewProfile}
       accessibilityRole="button"
       accessibilityLabel={`Doctor card for ${doctor.fullName}, ${doctor.specialization}`}
-      style={[styles.card, style]}
+      style={[styles.card, depthEnabled && LAYER_STYLES.card, style]}
     >
       {/* Top Row: Avatar, Identity, Rating */}
       <View style={styles.topRow}>

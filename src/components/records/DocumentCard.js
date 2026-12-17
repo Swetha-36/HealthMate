@@ -9,7 +9,8 @@ import {
   Stethoscope,
   Trash2,
 } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import { formatTimestamp } from '../../utils/dateUtils';
 import StatusBadge from '../common/StatusBadge';
 
@@ -52,6 +53,7 @@ function getFileVisual(doc) {
 }
 
 export default function DocumentCard({ document, onView, onDelete }) {
+  const depthEnabled = isVisualDepthEnabled();
   const visual = getFileVisual(document);
   const IconComp = visual.Icon;
 
@@ -59,7 +61,7 @@ export default function DocumentCard({ document, onView, onDelete }) {
     <TouchableOpacity
       activeOpacity={0.85}
       onPress={onView}
-      style={styles.card}
+      style={[styles.card, depthEnabled && LAYER_STYLES.card]}
       accessibilityRole="button"
       accessibilityLabel={`Preview ${document.title}`}
     >
@@ -68,6 +70,8 @@ export default function DocumentCard({ document, onView, onDelete }) {
           style={[
             styles.fileTypeTile,
             { backgroundColor: visual.bg, borderColor: visual.border },
+            depthEnabled &&
+              (visual.kindLabel === 'PDF' ? LAYER_STYLES.tileDanger : LAYER_STYLES.tileMint),
           ]}
         >
           <IconComp size={ICON_SIZES.md} color={visual.accent} />
@@ -122,7 +126,7 @@ export default function DocumentCard({ document, onView, onDelete }) {
         <View style={styles.actions}>
           <TouchableOpacity
             onPress={onView}
-            style={styles.viewBtn}
+            style={[styles.viewBtn, depthEnabled && LAYER_STYLES.btnSoftMint]}
             accessibilityRole="button"
             accessibilityLabel={`Preview ${document.title}`}
           >
@@ -131,7 +135,7 @@ export default function DocumentCard({ document, onView, onDelete }) {
           </TouchableOpacity>
           <TouchableOpacity
             onPress={onDelete}
-            style={styles.deleteBtn}
+            style={[styles.deleteBtn, depthEnabled && LAYER_STYLES.tileDanger]}
             accessibilityRole="button"
             accessibilityLabel={`Delete ${document.title}`}
           >

@@ -1,12 +1,16 @@
 import React from 'react';
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { AlarmClock } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { useRegisterOverlayBlocker } from '../../utils/launcherVisibility';
 import SecondaryButton from '../common/SecondaryButton';
 
 const SNOOZE_OPTIONS = [15, 30, 60];
 
 export default function SnoozeModal({ visible, dose, onSelectDelay, onCancel }) {
+  const depthEnabled = isVisualDepthEnabled();
+  useRegisterOverlayBlocker(Boolean(visible && dose), 'snooze_modal');
   if (!dose) return null;
 
   return (
@@ -22,8 +26,8 @@ export default function SnoozeModal({ visible, dose, onSelectDelay, onCancel }) 
           activeOpacity={1}
           onPress={onCancel}
         />
-        <View style={styles.dialog}>
-          <View style={styles.iconBox}>
+        <View style={[styles.dialog, depthEnabled && LAYER_STYLES.card]}>
+          <View style={[styles.iconBox, depthEnabled && LAYER_STYLES.tileMint]}>
             <AlarmClock size={ICON_SIZES.lg} color={COLORS.primary} />
           </View>
           <Text style={TYPOGRAPHY.h2}>Remind Me Later</Text>
@@ -38,7 +42,7 @@ export default function SnoozeModal({ visible, dose, onSelectDelay, onCancel }) 
                 key={minutes}
                 activeOpacity={0.8}
                 onPress={() => onSelectDelay(minutes)}
-                style={styles.optionBtn}
+                style={[styles.optionBtn, depthEnabled && LAYER_STYLES.btnSoftMint]}
               >
                 <Text style={styles.optionText}>
                   In {minutes === 60 ? '1 hour' : `${minutes} minutes`}

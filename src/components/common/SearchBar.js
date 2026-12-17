@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { Search, X } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SPACING } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SPACING } from '../../constants/theme';
 
 export default function SearchBar({
   value,
@@ -9,14 +10,28 @@ export default function SearchBar({
   placeholder = 'Search...',
   style,
 }) {
+  const [focused, setFocused] = useState(false);
+  const depthEnabled = isVisualDepthEnabled();
+
   return (
-    <View style={[styles.container, style]}>
-      <Search size={ICON_SIZES.sm + 2} color={COLORS.textMuted} />
+    <View
+      style={[
+        styles.container,
+        depthEnabled && styles.containerDepth,
+        focused && styles.containerFocused,
+        style,
+      ]}
+    >
+      <Search size={ICON_SIZES.sm + 2} color={focused ? COLORS.primary : COLORS.textMuted} />
       <TextInput
         value={value}
         onChangeText={onChangeText}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         placeholder={placeholder}
         placeholderTextColor={COLORS.textMuted}
+        selectionColor={COLORS.primary}
+        cursorColor={COLORS.primary}
         accessibilityRole="search"
         style={styles.input}
       />
@@ -45,6 +60,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
     minHeight: 48,
     gap: 10,
+  },
+  containerDepth: {
+    backgroundColor: COLORS.depthInputWell,
+    borderTopWidth: 1.5,
+    ...LAYER_STYLES.cardSubtle,
+  },
+  containerFocused: {
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.borderFocus,
+    borderWidth: 2,
   },
   input: {
     flex: 1,

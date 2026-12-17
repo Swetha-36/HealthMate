@@ -9,9 +9,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BarChart3, BellRing, Pill, Plus } from 'lucide-react-native';
+import { isVisualDepthEnabled } from '../constants/featureFlags';
 import {
   COLORS,
   ICON_SIZES,
+  LAYER_STYLES,
   MEDICINE_CATEGORIES,
   RADIUS,
   SPACING,
@@ -31,6 +33,7 @@ export default function MedicinesScreen({ navigation }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('Active');
   const [categoryFilter, setCategoryFilter] = useState('All');
+  const depthEnabled = isVisualDepthEnabled();
 
   const activeCount = medicines.filter((m) => m.status === 'Active').length;
   const discontinuedCount = medicines.filter((m) => m.status === 'Discontinued').length;
@@ -58,7 +61,7 @@ export default function MedicinesScreen({ navigation }) {
           <View style={styles.headerActions}>
             <TouchableOpacity
               onPress={() => navigation.navigate('MedicineReminderSettings')}
-              style={styles.historyBtn}
+              style={[styles.historyBtn, depthEnabled && LAYER_STYLES.tileMint]}
               accessibilityRole="button"
               accessibilityLabel="Medicine reminder settings"
             >
@@ -66,7 +69,7 @@ export default function MedicinesScreen({ navigation }) {
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => navigation.navigate('MedicineHistory')}
-              style={styles.historyBtn}
+              style={[styles.historyBtn, depthEnabled && LAYER_STYLES.tileMint]}
               accessibilityRole="button"
               accessibilityLabel="View adherence history"
             >
@@ -74,7 +77,7 @@ export default function MedicinesScreen({ navigation }) {
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => navigation.navigate('AddMedicine')}
-              style={styles.addBtn}
+              style={[styles.addBtn, depthEnabled && LAYER_STYLES.btnStructural]}
               accessibilityRole="button"
               accessibilityLabel="Add medicine"
             >
@@ -91,14 +94,18 @@ export default function MedicinesScreen({ navigation }) {
             <PermissionBanner onRequestPermission={requestNotificationAccess} />
           ) : null}
 
-          <View style={styles.segmentWrap}>
+          <View style={[styles.segmentWrap, depthEnabled && LAYER_STYLES.cardSubtle]}>
             {STATUS_TABS.map((tab) => {
               const active = tab === statusFilter;
               return (
                 <TouchableOpacity
                   key={tab}
                   onPress={() => setStatusFilter(tab)}
-                  style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                  style={[
+                    styles.segmentBtn,
+                    active && styles.segmentBtnActive,
+                    active && depthEnabled && LAYER_STYLES.btnPrimary,
+                  ]}
                 >
                   <Text
                     style={[
@@ -130,7 +137,12 @@ export default function MedicinesScreen({ navigation }) {
                 <TouchableOpacity
                   key={cat}
                   onPress={() => setCategoryFilter(cat)}
-                  style={[styles.catChip, active && styles.catChipActive]}
+                  style={[
+                    styles.catChip,
+                    depthEnabled && LAYER_STYLES.cardSubtle,
+                    active && styles.catChipActive,
+                    active && depthEnabled && LAYER_STYLES.btnSoftMint,
+                  ]}
                 >
                   <Text
                     style={[

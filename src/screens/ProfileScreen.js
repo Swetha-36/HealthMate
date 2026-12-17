@@ -21,8 +21,9 @@ import {
   Users,
   Weight,
 } from 'lucide-react-native';
+import { isVisualDepthEnabled } from '../constants/featureFlags';
 import { DEMO_CREDENTIALS } from '../constants/demoData';
-import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { formatDisplayDate } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
@@ -51,6 +52,7 @@ export default function ProfileScreen({ navigation }) {
     restoreDemoData,
     signOut,
   } = useAppData();
+  const depthEnabled = isVisualDepthEnabled();
 
   const handleRestoreDemo = () => {
     Alert.alert(
@@ -85,7 +87,7 @@ export default function ProfileScreen({ navigation }) {
         rightAction={
           <TouchableOpacity
             onPress={() => navigation.navigate('EditProfile')}
-            style={styles.editIconBtn}
+            style={[styles.editIconBtn, depthEnabled && LAYER_STYLES.btnSoftMint]}
             accessibilityRole="button"
             accessibilityLabel="Edit Profile"
           >
@@ -101,7 +103,7 @@ export default function ProfileScreen({ navigation }) {
         showsVerticalScrollIndicator={false}
       >
         {/* Editorial Profile Identity Banner */}
-        <View style={styles.heroCard}>
+        <View style={[styles.heroCard, depthEnabled && LAYER_STYLES.overview]}>
           <View style={styles.heroRow}>
             <ProfileAvatar
               uri={profile?.photoUri}
@@ -151,9 +153,9 @@ export default function ProfileScreen({ navigation }) {
           onPress={() => navigation.navigate('FamilyHub')}
           accessibilityRole="button"
           accessibilityLabel="Open Family Hub"
-          style={styles.familyHubCard}
+          style={[styles.familyHubCard, depthEnabled && LAYER_STYLES.card]}
         >
-          <View style={styles.familyHubIcon}>
+          <View style={[styles.familyHubIcon, depthEnabled && LAYER_STYLES.tileMint]}>
             <Users size={18} color={COLORS.primary} />
           </View>
           <View style={styles.familyHubCopy}>
@@ -167,7 +169,7 @@ export default function ProfileScreen({ navigation }) {
 
         {/* Personal Information */}
         <Text style={styles.sectionTitle}>Personal Information</Text>
-        <View style={styles.groupCard}>
+        <View style={[styles.groupCard, depthEnabled && LAYER_STYLES.card]}>
           <View style={styles.vitalsStrip}>
             <View style={styles.vitalCell}>
               <Ruler size={16} color={COLORS.primary} />
@@ -206,7 +208,7 @@ export default function ProfileScreen({ navigation }) {
 
         {/* Contact Information */}
         <Text style={styles.sectionTitle}>Contact Information</Text>
-        <View style={styles.groupCard}>
+        <View style={[styles.groupCard, depthEnabled && LAYER_STYLES.card]}>
           <FieldRow
             icon={<Phone size={16} color={COLORS.primary} />}
             label="Phone Number"
@@ -227,7 +229,7 @@ export default function ProfileScreen({ navigation }) {
 
         {/* Medical Information, Allergies & Conditions */}
         <Text style={styles.sectionTitle}>Medical Information</Text>
-        <View style={styles.groupCard}>
+        <View style={[styles.groupCard, depthEnabled && LAYER_STYLES.card]}>
           <FieldRow
             icon={<Droplet size={16} color={COLORS.danger} />}
             label="Blood Group"
@@ -248,7 +250,7 @@ export default function ProfileScreen({ navigation }) {
 
         {/* Emergency Contact */}
         <Text style={styles.sectionTitle}>Emergency Contact</Text>
-        <View style={styles.groupCard}>
+        <View style={[styles.groupCard, depthEnabled && LAYER_STYLES.card]}>
           <FieldRow
             icon={<UserCheck size={16} color={COLORS.danger} />}
             label="Contact Person"
@@ -272,7 +274,7 @@ export default function ProfileScreen({ navigation }) {
 
         {/* App Preferences */}
         <Text style={styles.sectionTitle}>App Preferences</Text>
-        <View style={styles.groupCard}>
+        <View style={[styles.groupCard, depthEnabled && LAYER_STYLES.card]}>
           <View style={[styles.prefRow, styles.fieldBorder]}>
             <View style={styles.prefTextWrap}>
               <Text style={styles.prefTitle}>Medicine Dose Reminders</Text>
@@ -319,7 +321,7 @@ export default function ProfileScreen({ navigation }) {
 
         {/* Demo Account & Credentials */}
         <Text style={styles.sectionTitle}>Demo Account & Sample Data</Text>
-        <View style={styles.groupCard}>
+        <View style={[styles.groupCard, depthEnabled && LAYER_STYLES.card]}>
           <FieldRow
             icon={<KeyRound size={16} color={COLORS.primary} />}
             label="Demo Login Credentials"

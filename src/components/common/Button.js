@@ -7,7 +7,7 @@ export default function Button({ variant = 'primary', ...props }) {
     return <PrimaryButton danger={variant === 'danger'} {...props} />;
   }
   if (variant === 'secondary') {
-    return <PrimaryButton {...props} />;
+    return <SecondaryButton {...props} />;
   }
   return <SecondaryButton variant={variant} {...props} />;
 }

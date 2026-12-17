@@ -1,6 +1,7 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, LAYER_STYLES, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 
 export default function ChipSelector({
   label,
@@ -12,6 +13,8 @@ export default function ChipSelector({
   horizontal = false,
   style,
 }) {
+  const depthEnabled = isVisualDepthEnabled();
+
   const content = options.map((opt) => {
     const val = typeof opt === 'string' ? opt : opt.value;
     const text = typeof opt === 'string' ? opt : opt.label;
@@ -27,6 +30,7 @@ export default function ChipSelector({
         style={[
           styles.chip,
           isSelected ? styles.chipSelected : styles.chipDefault,
+          depthEnabled && (isSelected ? LAYER_STYLES.btnPrimary : LAYER_STYLES.cardSubtle),
           horizontal && styles.chipHorizontal,
         ]}
       >

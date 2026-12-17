@@ -16,7 +16,8 @@ import {
   Sparkles,
   X,
 } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 
 const QUICK_TOPICS = [
   'Diabetes',
@@ -45,6 +46,7 @@ export default function SmartSearchBar({
 }) {
   const [focused, setFocused] = useState(false);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
+  const depthEnabled = isVisualDepthEnabled();
 
   const showDropdown =
     focused && ((value && value.trim().length > 0 && suggestions.length > 0) || recentSearches.length > 0);
@@ -58,12 +60,21 @@ export default function SmartSearchBar({
   return (
     <View style={styles.wrapper}>
       {/* Main Search Row */}
-      <View style={[styles.searchRow, focused && styles.searchRowFocused]}>
+      <View
+        style={[
+          styles.searchRow,
+          depthEnabled && styles.searchRowDepth,
+          focused && styles.searchRowFocused,
+        ]}
+      >
         <Search size={ICON_SIZES.md - 1} color={COLORS.primary} />
         <TextInput
           value={value}
           onChangeText={onChangeText}
           onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          selectionColor={COLORS.primary}
+          cursorColor={COLORS.primary}
           onSubmitEditing={() => {
             if (onSubmitSearch) onSubmitSearch(value);
             setFocused(false);
@@ -96,7 +107,9 @@ export default function SmartSearchBar({
           accessibilityLabel="Open search filters and sorting"
           style={[
             styles.filterBtn,
+            depthEnabled && LAYER_STYLES.tileMint,
             activeFilterCount > 0 && styles.filterBtnActive,
+            activeFilterCount > 0 && depthEnabled && LAYER_STYLES.btnPrimary,
           ]}
         >
           <SlidersHorizontal
@@ -119,7 +132,9 @@ export default function SmartSearchBar({
           accessibilityLabel="Select location filter"
           style={[
             styles.locationPill,
+            depthEnabled && LAYER_STYLES.btnSoftMint,
             Boolean(selectedLocation) && styles.locationPillActive,
+            Boolean(selectedLocation) && depthEnabled && LAYER_STYLES.btnPrimary,
           ]}
         >
           <MapPin
@@ -319,8 +334,15 @@ const styles = StyleSheet.create({
     gap: 8,
     ...SHADOWS.subtle,
   },
+  searchRowDepth: {
+    backgroundColor: COLORS.depthInputWell,
+    borderColor: COLORS.controlBorder,
+    borderTopWidth: 1.5,
+  },
   searchRowFocused: {
-    borderColor: COLORS.primary,
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.borderFocus,
+    borderWidth: 2,
   },
   input: {
     flex: 1,

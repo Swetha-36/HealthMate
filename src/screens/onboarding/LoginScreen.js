@@ -17,9 +17,10 @@ import InputField from '../../components/common/InputField';
 import Card from '../../components/common/Card';
 import GoogleAuthButton from '../../components/onboarding/GoogleAuthButton';
 import { validateLogin } from '../../utils/onboardingValidation';
-import { profileService } from '../../services/profileService';
+import { useAppData } from '../../hooks/useAppData';
 
 export default function LoginScreen({ navigation }) {
+  const { signIn } = useAppData();
   // Pre-filled with demo credentials so user does not have to re-type every launch
   const [email, setEmail] = useState(DEMO_CREDENTIALS.email);
   const [password, setPassword] = useState(DEMO_CREDENTIALS.password);
@@ -37,7 +38,7 @@ export default function LoginScreen({ navigation }) {
 
     setSubmitting(true);
     try {
-      await profileService.signIn({ email, password, rememberMe: true });
+      await signIn({ email, password, rememberMe: true });
     } catch (err) {
       setSubmitting(false);
       setErrors({ password: err.message });
@@ -64,7 +65,7 @@ export default function LoginScreen({ navigation }) {
     setErrors({});
     setSubmitting(true);
     try {
-      await profileService.signIn({
+      await signIn({
         email: DEMO_CREDENTIALS.email,
         password: DEMO_CREDENTIALS.password,
         rememberMe: true,

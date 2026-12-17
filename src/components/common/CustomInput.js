@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 
 export default function CustomInput({
@@ -20,6 +21,7 @@ export default function CustomInput({
   ...inputProps
 }) {
   const [focused, setFocused] = useState(false);
+  const depthEnabled = isVisualDepthEnabled();
 
   return (
     <View style={[styles.wrapper, style]}>
@@ -33,6 +35,7 @@ export default function CustomInput({
       <View
         style={[
           styles.inputContainer,
+          depthEnabled && styles.inputRecessed,
           multiline && styles.multilineContainer,
           focused && styles.inputFocused,
           error ? styles.inputError : null,
@@ -47,6 +50,8 @@ export default function CustomInput({
           onBlur={() => setFocused(false)}
           placeholder={placeholder}
           placeholderTextColor={COLORS.textMuted}
+          selectionColor={COLORS.primary}
+          cursorColor={COLORS.primary}
           multiline={multiline}
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
@@ -88,14 +93,19 @@ const styles = StyleSheet.create({
     minHeight: 50,
     paddingHorizontal: SPACING.md,
   },
+  inputRecessed: {
+    backgroundColor: COLORS.depthInputWell,
+    borderTopWidth: 1.5,
+  },
   multilineContainer: {
     minHeight: 96,
     alignItems: 'flex-start',
     paddingVertical: SPACING.sm,
   },
   inputFocused: {
-    borderColor: COLORS.primary,
-    borderWidth: 1.5,
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.borderFocus,
+    borderWidth: 2,
   },
   inputError: {
     borderColor: COLORS.danger,

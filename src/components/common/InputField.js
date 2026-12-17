@@ -1,5 +1,5 @@
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   StyleSheet,
 } from 'react-native';
 
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
 import CustomInput from './CustomInput';
 import {
   COLORS,
@@ -35,6 +36,9 @@ export default function InputField({
   rightElement = null,
   style,
 }) {
+  const [focused, setFocused] = useState(false);
+  const depthEnabled = isVisualDepthEnabled();
+
   return (
     <View style={[styles.wrapper, style]}>
       {label ? (
@@ -47,7 +51,9 @@ export default function InputField({
       <View
         style={[
           styles.inputContainer,
+          depthEnabled && styles.inputRecessed,
           multiline && styles.multilineContainer,
+          focused && styles.inputFocused,
           error && styles.inputError,
           !editable && styles.inputDisabled,
         ]}
@@ -59,8 +65,12 @@ export default function InputField({
         <TextInput
           value={value}
           onChangeText={onChangeText}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           placeholder={placeholder}
           placeholderTextColor={COLORS.textMuted}
+          selectionColor={COLORS.primary}
+          cursorColor={COLORS.primary}
           multiline={multiline}
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
@@ -108,6 +118,15 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
     minHeight: 48,
     paddingHorizontal: SPACING.md,
+  },
+  inputRecessed: {
+    backgroundColor: COLORS.depthInputWell,
+    borderTopWidth: 1.5,
+  },
+  inputFocused: {
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.borderFocus,
+    borderWidth: 2,
   },
   multilineContainer: {
     minHeight: 92,

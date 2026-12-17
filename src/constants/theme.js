@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { isVisualDepthEnabled } from './featureFlags';
 
 /**
  * MediConnect Clinical Editorial + Modern Minimalism Design System
@@ -88,6 +89,24 @@ export const COLORS = {
   // Modals & Overlays
   overlayNavy: 'rgba(17, 36, 68, 0.45)',
   overlayNavyStrong: 'rgba(12, 28, 55, 0.55)',
+
+  // Layered Visual Depth & Atmospheric Accents (upper-left light source)
+  depthCardRim: '#D1DFE3',
+  depthMintRim: '#A5D7CE',
+  depthMintBase: '#72C8BC',
+  depthTealRim: '#04524B',
+  depthNavyRim: '#09172E',
+  depthDangerRim: '#830C2E',
+  depthPinkRim: '#E8B7C5',
+  depthNeutralRim: '#CFD9E2',
+  depthHighlight: 'rgba(255, 255, 255, 0.92)',
+  depthHighlightSoft: 'rgba(255, 255, 255, 0.24)',
+  depthInputWell: '#EFF5F6',
+  overviewPlateTeal: '#5CC9B9',
+  overviewPlateMint: '#CEEEE7',
+  overviewWave: 'rgba(108, 196, 185, 0.22)',
+  stageMintGlow: '#F8FDFC',
+  stageMintRing: 'rgba(255, 255, 255, 0.65)',
 };
 
 export const SPACING = {
@@ -243,7 +262,233 @@ export const SHADOWS = {
       shadowRadius: 16,
     },
   }),
+  cardLayered: Platform.select({
+    ios: {
+      shadowColor: '#112444',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.09,
+      shadowRadius: 10,
+    },
+    android: {
+      elevation: 3,
+    },
+    default: {
+      shadowColor: '#112444',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.09,
+      shadowRadius: 10,
+    },
+  }),
+  tileRaised: Platform.select({
+    ios: {
+      shadowColor: '#112444',
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.08,
+      shadowRadius: 7,
+    },
+    android: {
+      elevation: 2,
+    },
+    default: {
+      shadowColor: '#112444',
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.08,
+      shadowRadius: 7,
+    },
+  }),
+  button: Platform.select({
+    ios: {
+      shadowColor: '#112444',
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.14,
+      shadowRadius: 6,
+    },
+    android: {
+      elevation: 3,
+    },
+    default: {
+      shadowColor: '#112444',
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.14,
+      shadowRadius: 6,
+    },
+  }),
+  overview: Platform.select({
+    ios: {
+      shadowColor: '#112444',
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.18,
+      shadowRadius: 12,
+    },
+    android: {
+      elevation: 4,
+    },
+    default: {
+      shadowColor: '#112444',
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.18,
+      shadowRadius: 12,
+    },
+  }),
+  tabBar: Platform.select({
+    ios: {
+      shadowColor: '#112444',
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.12,
+      shadowRadius: 12,
+    },
+    android: {
+      elevation: 6,
+    },
+    default: {
+      shadowColor: '#112444',
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.12,
+      shadowRadius: 12,
+    },
+  }),
 };
+
+/**
+ * Reusable layered surface recipes gated by VISUAL_DEPTH_ENABLED so disabling
+ * depth cleanly restores flat baseline borders/shadows.
+ * @param {boolean} [enabled]
+ * @returns {Record<string, any>}
+ */
+export function getDepthStyles(enabled = isVisualDepthEnabled()) {
+  if (!enabled) {
+    return {
+      card: {
+        borderColor: COLORS.borderLight,
+        ...SHADOWS.card,
+      },
+      cardSubtle: {
+        borderColor: COLORS.borderLight,
+        ...SHADOWS.subtle,
+      },
+      tileMint: {},
+      tileDanger: {},
+      btnPrimary: {},
+      btnStructural: {},
+      btnDanger: {},
+      btnSoftMint: {},
+      btnPressedFlat: {},
+      overview: {
+        borderColor: COLORS.navyPrimary,
+        ...SHADOWS.card,
+      },
+      floatingTabBar: {
+        backgroundColor: COLORS.surface,
+        borderTopWidth: 1,
+        borderTopColor: COLORS.borderLight,
+      },
+      tabPillActive: {
+        backgroundColor: COLORS.primaryLight,
+      },
+    };
+  }
+
+  return {
+    card: {
+      borderWidth: 1,
+      borderColor: COLORS.borderLight,
+      borderTopColor: COLORS.surface,
+      borderBottomWidth: 2,
+      borderBottomColor: COLORS.depthCardRim,
+      ...SHADOWS.cardLayered,
+    },
+    cardSubtle: {
+      borderWidth: 1,
+      borderColor: COLORS.borderLight,
+      borderTopColor: COLORS.surface,
+      borderBottomWidth: 1.5,
+      borderBottomColor: COLORS.depthCardRim,
+      ...SHADOWS.tileRaised,
+    },
+    tileMint: {
+      borderTopWidth: 1,
+      borderTopColor: COLORS.depthHighlight,
+      borderLeftWidth: 1,
+      borderLeftColor: COLORS.depthHighlight,
+      borderRightWidth: 1,
+      borderRightColor: COLORS.mintBorder,
+      borderBottomWidth: 2.5,
+      borderBottomColor: COLORS.depthMintRim,
+      ...SHADOWS.tileRaised,
+    },
+    tileDanger: {
+      borderTopWidth: 1,
+      borderTopColor: COLORS.depthHighlight,
+      borderLeftWidth: 1,
+      borderLeftColor: COLORS.depthHighlight,
+      borderRightWidth: 1,
+      borderRightColor: COLORS.pinkBorder,
+      borderBottomWidth: 2.5,
+      borderBottomColor: COLORS.depthPinkRim,
+      ...SHADOWS.tileRaised,
+    },
+    btnPrimary: {
+      borderTopWidth: 1.5,
+      borderTopColor: COLORS.depthHighlightSoft,
+      borderBottomWidth: 3,
+      borderBottomColor: COLORS.depthTealRim,
+      ...SHADOWS.button,
+    },
+    btnStructural: {
+      borderTopWidth: 1.5,
+      borderTopColor: COLORS.depthHighlightSoft,
+      borderBottomWidth: 3,
+      borderBottomColor: COLORS.depthNavyRim,
+      ...SHADOWS.button,
+    },
+    btnDanger: {
+      borderTopWidth: 1.5,
+      borderTopColor: COLORS.depthHighlightSoft,
+      borderBottomWidth: 3,
+      borderBottomColor: COLORS.depthDangerRim,
+      ...SHADOWS.button,
+    },
+    btnSoftMint: {
+      borderTopWidth: 1.25,
+      borderTopColor: COLORS.depthHighlight,
+      borderBottomWidth: 2.5,
+      borderBottomColor: COLORS.depthMintRim,
+      ...SHADOWS.tileRaised,
+    },
+    btnPressedFlat: {
+      borderBottomWidth: 1.5,
+      ...SHADOWS.subtle,
+    },
+    overview: {
+      borderWidth: 1,
+      borderColor: COLORS.navySecondary,
+      borderTopWidth: 1.5,
+      borderTopColor: COLORS.depthHighlightSoft,
+      borderBottomWidth: 3.5,
+      borderBottomColor: COLORS.depthNavyRim,
+      ...SHADOWS.overview,
+    },
+    floatingTabBar: {
+      backgroundColor: COLORS.surface,
+      borderRadius: RADIUS.xl,
+      borderWidth: 1,
+      borderColor: COLORS.surface,
+      borderBottomWidth: 2.5,
+      borderBottomColor: COLORS.depthCardRim,
+      ...SHADOWS.tabBar,
+    },
+    tabPillActive: {
+      backgroundColor: COLORS.primaryLight,
+      borderTopWidth: 1,
+      borderTopColor: COLORS.depthHighlight,
+      borderBottomWidth: 2,
+      borderBottomColor: COLORS.depthMintRim,
+      ...SHADOWS.subtle,
+    },
+  };
+}
+
+export const LAYER_STYLES = getDepthStyles();
 
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 

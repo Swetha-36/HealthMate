@@ -1,6 +1,9 @@
 import React from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, LAYER_STYLES, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { usePressMotion } from '../../utils/motion';
 
 export default function Card({
   children,
@@ -9,9 +12,20 @@ export default function Card({
   variant = 'default',
   padding = SPACING.lg,
 }) {
+  const depthEnabled = isVisualDepthEnabled();
+  const reduceMotion = useReducedMotion();
+  const { animatedStyle, onPressIn, onPressOut } = usePressMotion({
+    reduceMotion,
+    disabled: !onPress,
+    pressScale: 0.988,
+    pressTranslateY: depthEnabled ? 1 : 0,
+  });
+
   const cardStyle = [
     styles.base,
+    depthEnabled && LAYER_STYLES.card,
     variant === 'tinted' && styles.tinted,
+    variant === 'tinted' && depthEnabled && styles.tintedDepth,
     variant === 'outlined' && styles.outlined,
     { padding },
     style,
@@ -19,13 +33,19 @@ export default function Card({
 
   if (onPress) {
     return (
-      <TouchableOpacity
-        activeOpacity={0.82}
-        onPress={onPress}
-        style={cardStyle}
-      >
-        {children}
-      </TouchableOpacity>
+      <Animated.View style={animatedStyle}>
+        <Pressable
+          onPress={onPress}
+          onPressIn={onPressIn}
+          onPressOut={onPressOut}
+          style={({ pressed }) => [
+            cardStyle,
+            pressed && depthEnabled && styles.pressed,
+          ]}
+        >
+          {children}
+        </Pressable>
+      </Animated.View>
     );
   }
 
@@ -44,8 +64,16 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primarySoft,
     borderColor: COLORS.primaryLight,
   },
+  tintedDepth: {
+    borderColor: COLORS.mintBorder,
+    borderBottomWidth: 2,
+    borderBottomColor: COLORS.depthMintRim,
+  },
   outlined: {
     backgroundColor: COLORS.surface,
     borderColor: COLORS.border,
+  },
+  pressed: {
+    opacity: 0.95,
   },
 });

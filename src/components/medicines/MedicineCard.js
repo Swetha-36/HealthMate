@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Calendar, ChevronRight, Clock, Paperclip, Pill } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import { formatDisplayDate, formatTime12h } from '../../utils/dateUtils';
 import StatusBadge from '../common/StatusBadge';
 
@@ -9,6 +10,7 @@ import StatusBadge from '../common/StatusBadge';
  * Pharmaceutical-inspired MedicineCard with prescription stripe and clear dosage/timing specs.
  */
 export default function MedicineCard({ medicine, onPress }) {
+  const depthEnabled = isVisualDepthEnabled();
   const timingsText = (medicine.timings || []).map((t) => formatTime12h(t)).join('  •  ');
   const isActive = medicine.status === 'Active';
   const hasRx = Boolean(medicine.prescriptionAttachment);
@@ -19,7 +21,7 @@ export default function MedicineCard({ medicine, onPress }) {
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${medicine.name}, ${medicine.dosage}`}
-      style={styles.card}
+      style={[styles.card, depthEnabled && LAYER_STYLES.card]}
     >
       <View
         style={[
@@ -93,11 +95,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderLight,
     marginBottom: SPACING.md,
-    overflow: 'hidden',
     ...SHADOWS.card,
   },
   rxStripe: {
     width: 4,
+    borderTopLeftRadius: RADIUS.lg,
+    borderBottomLeftRadius: RADIUS.lg,
   },
   content: {
     flex: 1,
