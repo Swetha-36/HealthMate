@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -6,6 +6,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { COLORS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { useReducedMotion } from '../hooks/useReducedMotion';
+import { STORAGE_KEYS, storageService } from '../services/storageService';
 
 import TabNavigator from './TabNavigator';
 
@@ -29,6 +30,7 @@ import MedicineReminderController from '../components/medicines/MedicineReminder
 import PrimaryButton from '../components/common/PrimaryButton';
 import SkeletonLoader from '../components/common/SkeletonLoader';
 
+import SimpleOnboardingScreen from '../screens/onboarding/SimpleOnboardingScreen';
 import FeaturesIntroScreen from '../screens/onboarding/FeaturesIntroScreen';
 import LoginScreen from '../screens/onboarding/LoginScreen';
 import SignUpScreen from '../screens/onboarding/SignUpScreen';
@@ -43,8 +45,24 @@ export default function AppNavigator() {
   const reduceMotion = useReducedMotion();
   const navigationRef = useNavigationContainerRef();
   const [navReady, setNavReady] = useState(false);
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(null);
 
-  if (loading) {
+  useEffect(() => {
+    let active = true;
+    storageService
+      .getItem(STORAGE_KEYS.HAS_COMPLETED_ONBOARDING, false)
+      .then((val) => {
+        if (active) setHasCompletedOnboarding(Boolean(val));
+      })
+      .catch(() => {
+        if (active) setHasCompletedOnboarding(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (loading || hasCompletedOnboarding === null) {
     return (
       <View style={styles.loadingWrap}>
         <Text style={styles.loadingTitle}>MediConnect</Text>
@@ -64,7 +82,11 @@ export default function AppNavigator() {
     );
   }
 
-  const initialRoute = session?.signedIn ? 'MainTabs' : 'FeaturesIntro';
+  const initialRoute = !hasCompletedOnboarding
+    ? 'SimpleOnboarding'
+    : session?.signedIn
+      ? 'MainTabs'
+      : 'FeaturesIntro';
 
   return (
     <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)}>
@@ -77,6 +99,7 @@ export default function AppNavigator() {
           animation: reduceMotion ? 'none' : 'slide_from_right',
         }}
       >
+        <Stack.Screen name="SimpleOnboarding" component={SimpleOnboardingScreen} />
         <Stack.Screen name="FeaturesIntro" component={FeaturesIntroScreen} />
         <Stack.Screen name="Login" component={LoginScreen} />
         <Stack.Screen name="SignUp" component={SignUpScreen} />
