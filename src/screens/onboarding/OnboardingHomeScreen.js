@@ -7,7 +7,7 @@ import Card from '../../components/common/Card';
 import Avatar from '../../components/profile/Avatar';
 import Button from '../../components/common/Button';
 import { DEMO_CREDENTIALS } from '../../constants/demoData';
-import { profileService } from '../../services/profileService';
+import { useAppData } from '../../hooks/useAppData';
 
 const FEATURES = [
   {
@@ -37,6 +37,7 @@ const FEATURES = [
 ];
 
 export default function OnboardingHomeScreen({ navigation, route }) {
+  const { signIn } = useAppData();
   const profile = route.params?.profile;
   const { width } = useWindowDimensions();
   const cardWidth = (width - SPACING.lg * 2 - SPACING.md) / 2;
@@ -131,7 +132,7 @@ export default function OnboardingHomeScreen({ navigation, route }) {
           title="Open saved health tools"
           variant="outline"
           onPress={async () => {
-            await profileService.signIn({
+            await signIn({
               email: DEMO_CREDENTIALS.email,
               password: DEMO_CREDENTIALS.password,
               rememberMe: true,

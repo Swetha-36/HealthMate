@@ -1,0 +1,645 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { AppState, Keyboard, Platform } from 'react-native';
+import {
+  buildMedminiGreeting,
+  generateMedminiReply,
+  resolveMedminiNavigationAction,
+  selectAuthorizedSnapshot,
+} from '../services/medminiAssistantService';
+import {
+  getMedminiStatusLabel,
+  MEDMINI_STATES,
+} from '../services/medminiStateMachine';
+import {
+  getVoiceInputCapabilities,
+  isTextToSpeechSupported,
+  speakReplyText,
+  startVoiceDictation,
+  stopSpokenReply,
+} from '../services/medminiSpeechService';
+import { useHasActiveOverlayBlocker } from '../utils/launcherVisibility';
+
+const MedminiContext = createContext(null);
+
+function makeMessageId(prefix = 'msg') {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/**
+ * Isolated state manager for Medmini chat, animations, speech I/O, and
+ * lifecycle safety rules. Kept strictly outside AppDataProvider.
+ *
+ * @param {{
+ *   children: any,
+ *   readOnlyData: object,
+ *   navigation: any,
+ *   isTabShellFocused: boolean,
+ * }} props
+ */
+export function MedminiProvider({
+  children,
+  readOnlyData,
+  navigation,
+  isTabShellFocused,
+}) {
+  const snapshot = useMemo(() => selectAuthorizedSnapshot(readOnlyData), [readOnlyData]);
+  const userSessionKey = snapshot.authorized
+    ? [
+        snapshot.userId || 'patient',
+        readOnlyData?.session?.email || '',
+        readOnlyData?.session?.signedInAt || '',
+      ].join(':')
+    : 'NONE';
+  const hasBlockingOverlay = useHasActiveOverlayBlocker();
+
+  const [chatOpen, setChatOpen] = useState(false);
+  const [pose, setPose] = useState(MEDMINI_STATES.IDLE);
+  const [statusNote, setStatusNote] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [readAloudEnabled, setReadAloudEnabled] = useState(false);
+  const readAloudRef = useRef(false);
+  const [feedback, setFeedback] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const [disclosureVisible, setDisclosureVisible] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  const requestEpochRef = useRef(0);
+  const pendingTimerRef = useRef(null);
+  const abortControllerRef = useRef(null);
+  const dictationRef = useRef(null);
+  const preDictationDraftRef = useRef('');
+  const disclosureAcceptedRef = useRef(false);
+  const greetedSessionKeyRef = useRef(null);
+  const lastTopicRef = useRef(null);
+  const previousSessionKeyRef = useRef(userSessionKey);
+
+  const voiceCaps = useMemo(() => getVoiceInputCapabilities(), []);
+  const ttsSupported = useMemo(() => isTextToSpeechSupported(), []);
+
+  const stopAllAudioAndWork = useCallback(() => {
+    requestEpochRef.current += 1;
+    if (pendingTimerRef.current) {
+      pendingTimerRef.current();
+      pendingTimerRef.current = null;
+    }
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    if (dictationRef.current) {
+      try {
+        dictationRef.current.abort();
+      } catch {
+        // Ignore cleanup failure
+      }
+      dictationRef.current = null;
+    }
+    stopSpokenReply();
+    setMessages((prev) => prev.some((m) => m.status === 'pending')
+      ? prev.map((m) => m.status === 'pending'
+        ? { ...m, status: 'cancelled', text: 'Response cancelled.' }
+        : m)
+      : prev);
+    setBusy(false);
+    setIsListening(false);
+    setDisclosureVisible(false);
+  }, []);
+
+  // Track keyboard state so launcher hides and character stage collapses smoothly
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  // Clear in-memory conversation, audio, and timers on logout, patient switch, or doctor session
+  useEffect(() => {
+    if (previousSessionKeyRef.current !== userSessionKey) {
+      previousSessionKeyRef.current = userSessionKey;
+      stopAllAudioAndWork();
+      setChatOpen(false);
+      setMessages([]);
+      setDraft('');
+      setFeedback('');
+      setStatusNote(null);
+      setPose(MEDMINI_STATES.IDLE);
+      readAloudRef.current = false;
+      setReadAloudEnabled(false);
+      greetedSessionKeyRef.current = null;
+      lastTopicRef.current = null;
+    }
+  }, [stopAllAudioAndWork, userSessionKey]);
+
+  // Leaving the tab shell cancels the session's active work, including pending replies.
+  useEffect(() => {
+    if (!isTabShellFocused) return;
+    return () => {
+      stopAllAudioAndWork();
+      setChatOpen(false);
+      setPose(MEDMINI_STATES.IDLE);
+      setStatusNote(null);
+      setFeedback('');
+    };
+  }, [isTabShellFocused, stopAllAudioAndWork]);
+
+  // Stop listening/speaking and cancel timers on app backgrounding
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'background' || nextState === 'inactive') {
+        stopAllAudioAndWork();
+        setPose(MEDMINI_STATES.IDLE);
+        setStatusNote(null);
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [stopAllAudioAndWork]);
+
+  const speakIfEnabled = useCallback(
+    (text) => {
+      if (!readAloudRef.current || !ttsSupported || !text) return;
+      speakReplyText(text, {
+        onStart: () => {
+          setPose(MEDMINI_STATES.SPEAKING);
+          setStatusNote(null);
+        },
+        onDone: () => {
+          setPose(MEDMINI_STATES.ACKNOWLEDGING);
+          setStatusNote(null);
+        },
+        onError: (errMsg) => {
+          setPose(MEDMINI_STATES.IDLE);
+          setStatusNote(null);
+          setFeedback(errMsg);
+        },
+      });
+    },
+    [ttsSupported]
+  );
+
+  const openChat = useCallback(() => {
+    if (chatOpen || !snapshot.authorized || !isTabShellFocused || hasBlockingOverlay) {
+      return;
+    }
+    setChatOpen(true);
+    setFeedback('');
+    setStatusNote(null);
+
+    const isNewSessionGreeting = greetedSessionKeyRef.current !== userSessionKey;
+    if (messages.length === 0) {
+      const greetingText = buildMedminiGreeting(readOnlyData?.profile);
+      setMessages([
+        {
+          id: makeMessageId('med'),
+          role: 'assistant',
+          text: greetingText,
+          action: null,
+          source: 'local',
+        },
+      ]);
+      if (isNewSessionGreeting) {
+        greetedSessionKeyRef.current = userSessionKey;
+        setPose(MEDMINI_STATES.GREETING);
+      } else {
+        setPose(MEDMINI_STATES.IDLE);
+      }
+      return;
+    }
+
+    if (busy) {
+      setPose(MEDMINI_STATES.THINKING);
+    } else if (isNewSessionGreeting) {
+      greetedSessionKeyRef.current = userSessionKey;
+      setPose(MEDMINI_STATES.GREETING);
+    } else {
+      setPose(MEDMINI_STATES.IDLE);
+    }
+  }, [
+    busy,
+    chatOpen,
+    hasBlockingOverlay,
+    isTabShellFocused,
+    messages.length,
+    readOnlyData?.profile,
+    snapshot.authorized,
+    userSessionKey,
+  ]);
+
+  const closeChat = useCallback(() => {
+    stopAllAudioAndWork();
+    setChatOpen(false);
+    setPose(MEDMINI_STATES.IDLE);
+    setStatusNote(null);
+    setFeedback('');
+  }, [stopAllAudioAndWork]);
+
+  const clearHistory = useCallback(() => {
+    stopAllAudioAndWork();
+    lastTopicRef.current = null;
+    setFeedback('');
+    setStatusNote(null);
+    setPose(MEDMINI_STATES.IDLE);
+    const greetingText = buildMedminiGreeting(readOnlyData?.profile);
+    setMessages([
+      {
+        id: makeMessageId('med'),
+        role: 'assistant',
+        text: greetingText,
+        action: null,
+        source: 'local',
+      },
+    ]);
+  }, [readOnlyData?.profile, stopAllAudioAndWork]);
+
+  const handlePoseComplete = useCallback((completedPose) => {
+    setPose((current) =>
+      current === completedPose ? MEDMINI_STATES.IDLE : current
+    );
+  }, []);
+
+  // Settle one-shot poses safely even when hero sprite playback is suppressed
+  // (collapsed hero on small screens/keyboard/disclosure or reduced motion).
+  useEffect(() => {
+    if (
+      pose !== MEDMINI_STATES.GREETING &&
+      pose !== MEDMINI_STATES.ACKNOWLEDGING
+    ) {
+      return undefined;
+    }
+    const timeoutMs = pose === MEDMINI_STATES.GREETING ? 2700 : 1900;
+    const settledPose = pose;
+    const timer = setTimeout(() => {
+      setPose((current) =>
+        current === settledPose ? MEDMINI_STATES.IDLE : current
+      );
+    }, timeoutMs);
+    return () => clearTimeout(timer);
+  }, [pose]);
+
+  const cancelPendingRequest = useCallback(() => {
+    if (!busy) return;
+    requestEpochRef.current += 1;
+    if (pendingTimerRef.current) {
+      pendingTimerRef.current();
+      pendingTimerRef.current = null;
+    }
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setBusy(false);
+    setPose(MEDMINI_STATES.ERROR);
+    setStatusNote('Cancelled');
+    setFeedback('Request cancelled.');
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.status === 'pending'
+          ? {
+              ...m,
+              status: 'cancelled',
+              text: 'Response cancelled.',
+            }
+          : m
+      )
+    );
+  }, [busy]);
+
+  const sendMessage = useCallback(
+    async (rawText) => {
+      const cleaned = String(rawText || '').trim();
+      if (!cleaned || busy || isListening || !snapshot.authorized) {
+        return;
+      }
+
+      stopSpokenReply();
+      setFeedback('');
+      setDisclosureVisible(false);
+      setStatusNote(null);
+
+      const userMsgId = makeMessageId('usr');
+      const pendingMsgId = makeMessageId('med_pending');
+
+      if (rawText === draft) {
+        setDraft('');
+      } else if (draft.trim() === cleaned) {
+        setDraft('');
+      }
+
+      setMessages((prev) => [
+        ...prev,
+        { id: userMsgId, role: 'user', text: cleaned },
+        { id: pendingMsgId, role: 'assistant', text: 'Thinking…', status: 'pending' },
+      ]);
+
+      setBusy(true);
+      setPose(MEDMINI_STATES.THINKING);
+
+      const epoch = requestEpochRef.current + 1;
+      requestEpochRef.current = epoch;
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      abortControllerRef.current = controller;
+
+      try {
+        const result = await generateMedminiReply({
+          query: cleaned,
+          snapshot,
+          lastTopic: lastTopicRef.current,
+          signal: controller?.signal,
+        });
+
+        if (requestEpochRef.current !== epoch) return;
+        // Short natural beat (no long scripted waits) so Thinking pose isn't skipped or stuck
+        await new Promise((resolve) => {
+          const timer = setTimeout(() => {
+            pendingTimerRef.current = null;
+            resolve(undefined);
+          }, 180);
+          pendingTimerRef.current = () => {
+            clearTimeout(timer);
+            resolve(undefined);
+          };
+        });
+
+        if (requestEpochRef.current !== epoch) {
+          return;
+        }
+
+        if (result?.topic) {
+          lastTopicRef.current = result.topic;
+        }
+
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === pendingMsgId
+              ? {
+                  id: makeMessageId('med'),
+                  role: 'assistant',
+                  text: result.text,
+                  action: result.action || null,
+                  source: result.source || 'local',
+                  status: 'complete',
+                }
+              : m
+          )
+        );
+        setBusy(false);
+        abortControllerRef.current = null;
+
+        if (readAloudRef.current && ttsSupported) {
+          speakIfEnabled(result.text);
+        } else {
+          setPose(MEDMINI_STATES.ACKNOWLEDGING);
+        }
+      } catch {
+        if (requestEpochRef.current !== epoch) return;
+        setBusy(false);
+        abortControllerRef.current = null;
+        setPose(MEDMINI_STATES.ERROR);
+        setStatusNote('Ready');
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === pendingMsgId
+              ? {
+                  id: makeMessageId('med_err'),
+                  role: 'assistant',
+                  text: 'Unable to check that right now. Please try again.',
+                  status: 'error',
+                  retryQuery: cleaned,
+                }
+              : m
+          )
+        );
+      }
+    },
+    [
+      busy,
+      draft,
+      isListening,
+      snapshot,
+      speakIfEnabled,
+      ttsSupported,
+    ]
+  );
+
+  const retryMessage = useCallback(
+    (msg) => {
+      if (!msg?.retryQuery || busy || isListening) return;
+      setMessages((prev) => prev.filter((item) => item.id !== msg.id));
+      sendMessage(msg.retryQuery);
+    },
+    [busy, isListening, sendMessage]
+  );
+
+  const toggleReadAloud = useCallback(() => {
+    if (!ttsSupported) {
+      setFeedback('Speech playback is unavailable on this device or browser.');
+      return;
+    }
+
+    // The latest preference also applies to replies already being generated.
+    const next = !readAloudRef.current;
+    readAloudRef.current = next;
+    setReadAloudEnabled(next);
+    if (!next) {
+      stopSpokenReply();
+      if (!isListening) setFeedback('');
+      if (!busy && !isListening) setPose(MEDMINI_STATES.IDLE);
+      return;
+    }
+    if (busy || isListening || disclosureVisible) return;
+    setFeedback(Platform.OS === 'ios'
+      ? 'No sound? Turn off Silent Mode and check the audio output.'
+      : '');
+    const latest = [...messages].reverse().find(
+      (m) => m.role === 'assistant' && (!m.status || m.status === 'complete')
+    );
+    if (latest?.text) speakIfEnabled(latest.text);
+  }, [busy, disclosureVisible, isListening, messages, speakIfEnabled, ttsSupported]);
+
+  const beginDictation = useCallback(async () => {
+    if (busy || isListening) return;
+    setDisclosureVisible(false);
+    stopSpokenReply();
+    preDictationDraftRef.current = draft;
+
+    const sessionCtrl = await startVoiceDictation({
+      initialDraft: draft,
+      onStart: () => {
+        setIsListening(true);
+        setPose(MEDMINI_STATES.LISTENING);
+        setStatusNote(null);
+        setFeedback('Listening… Tap Microphone to stop or Cancel.');
+      },
+      onInterimText: (combined) => {
+        setDraft(combined);
+      },
+      onComplete: ({ cancelled, finalText, feedback: completionMsg }) => {
+        dictationRef.current = null;
+        setIsListening(false);
+        setDraft(cancelled ? preDictationDraftRef.current : finalText);
+        setPose(MEDMINI_STATES.IDLE);
+        setStatusNote(null);
+        setFeedback(completionMsg || '');
+      },
+      onError: (errMsg) => {
+        dictationRef.current = null;
+        setIsListening(false);
+        setPose(MEDMINI_STATES.ERROR);
+        setStatusNote('Voice off');
+        setFeedback(errMsg);
+      },
+    });
+
+    if (sessionCtrl) {
+      dictationRef.current = sessionCtrl;
+    }
+  }, [busy, draft, isListening]);
+
+  const handleMicPress = useCallback(() => {
+    if (busy) return;
+    if (isListening && dictationRef.current) {
+      dictationRef.current.stop();
+      return;
+    }
+    if (!voiceCaps.available) {
+      setFeedback(voiceCaps.unavailableMessage);
+      return;
+    }
+    if (!disclosureAcceptedRef.current) {
+      stopSpokenReply();
+      setPose(MEDMINI_STATES.IDLE);
+      Keyboard.dismiss();
+      setDisclosureVisible(true);
+      return;
+    }
+    beginDictation();
+  }, [beginDictation, busy, isListening, voiceCaps]);
+
+  const confirmDisclosureAndListen = useCallback(() => {
+    disclosureAcceptedRef.current = true;
+    beginDictation();
+  }, [beginDictation]);
+
+  const cancelDictation = useCallback(() => {
+    setDisclosureVisible(false);
+    if (dictationRef.current) {
+      dictationRef.current.abort();
+      dictationRef.current = null;
+    }
+    setIsListening(false);
+    setPose(MEDMINI_STATES.IDLE);
+    setStatusNote(null);
+    setFeedback('Voice dictation cancelled.');
+  }, []);
+
+  const handleActionTap = useCallback(
+    (actionType) => {
+      const resolution = resolveMedminiNavigationAction(actionType, {
+        session: readOnlyData?.session,
+        authSession: readOnlyData?.authSession,
+      });
+
+      if (!resolution.allowed) {
+        setFeedback(resolution.reason);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: makeMessageId('med_info'),
+            role: 'assistant',
+            text: resolution.reason,
+            action: null,
+            source: 'local',
+          },
+        ]);
+        return;
+      }
+
+      closeChat();
+      try {
+        if (resolution.targetType === 'TAB' && navigation?.navigate) {
+          navigation.navigate(resolution.tabScreen, resolution.params);
+        } else if (resolution.targetType === 'STACK' && navigation?.navigate) {
+          navigation.navigate(resolution.stackScreen, resolution.params);
+        }
+      } catch {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: makeMessageId('med_nav_fallback'),
+            role: 'assistant',
+            text: `Couldn’t open that view automatically. ${resolution.manualHint}`,
+            action: null,
+            source: 'local',
+          },
+        ]);
+      }
+    },
+    [closeChat, navigation, readOnlyData?.authSession, readOnlyData?.session]
+  );
+
+  const launcherVisible = Boolean(
+    snapshot.authorized &&
+      isTabShellFocused &&
+      !chatOpen &&
+      !hasBlockingOverlay &&
+      !keyboardVisible
+  );
+
+  const value = {
+    chatOpen,
+    launcherVisible,
+    pose,
+    statusLabel: getMedminiStatusLabel(pose, statusNote),
+    messages,
+    draft,
+    setDraft,
+    busy,
+    isListening,
+    readAloudEnabled,
+    ttsSupported,
+    voiceCaps,
+    disclosureVisible,
+    feedback,
+    keyboardVisible,
+    authorized: snapshot.authorized,
+    openChat,
+    closeChat,
+    clearHistory,
+    sendMessage,
+    retryMessage,
+    cancelPendingRequest,
+    handlePoseComplete,
+    toggleReadAloud,
+    handleMicPress,
+    confirmDisclosureAndListen,
+    cancelDictation,
+    dismissDisclosure: () => setDisclosureVisible(false),
+    handleActionTap,
+  };
+
+  return <MedminiContext.Provider value={value}>{children}</MedminiContext.Provider>;
+}
+
+export function useMedmini() {
+  const ctx = useContext(MedminiContext);
+  if (!ctx) {
+    throw new Error('useMedmini must be used within MedminiProvider');
+  }
+  return ctx;
+}

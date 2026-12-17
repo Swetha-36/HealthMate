@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 import {
   AlertTriangle,
   Calendar,
@@ -20,7 +21,8 @@ import {
   Users,
   Video,
 } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { isVisualDepthEnabled } from '../constants/featureFlags';
+import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { medicineService } from '../services/medicineService';
 import { appointmentService } from '../services/appointmentService';
@@ -55,6 +57,7 @@ export default function HomeScreen({ navigation }) {
   const [snoozeDose, setSnoozeDose] = useState(null);
   const [selectedAppt, setSelectedAppt] = useState(null);
   const [deleteApptId, setDeleteApptId] = useState(null);
+  const depthEnabled = isVisualDepthEnabled();
 
   const activeMedicines = medicines.filter((m) => m.status === 'Active');
   const takenTodayCount = todaySchedule.filter((d) => d.status === 'Taken').length;
@@ -163,48 +166,95 @@ export default function HomeScreen({ navigation }) {
             actionLabel="Adherence"
             onActionPress={() => navigation.navigate('MedicineHistory')}
           />
-          <View style={styles.overviewStrip}>
-            <View style={styles.metricsRow}>
-              <HealthMetric
-                label="Active Meds"
-                value={activeMedicines.length}
-                accentColor={COLORS.textOnDark}
-                labelColor={COLORS.textMutedOnDark}
-                dividerColor={COLORS.navyMuted}
-                showDivider
-              />
-              <HealthMetric
-                label="Today's Doses"
-                value={todaySchedule.length}
-                accentColor={COLORS.textOnDark}
-                labelColor={COLORS.textMutedOnDark}
-                dividerColor={COLORS.navyMuted}
-                showDivider
-              />
-              <HealthMetric
-                label="Taken"
-                value={takenTodayCount}
-                accentColor={COLORS.tealProgress}
-                labelColor={COLORS.textMutedOnDark}
-                dividerColor={COLORS.navyMuted}
-                showDivider
-              />
-              <HealthMetric
-                label="Pending"
-                value={pendingTodayCount}
-                accentColor={pendingTodayCount > 0 ? COLORS.warningBg : COLORS.textMutedOnDark}
-                labelColor={COLORS.textMutedOnDark}
-              />
-            </View>
-            <View style={styles.progressTrackWrap}>
-              <View style={styles.progressTrack}>
+          <View style={[styles.overviewStack, depthEnabled && styles.overviewStackDepth]}>
+            {depthEnabled ? (
+              <>
                 <View
-                  style={[styles.progressFill, { width: `${progressPct}%` }]}
+                  pointerEvents="none"
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  style={styles.overviewPlateMint}
+                />
+                <View
+                  pointerEvents="none"
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  style={styles.overviewPlateTeal}
+                />
+              </>
+            ) : null}
+            <View style={[styles.overviewStrip, depthEnabled && LAYER_STYLES.overview]}>
+              {depthEnabled ? (
+                <View
+                  pointerEvents="none"
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  style={styles.overviewWaveClip}
+                >
+                  <Svg width="100%" height="100%" viewBox="0 0 360 140" preserveAspectRatio="none">
+                    <Path
+                      d="M 40 148 Q 185 112 248 122 T 376 52"
+                      fill="none"
+                      stroke={COLORS.overviewWave}
+                      strokeWidth="1.2"
+                    />
+                    <Path
+                      d="M 55 156 Q 192 124 252 132 T 380 66"
+                      fill="none"
+                      stroke={COLORS.overviewWave}
+                      strokeWidth="1.1"
+                    />
+                    <Path
+                      d="M 70 164 Q 198 136 256 142 T 384 80"
+                      fill="none"
+                      stroke={COLORS.overviewWave}
+                      strokeWidth="1"
+                    />
+                  </Svg>
+                </View>
+              ) : null}
+              <View style={styles.metricsRow}>
+                <HealthMetric
+                  label="Active Meds"
+                  value={activeMedicines.length}
+                  accentColor={COLORS.textOnDark}
+                  labelColor={COLORS.textMutedOnDark}
+                  dividerColor={COLORS.navyMuted}
+                  showDivider
+                />
+                <HealthMetric
+                  label="Today's Doses"
+                  value={todaySchedule.length}
+                  accentColor={COLORS.textOnDark}
+                  labelColor={COLORS.textMutedOnDark}
+                  dividerColor={COLORS.navyMuted}
+                  showDivider
+                />
+                <HealthMetric
+                  label="Taken"
+                  value={takenTodayCount}
+                  accentColor={COLORS.tealProgress}
+                  labelColor={COLORS.textMutedOnDark}
+                  dividerColor={COLORS.navyMuted}
+                  showDivider
+                />
+                <HealthMetric
+                  label="Pending"
+                  value={pendingTodayCount}
+                  accentColor={pendingTodayCount > 0 ? COLORS.warningBg : COLORS.textMutedOnDark}
+                  labelColor={COLORS.textMutedOnDark}
                 />
               </View>
-              <Text style={styles.progressLabel}>
-                {progressPct}% of today&apos;s schedule completed
-              </Text>
+              <View style={styles.progressTrackWrap}>
+                <View style={styles.progressTrack}>
+                  <View
+                    style={[styles.progressFill, { width: `${progressPct}%` }]}
+                  />
+                </View>
+                <Text style={styles.progressLabel}>
+                  {progressPct}% of today&apos;s schedule completed
+                </Text>
+              </View>
             </View>
           </View>
         </View>
@@ -225,9 +275,9 @@ export default function HomeScreen({ navigation }) {
             onPress={() => navigation.navigate('FamilyHub')}
             accessibilityRole="button"
             accessibilityLabel="Open Family Hub"
-            style={styles.familyHubBanner}
+            style={[styles.familyHubBanner, depthEnabled && LAYER_STYLES.card]}
           >
-            <View style={styles.familyHubIcon}>
+            <View style={[styles.familyHubIcon, depthEnabled && LAYER_STYLES.tileMint]}>
               <Users size={18} color={COLORS.primary} />
             </View>
             <View style={styles.familyHubBody}>
@@ -237,7 +287,7 @@ export default function HomeScreen({ navigation }) {
                 {familySnapshot?.summary?.alertsCount || 0} care alerts
               </Text>
             </View>
-            <View style={styles.apptActionPill}>
+            <View style={[styles.apptActionPill, depthEnabled && LAYER_STYLES.btnSoftMint]}>
               <Text style={styles.apptActionText}>Open</Text>
               <ChevronRight size={14} color={COLORS.primary} />
             </View>
@@ -301,7 +351,7 @@ export default function HomeScreen({ navigation }) {
               onAction={() => navigation.navigate('Appointments', { openAdd: true })}
             />
           ) : (
-            <View style={styles.apptListCard}>
+            <View style={[styles.apptListCard, depthEnabled && LAYER_STYLES.card]}>
               {upcomingAppointments.map((appt, index) => {
                 const isVideo = appt.consultationType === 'Video';
                 const videoStatus = appointmentService.isVideoJoinEligible(appt);
@@ -371,9 +421,15 @@ export default function HomeScreen({ navigation }) {
             actionLabel="Edit Profile"
             onActionPress={() => navigation.navigate('EditProfile')}
           />
-          <View style={styles.snapshotPanel}>
+          <View style={[styles.snapshotPanel, depthEnabled && LAYER_STYLES.card]}>
             <View style={styles.snapshotRow}>
-              <View style={[styles.snapshotIcon, { backgroundColor: COLORS.dangerBg }]}>
+              <View
+                style={[
+                  styles.snapshotIcon,
+                  { backgroundColor: COLORS.dangerBg },
+                  depthEnabled && LAYER_STYLES.tileDanger,
+                ]}
+              >
                 <Droplet size={17} color={COLORS.danger} />
               </View>
               <View style={styles.snapshotBody}>
@@ -387,7 +443,13 @@ export default function HomeScreen({ navigation }) {
             <View style={styles.hairline} />
 
             <View style={styles.snapshotRow}>
-              <View style={[styles.snapshotIcon, { backgroundColor: COLORS.warningBg }]}>
+              <View
+                style={[
+                  styles.snapshotIcon,
+                  { backgroundColor: COLORS.warningBg },
+                  depthEnabled && LAYER_STYLES.cardSubtle,
+                ]}
+              >
                 <AlertTriangle size={17} color={COLORS.warningText} />
               </View>
               <View style={styles.snapshotBody}>
@@ -401,7 +463,13 @@ export default function HomeScreen({ navigation }) {
             <View style={styles.hairline} />
 
             <View style={styles.snapshotRow}>
-              <View style={[styles.snapshotIcon, { backgroundColor: COLORS.primaryLight }]}>
+              <View
+                style={[
+                  styles.snapshotIcon,
+                  { backgroundColor: COLORS.primaryLight },
+                  depthEnabled && LAYER_STYLES.tileMint,
+                ]}
+              >
                 <HeartPulse size={17} color={COLORS.primary} />
               </View>
               <View style={styles.snapshotBody}>
@@ -493,7 +561,7 @@ export default function HomeScreen({ navigation }) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.background,
   },
   scrollView: {
     flex: 1,
@@ -506,13 +574,44 @@ const styles = StyleSheet.create({
   section: {
     marginBottom: SPACING.xl,
   },
+  overviewStack: {
+    position: 'relative',
+  },
+  overviewStackDepth: {
+    marginBottom: 12,
+  },
+  overviewPlateMint: {
+    position: 'absolute',
+    left: '8%',
+    right: '8%',
+    top: 16,
+    bottom: -11,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.overviewPlateMint,
+  },
+  overviewPlateTeal: {
+    position: 'absolute',
+    left: '4%',
+    right: '4%',
+    top: 10,
+    bottom: -6,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.overviewPlateTeal,
+    ...SHADOWS.subtle,
+  },
   overviewStrip: {
+    position: 'relative',
     backgroundColor: COLORS.navyPrimary,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: COLORS.navyPrimary,
     padding: SPACING.md,
     ...SHADOWS.card,
+  },
+  overviewWaveClip: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: RADIUS.lg,
+    overflow: 'hidden',
   },
   metricsRow: {
     flexDirection: 'row',

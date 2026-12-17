@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { X } from 'lucide-react-native';
 import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { useRegisterOverlayBlocker } from '../../utils/launcherVisibility';
 import PrimaryButton from '../common/PrimaryButton';
 import SecondaryButton from '../common/SecondaryButton';
 import ChipSelector from '../common/ChipSelector';
@@ -44,6 +45,7 @@ export default function FilterSortModal({
   onApply,
   onReset,
 }) {
+  useRegisterOverlayBlocker(Boolean(visible), 'filter_sort_modal');
   if (!visible) return null;
 
   return (

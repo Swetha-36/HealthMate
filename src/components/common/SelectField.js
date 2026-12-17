@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Check, ChevronDown } from 'lucide-react-native';
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { useRegisterOverlayBlocker } from '../../utils/launcherVisibility';
 
 export default function SelectField({
   label,
@@ -20,6 +21,7 @@ export default function SelectField({
   error,
 }) {
   const [open, setOpen] = useState(false);
+  useRegisterOverlayBlocker(open, 'select_field_modal');
 
   return (
     <View style={styles.wrapper}>

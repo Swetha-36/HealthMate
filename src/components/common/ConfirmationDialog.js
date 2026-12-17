@@ -1,6 +1,8 @@
 import React from 'react';
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { useRegisterOverlayBlocker } from '../../utils/launcherVisibility';
 import PrimaryButton from './PrimaryButton';
 import SecondaryButton from './SecondaryButton';
 
@@ -15,6 +17,9 @@ export default function ConfirmationDialog({
   onCancel,
   loading = false,
 }) {
+  const depthEnabled = isVisualDepthEnabled();
+  useRegisterOverlayBlocker(Boolean(visible), 'confirmation_dialog');
+
   return (
     <Modal
       visible={visible}
@@ -28,7 +33,7 @@ export default function ConfirmationDialog({
           activeOpacity={1}
           onPress={onCancel}
         />
-        <View style={styles.dialog}>
+        <View style={[styles.dialog, depthEnabled && LAYER_STYLES.card]}>
           <Text style={TYPOGRAPHY.h2}>{title}</Text>
           <Text style={styles.message}>{message}</Text>
           <View style={styles.actions}>

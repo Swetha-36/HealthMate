@@ -26,11 +26,13 @@ import {
   Stethoscope,
   X,
 } from 'lucide-react-native';
+import { isVisualDepthEnabled } from '../constants/featureFlags';
 import { DEMO_RECORD_PRESET } from '../constants/demoData';
 import {
   COLORS,
   DOCUMENT_CATEGORIES,
   ICON_SIZES,
+  LAYER_STYLES,
   RADIUS,
   SHADOWS,
   SPACING,
@@ -39,6 +41,7 @@ import {
 import { useAppData } from '../hooks/useAppData';
 import { documentService } from '../services/documentService';
 import { formatTimestamp } from '../utils/dateUtils';
+import { useRegisterOverlayBlocker } from '../utils/launcherVisibility';
 import AppHeader from '../components/common/AppHeader';
 import SearchBar from '../components/common/SearchBar';
 import DocumentCard from '../components/records/DocumentCard';
@@ -73,6 +76,9 @@ export default function HealthRecordsScreen({ route, navigation }) {
   // Preview & delete state
   const [previewDoc, setPreviewDoc] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const depthEnabled = isVisualDepthEnabled();
+
+  useRegisterOverlayBlocker(uploadVisible || Boolean(previewDoc), 'records_modal');
 
   useEffect(() => {
     if (route?.params?.openUpload) {
@@ -227,7 +233,7 @@ export default function HealthRecordsScreen({ route, navigation }) {
         rightAction={
           <TouchableOpacity
             onPress={() => setUploadVisible(true)}
-            style={styles.uploadHeaderBtn}
+            style={[styles.uploadHeaderBtn, depthEnabled && LAYER_STYLES.btnPrimary]}
             accessibilityRole="button"
           >
             <Plus size={ICON_SIZES.sm + 1} color={COLORS.textInverse} />
@@ -256,7 +262,7 @@ export default function HealthRecordsScreen({ route, navigation }) {
               onPress={() =>
                 setSortOrder((prev) => (prev === 'newest' ? 'oldest' : 'newest'))
               }
-              style={styles.sortBtn}
+              style={[styles.sortBtn, depthEnabled && LAYER_STYLES.cardSubtle]}
               accessibilityRole="button"
               accessibilityLabel={`Sort by date: ${sortOrder}`}
             >
@@ -278,7 +284,12 @@ export default function HealthRecordsScreen({ route, navigation }) {
                 <TouchableOpacity
                   key={cat}
                   onPress={() => setCategoryFilter(cat)}
-                  style={[styles.filterChip, active && styles.filterChipActive]}
+                  style={[
+                    styles.filterChip,
+                    depthEnabled && LAYER_STYLES.cardSubtle,
+                    active && styles.filterChipActive,
+                    active && depthEnabled && LAYER_STYLES.btnPrimary,
+                  ]}
                 >
                   <Text
                     style={[

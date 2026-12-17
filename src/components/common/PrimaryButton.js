@@ -1,7 +1,9 @@
 import React from 'react';
 import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { COLORS, RADIUS, SPACING } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, LAYER_STYLES, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { usePressMotion } from '../../utils/motion';
 
 export default function PrimaryButton({
   title,
@@ -16,25 +18,31 @@ export default function PrimaryButton({
   textStyle,
 }) {
   const reduceMotion = useReducedMotion();
-  const [scale] = React.useState(() => new Animated.Value(1));
+  const depthEnabled = isVisualDepthEnabled();
   const isDisabled = disabled || loading;
+  const { animatedStyle, onPressIn, onPressOut } = usePressMotion({
+    reduceMotion,
+    disabled: isDisabled,
+    pressScale: 0.985,
+    pressTranslateY: depthEnabled ? 1.5 : 0,
+  });
 
-  const animateTo = (val) => {
-    if (reduceMotion) return;
-    Animated.spring(scale, {
-      toValue: val,
-      useNativeDriver: true,
-      speed: 28,
-      bounciness: 0,
-    }).start();
-  };
+  const depthStyle = !depthEnabled
+    ? null
+    : isDisabled
+      ? styles.disabledDepth
+      : danger
+        ? LAYER_STYLES.btnDanger
+        : structural
+          ? LAYER_STYLES.btnStructural
+          : LAYER_STYLES.btnPrimary;
 
   return (
-    <Animated.View style={[{ transform: [{ scale }] }, style]}>
+    <Animated.View style={[animatedStyle, style]}>
       <Pressable
         onPress={onPress}
-        onPressIn={() => animateTo(0.98)}
-        onPressOut={() => animateTo(1)}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
         disabled={isDisabled}
         accessibilityRole="button"
         accessibilityLabel={title}
@@ -42,6 +50,7 @@ export default function PrimaryButton({
           styles.base,
           size === 'sm' ? styles.sm : styles.md,
           danger ? styles.danger : structural ? styles.structural : styles.primary,
+          depthEnabled && depthStyle,
           pressed &&
             !isDisabled &&
             (danger
@@ -49,6 +58,7 @@ export default function PrimaryButton({
               : structural
                 ? styles.structuralPressed
                 : styles.primaryPressed),
+          pressed && !isDisabled && depthEnabled && styles.depthPressed,
           isDisabled && styles.disabled,
         ]}
       >
@@ -113,6 +123,16 @@ const styles = StyleSheet.create({
   },
   disabled: {
     backgroundColor: COLORS.disabledBg,
+  },
+  disabledDepth: {
+    borderTopWidth: 1.5,
+    borderTopColor: COLORS.disabledBg,
+    borderBottomWidth: 3,
+    borderBottomColor: COLORS.disabledBg,
+  },
+  depthPressed: {
+    borderTopColor: 'transparent',
+    ...SHADOWS.subtle,
   },
   labelDisabled: {
     color: COLORS.disabledText,

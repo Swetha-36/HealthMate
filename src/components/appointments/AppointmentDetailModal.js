@@ -17,6 +17,7 @@ import {
 import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import { appointmentService } from '../../services/appointmentService';
 import { formatDisplayDate, formatTime12h } from '../../utils/dateUtils';
+import { useRegisterOverlayBlocker } from '../../utils/launcherVisibility';
 import StatusBadge from '../common/StatusBadge';
 import DoctorAvatar from './DoctorAvatar';
 import PrimaryButton from '../common/PrimaryButton';
@@ -33,6 +34,7 @@ export default function AppointmentDetailModal({
   onMarkCancelled,
   onDelete,
 }) {
+  useRegisterOverlayBlocker(Boolean(visible && appointment), 'appt_detail_modal');
   if (!appointment) return null;
 
   const isVideo = appointment.consultationType === 'Video';

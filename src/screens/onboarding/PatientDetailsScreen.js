@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Activity, MapPin, Phone, Sparkles, User } from 'lucide-react-native';
 import { BLOOD_GROUPS, COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import { DEMO_CREDENTIALS, DEMO_PROFILE_TEMPLATE } from '../../constants/demoData';
-import { profileService } from '../../services/profileService';
+import { useAppData } from '../../hooks/useAppData';
 import Button from '../../components/common/Button';
 import InputField from '../../components/common/InputField';
 import ChipSelector from '../../components/common/ChipSelector';
@@ -60,6 +60,7 @@ function buildDefaultPatientForm(routeFullName = '') {
 }
 
 export default function PatientDetailsScreen({ navigation, route }) {
+  const { signIn } = useAppData();
   const [form, setForm] = useState(() => buildDefaultPatientForm(route.params?.fullName || ''));
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
@@ -90,7 +91,7 @@ export default function PatientDetailsScreen({ navigation, route }) {
       return;
     }
 
-    await profileService.signIn({
+    await signIn({
       email: DEMO_CREDENTIALS.email,
       password: DEMO_CREDENTIALS.password,
       rememberMe: true,
@@ -167,7 +168,7 @@ export default function PatientDetailsScreen({ navigation, route }) {
               variant="outline"
               size="sm"
               onPress={async () => {
-                await profileService.signIn({
+                await signIn({
                   email: DEMO_CREDENTIALS.email,
                   password: DEMO_CREDENTIALS.password,
                   rememberMe: true,
