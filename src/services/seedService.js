@@ -2,6 +2,7 @@ import { isRemoteEnabled } from './apiClient';
 import { STORAGE_KEYS, storageService } from './storageService';
 import { addDays, calculateAge, pad2, toLocalDateString } from '../utils/dateUtils';
 import { notificationService } from './notificationService';
+import { familyService } from './familyService';
 import { DEMO_CREDENTIALS } from '../constants/demoData';
 
 function getUpcomingVideoTimeToday() {
@@ -79,7 +80,7 @@ export function buildSampleDoctors() {
       id: 'doc_helena_carter',
       fullName: 'Dr. Helena Carter',
       photoUrl: null,
-      avatarTone: '#245C4D',
+      avatarTone: '#087F73',
       qualifications: 'MD, FACP, MBBS',
       registrationNumber: 'IL-MED-482910',
       registrationCouncil: 'State Medical Board of Illinois',
@@ -145,7 +146,7 @@ export function buildSampleDoctors() {
       id: 'doc_marcus_patel',
       fullName: 'Dr. Marcus Patel',
       photoUrl: null,
-      avatarTone: '#1E5266',
+      avatarTone: '#142B4A',
       qualifications: 'MD, FACC, DM (Cardiology)',
       registrationNumber: 'IL-MED-391044',
       registrationCouncil: 'American Board of Internal Medicine',
@@ -209,7 +210,7 @@ export function buildSampleDoctors() {
       id: 'doc_elena_rostova',
       fullName: 'Dr. Elena Rostova',
       photoUrl: null,
-      avatarTone: '#3B5949',
+      avatarTone: '#0E6B61',
       qualifications: 'MD, PhD, FAAN',
       registrationNumber: 'IL-MED-519823',
       registrationCouncil: 'State Medical Board of Illinois',
@@ -267,7 +268,7 @@ export function buildSampleDoctors() {
       id: 'doc_priya_nair',
       fullName: 'Dr. Priya Nair',
       photoUrl: null,
-      avatarTone: '#6B4E71',
+      avatarTone: '#203247',
       qualifications: 'MD, FAAD, MBBS',
       registrationNumber: 'IL-MED-642190',
       registrationCouncil: 'American Board of Dermatology',
@@ -325,7 +326,7 @@ export function buildSampleDoctors() {
       id: 'doc_clara_gomez',
       fullName: 'Dr. Clara Gomez',
       photoUrl: null,
-      avatarTone: '#2E6B5E',
+      avatarTone: '#0B5E55',
       qualifications: 'MD, ABO',
       registrationNumber: 'IL-MED-448102',
       registrationCouncil: 'American Board of Ophthalmology',
@@ -382,7 +383,7 @@ export function buildSampleDoctors() {
       id: 'doc_samuel_okoro',
       fullName: 'Dr. Samuel Okoro',
       photoUrl: null,
-      avatarTone: '#385A7C',
+      avatarTone: '#1E3A5F',
       qualifications: 'MD, FCCP, MBBS',
       registrationNumber: 'IL-MED-580312',
       registrationCouncil: 'State Medical Board of Illinois',
@@ -439,7 +440,7 @@ export function buildSampleDoctors() {
       id: 'doc_david_chen',
       fullName: 'Dr. David Chen',
       photoUrl: null,
-      avatarTone: '#526A40',
+      avatarTone: '#2B5B6C',
       qualifications: 'MD, FAAOS',
       registrationNumber: 'IL-MED-307419',
       registrationCouncil: 'American Board of Orthopaedic Surgery',
@@ -496,7 +497,7 @@ export function buildSampleDoctors() {
       id: 'doc_amara_vance',
       fullName: 'Dr. Amara Brooks',
       photoUrl: null,
-      avatarTone: '#245C4D',
+      avatarTone: '#087F73',
       qualifications: 'MD, MPH',
       registrationNumber: 'IL-MED-710294',
       registrationCouncil: 'American Board of Family Medicine',
@@ -1053,6 +1054,7 @@ export async function ensureSeedData() {
   await storageService.setItem(STORAGE_KEYS.DOCTORS, buildSampleDoctors());
   await storageService.setItem(STORAGE_KEYS.DOCTORS_SEEDED, true);
   await storageService.setItem(STORAGE_KEYS.INITIALIZED, true);
+  await familyService.ensureInitialized();
 
   const perm = await notificationService.getPermissionStatus();
   if (perm.granted) {
@@ -1075,7 +1077,13 @@ export async function resetDemoData() {
       await notificationService.cancelScheduledNotifications(med.notificationIds);
     }
   }
-  await storageService.removeItem(STORAGE_KEYS.INITIALIZED);
+  await Promise.all([
+    storageService.removeItem(STORAGE_KEYS.INITIALIZED),
+    storageService.removeItem(STORAGE_KEYS.FAMILY),
+    storageService.removeItem(STORAGE_KEYS.FAMILY_MEMBERS),
+    storageService.removeItem(STORAGE_KEYS.PATIENT_PROFILES),
+    storageService.removeItem(STORAGE_KEYS.FAMILY_PERMISSIONS),
+  ]);
   await ensureSeedData();
   return true;
 }

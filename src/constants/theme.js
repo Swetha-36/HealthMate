@@ -4,44 +4,90 @@ import { Platform } from 'react-native';
  * MediConnect Clinical Editorial + Modern Minimalism Design System
  */
 export const COLORS = {
-  // Primary & Accent Brand Palette
-  primary: '#245C4D',       // Forest green
-  primaryDark: '#194237',
-  primaryLight: '#E7EFEA',
-  primarySoft: '#F1F6F3',
+  // Primary Brand — Deep Navy
+  navyPrimary: '#112444',
+  navyDark: '#0C1C37',
+  navySecondary: '#263F62',
+  navyMuted: '#344967',
+  navySoft: '#E8EEF5',
 
-  secondary: '#A8C4B5',     // Muted sage
-  secondaryDark: '#3E6E5D',
-  secondaryLight: '#EDF3F0',
+  // Primary Interaction — Deep Teal & Soft Mint
+  primary: '#006E66',
+  primaryDark: '#00564F',
+  primaryPressed: '#005C55',
+  primaryLight: '#DFF6F1',
+  primarySoft: '#EFFAF7',
+
+  secondary: '#00968A',
+  secondaryDark: '#005E56',
+  secondaryLight: '#EFFAF7',
+  tealSecondary: '#00877D',
+  tealProgress: '#55E2C8',
+  tealOnDark: '#B9EAE4',
+  mintSoft: '#F3FBF9',
+  mintBorder: '#B9E4DC',
+
+  // Emergency & Critical — Vital Pink
+  pinkBrand: '#EA204E',
+  pinkPressed: '#920F35',
+  pinkLight: '#FFF5F7',
+  pinkBorder: '#F5C9D4',
+  pinkOnDark: '#FF809C',
 
   // Surfaces
-  background: '#F7F8F5',    // Warm off-white
-  surface: '#FFFFFF',       // Pure white
-  surfaceSubtle: '#F1F3EE', // Hairline inset surface
-  surfaceMuted: '#EAECE7',
+  background: '#F4F8FA',
+  surface: '#FFFFFF',
+  surfaceSubtle: '#F8FAFC',
+  surfaceMuted: '#EDF2F6',
+  surfaceElevated: '#FFFFFF',
+  surfaceDark: '#112444',
 
   // Typography
-  textPrimary: '#202D29',   // Dark charcoal
-  textSecondary: '#4F5C57',
-  textMuted: '#78847F',     // Muted grey
+  textPrimary: '#112444',
+  textSecondary: '#50617A',
+  textMuted: '#607089',
   textInverse: '#FFFFFF',
+  textLink: '#006E66',
+  textSuccess: '#005E56',
+  textDanger: '#B31340',
+  textDisabled: '#8795A8',
+  textOnDark: '#FFFFFF',
+  textMutedOnDark: '#D5E5EF',
 
   // Borders & Dividers
-  border: '#DFE4DC',
-  borderLight: '#ECEFE9',
+  border: '#DCE8EB',
+  borderLight: '#E6EEF2',
+  borderMuted: '#EDF2F6',
+  borderActive: '#006E66',
+  borderFocus: '#006E66',
+  borderDanger: '#B31340',
+  controlBorder: '#74869A',
 
   // Semantic Clinical Status Colors
-  success: '#245C4D',
-  successBg: '#E7EFEA',
-  warning: '#D49B45',       // Soft warning amber
-  warningText: '#946519',
-  warningBg: '#FBF4E6',
-  danger: '#C65C58',        // Critical red
-  dangerBg: '#FAECEB',
-  info: '#245C4D',
-  infoBg: '#E7EFEA',
-  neutral: '#78847F',
-  neutralBg: '#EFF1ED',
+  success: '#006E66',
+  successText: '#005E56',
+  successBg: '#DFF6F1',
+  warning: '#A46B16',
+  warningText: '#80500D',
+  warningBg: '#FFF4DA',
+  warningBorder: '#E8CF9E',
+  danger: '#B31340',
+  dangerText: '#B31340',
+  dangerBg: '#FFEDF1',
+  info: '#263F62',
+  infoText: '#263F62',
+  infoBg: '#E8EEF5',
+  neutral: '#607089',
+  neutralText: '#50617A',
+  neutralBg: '#EDF2F6',
+  disabled: '#8795A8',
+  disabledBg: '#E6ECF1',
+  disabledText: '#8795A8',
+  switchInactiveTrack: '#BCC9D4',
+
+  // Modals & Overlays
+  overlayNavy: 'rgba(17, 36, 68, 0.45)',
+  overlayNavyStrong: 'rgba(12, 28, 55, 0.55)',
 };
 
 export const SPACING = {
@@ -148,7 +194,7 @@ export const SHADOWS = {
   none: {},
   subtle: Platform.select({
     ios: {
-      shadowColor: '#202D29',
+      shadowColor: '#112444',
       shadowOffset: { width: 0, height: 1 },
       shadowOpacity: 0.04,
       shadowRadius: 4,
@@ -157,7 +203,7 @@ export const SHADOWS = {
       elevation: 1,
     },
     default: {
-      shadowColor: '#202D29',
+      shadowColor: '#112444',
       shadowOffset: { width: 0, height: 1 },
       shadowOpacity: 0.04,
       shadowRadius: 4,
@@ -165,7 +211,7 @@ export const SHADOWS = {
   }),
   card: Platform.select({
     ios: {
-      shadowColor: '#202D29',
+      shadowColor: '#112444',
       shadowOffset: { width: 0, height: 2 },
       shadowOpacity: 0.05,
       shadowRadius: 8,
@@ -174,7 +220,7 @@ export const SHADOWS = {
       elevation: 2,
     },
     default: {
-      shadowColor: '#202D29',
+      shadowColor: '#112444',
       shadowOffset: { width: 0, height: 2 },
       shadowOpacity: 0.05,
       shadowRadius: 8,
@@ -182,7 +228,7 @@ export const SHADOWS = {
   }),
   elevated: Platform.select({
     ios: {
-      shadowColor: '#202D29',
+      shadowColor: '#112444',
       shadowOffset: { width: 0, height: 6 },
       shadowOpacity: 0.09,
       shadowRadius: 16,
@@ -191,7 +237,7 @@ export const SHADOWS = {
       elevation: 5,
     },
     default: {
-      shadowColor: '#202D29',
+      shadowColor: '#112444',
       shadowOffset: { width: 0, height: 6 },
       shadowOpacity: 0.09,
       shadowRadius: 16,

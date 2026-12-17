@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import {
   Building2,
   CalendarClock,
@@ -11,14 +11,7 @@ import {
 import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import PrimaryButton from '../common/PrimaryButton';
 import SecondaryButton from '../common/SecondaryButton';
-
-function getInitials(name) {
-  if (!name) return 'DR';
-  const cleaned = name.replace(/^Dr\.?\s+/i, '').trim();
-  const parts = cleaned.split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
+import DoctorAvatar from './DoctorAvatar';
 
 export default function DoctorCard({
   doctor,
@@ -47,18 +40,13 @@ export default function DoctorCard({
     >
       {/* Top Row: Avatar, Identity, Rating */}
       <View style={styles.topRow}>
-        {doctor.photoUrl ? (
-          <Image source={{ uri: doctor.photoUrl }} style={styles.avatarImage} />
-        ) : (
-          <View
-            style={[
-              styles.avatarFallback,
-              { backgroundColor: doctor.avatarTone || COLORS.primary },
-            ]}
-          >
-            <Text style={styles.avatarInitials}>{getInitials(doctor.fullName)}</Text>
-          </View>
-        )}
+        <DoctorAvatar
+          doctorId={doctor.id}
+          name={doctor.fullName}
+          photoUrl={doctor.photoUrl}
+          size={58}
+          fallbackColor={doctor.avatarTone || COLORS.primary}
+        />
 
         <View style={styles.identityCol}>
           <View style={styles.nameRow}>
@@ -197,24 +185,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: SPACING.md,
-  },
-  avatarImage: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: COLORS.surfaceSubtle,
-  },
-  avatarFallback: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInitials: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: COLORS.textInverse,
   },
   identityCol: {
     flex: 1,

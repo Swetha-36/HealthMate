@@ -463,7 +463,7 @@ const styles = StyleSheet.create({
   },
   contactLabel: {
     ...TYPOGRAPHY.bodyMedium,
-    color: COLORS.primaryDark,
+    color: COLORS.navyPrimary,
     marginBottom: SPACING.md,
   },
   footer: {

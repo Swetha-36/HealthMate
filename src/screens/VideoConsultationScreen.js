@@ -33,6 +33,7 @@ import { appointmentService } from '../services/appointmentService';
 import { videoConsultationService } from '../services/videoConsultationService';
 import { formatDisplayDate, formatTime12h } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
+import DoctorAvatar from '../components/appointments/DoctorAvatar';
 import PrimaryButton from '../components/common/PrimaryButton';
 import SecondaryButton from '../components/common/SecondaryButton';
 import EmptyState from '../components/common/EmptyState';
@@ -310,9 +311,21 @@ export default function VideoConsultationScreen({ navigation, route }) {
           <View style={styles.stageSurface}>
             {inWaitingRoom ? (
               <View style={styles.waitingBody}>
-                <View style={styles.waitingIcon}>
-                  <ShieldCheck size={34} color={COLORS.primary} />
-                </View>
+                {role === 'doctor' ? (
+                  <View style={styles.waitingIcon}>
+                    <ShieldCheck size={34} color={COLORS.primary} />
+                  </View>
+                ) : (
+                  <DoctorAvatar
+                    doctorId={appointment.doctorId}
+                    name={appointment.doctorName}
+                    photoUrl={appointment.doctorPhotoUrl}
+
+                    size={68}
+
+                    style={{ marginBottom: 4 }}
+                  />
+                )}
                 <Text style={styles.waitingTitle}>
                   {role === 'doctor'
                     ? 'Ready to Admit Patient'
@@ -392,9 +405,20 @@ export default function VideoConsultationScreen({ navigation, route }) {
             ) : (
               <View style={styles.activeCallStage}>
                 <View style={styles.remoteParticipantBox}>
-                  <View style={styles.participantCircle}>
-                    <Video size={30} color={COLORS.textInverse} />
-                  </View>
+                  {role === 'doctor' ? (
+                    <View style={styles.participantCircle}>
+                      <Video size={30} color={COLORS.textInverse} />
+                    </View>
+                  ) : (
+                    <DoctorAvatar
+                      doctorId={appointment.doctorId}
+                      name={appointment.doctorName}
+                      photoUrl={appointment.doctorPhotoUrl}
+
+                      size={72}
+
+                    />
+                  )}
                   <Text style={styles.remoteName}>
                     {role === 'doctor'
                       ? appointment.patientName || 'Patient'
@@ -602,7 +626,7 @@ const styles = StyleSheet.create({
     gap: 10,
     backgroundColor: COLORS.warningBg,
     borderWidth: 1,
-    borderColor: '#EBD3A3',
+    borderColor: COLORS.warningBorder,
     borderRadius: RADIUS.md,
     padding: SPACING.md,
   },
@@ -714,7 +738,7 @@ const styles = StyleSheet.create({
   },
   activeCallStage: {
     minHeight: 260,
-    backgroundColor: '#19352E',
+    backgroundColor: COLORS.navyDark,
     borderRadius: RADIUS.lg,
     padding: SPACING.lg,
     justifyContent: 'center',
@@ -740,7 +764,7 @@ const styles = StyleSheet.create({
   },
   remoteSub: {
     fontSize: 12,
-    color: '#D5E5DE',
+    color: COLORS.textMutedOnDark,
     textAlign: 'center',
     maxWidth: 320,
   },
@@ -763,7 +787,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 12,
     bottom: 12,
-    backgroundColor: 'rgba(32, 45, 41, 0.85)',
+    backgroundColor: 'rgba(12, 28, 55, 0.85)',
     borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.25)',

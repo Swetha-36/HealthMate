@@ -23,7 +23,7 @@ import {
 import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { medicineService } from '../services/medicineService';
-import { formatDisplayDate, formatTime12h } from '../utils/dateUtils';
+import { formatDisplayDate, formatTime12h, toLocalDateString } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
 import Card from '../components/common/Card';
 import StatusBadge from '../components/common/StatusBadge';
@@ -36,7 +36,10 @@ import SnoozeModal from '../components/medicines/SnoozeModal';
 export default function MedicineDetailsScreen({ navigation, route }) {
   const { medicines, todaySchedule, refreshAll } = useAppData();
   const medicineId = route?.params?.medicineId;
-  const medicine = medicines.find((m) => m.id === medicineId);
+  const primaryMed = medicines.find((m) => m.id === medicineId);
+  const [familyMed, setFamilyMed] = useState(null);
+  const [familyTodayDoses, setFamilyTodayDoses] = useState([]);
+  const medicine = primaryMed || familyMed;
 
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -45,15 +48,29 @@ export default function MedicineDetailsScreen({ navigation, route }) {
 
   useEffect(() => {
     let active = true;
-    if (medicineId) {
-      medicineService.getMedicineHistoryStats(medicineId, 14).then((res) => {
-        if (active) setHistoryStats(res);
-      });
+    async function loadDetails() {
+      if (!medicineId) return;
+      const resolved = primaryMed || (await medicineService.getMedicineById(medicineId));
+      if (!active) return;
+      if (!primaryMed) {
+        setFamilyMed(resolved);
+      }
+      if (resolved && resolved.patientId && resolved.patientId !== 'patient_primary') {
+        const sched = await medicineService.getScheduleForDate(toLocalDateString(new Date()), {
+          patientId: resolved.patientId,
+        });
+        if (active) {
+          setFamilyTodayDoses(sched.filter((d) => d.medicineId === resolved.id));
+        }
+      }
+      const statsRes = await medicineService.getMedicineHistoryStats(medicineId, 14);
+      if (active) setHistoryStats(statsRes);
     }
+    loadDetails();
     return () => {
       active = false;
     };
-  }, [medicineId, medicines, todaySchedule]);
+  }, [medicineId, primaryMed, medicines, todaySchedule]);
 
   if (!medicine) {
     return (
@@ -66,9 +83,10 @@ export default function MedicineDetailsScreen({ navigation, route }) {
     );
   }
 
-  const todaysDosesForMed = todaySchedule.filter(
-    (d) => d.medicineId === medicine.id
-  );
+  const todaysDosesForMed =
+    medicine.patientId && medicine.patientId !== 'patient_primary'
+      ? familyTodayDoses
+      : todaySchedule.filter((d) => d.medicineId === medicine.id);
   const isActive = medicine.status === 'Active';
 
   const handleToggleStatus = async () => {
@@ -90,6 +108,7 @@ export default function MedicineDetailsScreen({ navigation, route }) {
 
   const handleMarkDose = async (dose, status) => {
     await medicineService.recordDoseStatus({
+      patientId: medicine.patientId || 'patient_primary',
       medicineId: dose.medicineId,
       medicineName: dose.medicineName,
       dosage: dose.dosage,

@@ -43,6 +43,12 @@ export const API_ENDPOINTS = {
   AUTH_SESSION: '/auth/session',
   NOTIFICATIONS: '/notifications',
   EMERGENCY_CONSENT: '/emergency-card/consent',
+  FAMILY: '/family',
+  FAMILY_MEMBERS: '/family/members',
+  FAMILY_MEMBER_DETAIL: (id) => `/family/members/${id}`,
+  PATIENT_PROFILES: '/patients',
+  PATIENT_PROFILE_BY_ID: (id) => `/patients/${id}`,
+  PATIENT_ACCESS_PERMISSIONS: (patientId) => `/patients/${patientId}/access-permissions`,
 };
 
 let authToken = null;

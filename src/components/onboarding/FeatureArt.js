@@ -6,9 +6,9 @@ import { COLORS } from '../../constants/theme';
 function Backdrop() {
   return (
     <>
-      <Ellipse cx="120" cy="168" rx="78" ry="14" fill="#D7E7EF" />
+      <Ellipse cx="120" cy="168" rx="78" ry="14" fill={COLORS.primaryLight} />
       <Circle cx="120" cy="96" r="78" fill={COLORS.primaryLight} />
-      <Circle cx="120" cy="96" r="62" fill="#F7FBFC" />
+      <Circle cx="120" cy="96" r="62" fill={COLORS.primarySoft} />
     </>
   );
 }
@@ -35,8 +35,8 @@ function DoctorsArt() {
         fill="none"
       />
       <Circle cx="70" cy="48" r="4" fill={COLORS.secondary} />
-      <Circle cx="84" cy="42" r="4" fill="#F2C14E" />
-      <Circle cx="98" cy="46" r="4" fill="#F2C14E" />
+      <Circle cx="84" cy="42" r="4" fill={COLORS.secondary} />
+      <Circle cx="98" cy="46" r="4" fill={COLORS.navySecondary} />
     </>
   );
 }
@@ -64,7 +64,7 @@ function RecordsArt() {
       <Rect x="86" y="70" width="78" height="64" rx="10" fill={COLORS.surface} stroke={COLORS.primary} strokeWidth="3" />
       <Path d="M98 88h40M98 102h28M98 116h34" stroke={COLORS.border} strokeWidth="4" strokeLinecap="round" />
       <Rect x="68" y="84" width="28" height="36" rx="6" fill={COLORS.secondary} />
-      <Path d="M150 64c10 2 16 12 14 24-8 2-18-4-20-14 2-6 4-10 6-10z" fill="#F2C14E" />
+      <Path d="M150 64c10 2 16 12 14 24-8 2-18-4-20-14 2-6 4-10 6-10z" fill={COLORS.secondary} />
       <Path d="M156 74c4 6 2 12-2 14" stroke={COLORS.primaryDark} strokeWidth="2" fill="none" />
     </>
   );
@@ -81,7 +81,7 @@ function RemindersArt() {
       <Circle cx="120" cy="122" r="8" fill={COLORS.secondary} />
       <Rect x="112" y="46" width="16" height="8" rx="4" fill={COLORS.primaryDark} />
       <Rect x="154" y="96" width="36" height="16" rx="8" fill={COLORS.secondary} />
-      <Rect x="164" y="88" width="16" height="16" rx="8" fill="#F2C14E" />
+      <Rect x="164" y="88" width="16" height="16" rx="8" fill={COLORS.primary} />
     </>
   );
 }

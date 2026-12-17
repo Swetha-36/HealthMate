@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Bell,
   Calendar,
+  ChevronRight,
   Droplet,
   Edit3,
   HeartPulse,
@@ -17,6 +18,7 @@ import {
   Ruler,
   ShieldAlert,
   UserCheck,
+  Users,
   Weight,
 } from 'lucide-react-native';
 import { DEMO_CREDENTIALS } from '../constants/demoData';
@@ -41,7 +43,14 @@ function FieldRow({ icon, label, value, isLast = false }) {
 }
 
 export default function ProfileScreen({ navigation }) {
-  const { profile, preferences, updatePreferences, restoreDemoData, signOut } = useAppData();
+  const {
+    profile,
+    familySnapshot,
+    preferences,
+    updatePreferences,
+    restoreDemoData,
+    signOut,
+  } = useAppData();
 
   const handleRestoreDemo = () => {
     Alert.alert(
@@ -100,7 +109,9 @@ export default function ProfileScreen({ navigation }) {
               size={72}
             />
             <View style={styles.heroMeta}>
-              <Text style={TYPOGRAPHY.h1}>{profile?.fullName || 'Patient'}</Text>
+              <Text style={[TYPOGRAPHY.h1, { color: COLORS.textOnDark }]}>
+                {profile?.fullName || 'Patient'}
+              </Text>
               <Text style={styles.heroSub}>
                 {profile?.age !== null && profile?.age !== undefined
                   ? `${profile.age} years`
@@ -133,6 +144,26 @@ export default function ProfileScreen({ navigation }) {
             />
           </View>
         </View>
+
+        {/* Family Hub Shortcut */}
+        <TouchableOpacity
+          activeOpacity={0.82}
+          onPress={() => navigation.navigate('FamilyHub')}
+          accessibilityRole="button"
+          accessibilityLabel="Open Family Hub"
+          style={styles.familyHubCard}
+        >
+          <View style={styles.familyHubIcon}>
+            <Users size={18} color={COLORS.primary} />
+          </View>
+          <View style={styles.familyHubCopy}>
+            <Text style={TYPOGRAPHY.h3}>MediConnect Family Hub</Text>
+            <Text style={styles.familyHubMeta}>
+              {familySnapshot?.summary?.memberCount || 0} members • Manage profiles & consent
+            </Text>
+          </View>
+          <ChevronRight size={18} color={COLORS.textMuted} />
+        </TouchableOpacity>
 
         {/* Personal Information */}
         <Text style={styles.sectionTitle}>Personal Information</Text>
@@ -250,7 +281,7 @@ export default function ProfileScreen({ navigation }) {
             <Switch
               value={Boolean(preferences?.medicineReminders)}
               onValueChange={(v) => updatePreferences({ medicineReminders: v })}
-              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
               thumbColor={COLORS.primary}
             />
           </View>
@@ -262,7 +293,7 @@ export default function ProfileScreen({ navigation }) {
             <Switch
               value={Boolean(preferences?.appointmentReminders)}
               onValueChange={(v) => updatePreferences({ appointmentReminders: v })}
-              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
               thumbColor={COLORS.primary}
             />
           </View>
@@ -274,7 +305,7 @@ export default function ProfileScreen({ navigation }) {
             <Switch
               value={Boolean(preferences?.missedDoseAlerts)}
               onValueChange={(v) => updatePreferences({ missedDoseAlerts: v })}
-              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
               thumbColor={COLORS.primary}
             />
           </View>
@@ -345,10 +376,10 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
   },
   heroCard: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.navyPrimary,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: COLORS.navyPrimary,
     padding: SPACING.lg,
     marginBottom: SPACING.xl,
     ...SHADOWS.card,
@@ -363,7 +394,7 @@ const styles = StyleSheet.create({
   },
   heroSub: {
     fontSize: 14,
-    color: COLORS.textSecondary,
+    color: COLORS.textMutedOnDark,
     marginTop: 2,
   },
   bloodBadge: {
@@ -388,7 +419,7 @@ const styles = StyleSheet.create({
     marginTop: SPACING.lg,
     paddingTop: SPACING.md,
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
+    borderTopColor: COLORS.navyMuted,
   },
   halfBtn: {
     flex: 1,
@@ -494,5 +525,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: SPACING.sm,
     padding: SPACING.md,
+  },
+  familyHubCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    padding: SPACING.md + 2,
+    marginBottom: SPACING.xl,
+    gap: SPACING.md,
+    ...SHADOWS.card,
+  },
+  familyHubIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  familyHubCopy: {
+    flex: 1,
+  },
+  familyHubMeta: {
+    ...TYPOGRAPHY.caption,
+    marginTop: 2,
   },
 });

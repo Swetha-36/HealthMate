@@ -1,7 +1,13 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { createEntityId, STORAGE_KEYS, storageService } from './storageService';
-import { combineDateAndTime, parseTime24 } from '../utils/dateUtils';
+import {
+  addDays,
+  combineDateAndTime,
+  formatTime12h,
+  parseTime24,
+  toLocalDateString,
+} from '../utils/dateUtils';
 
 const CHANNEL_ID = 'mediconnect-reminders';
 
@@ -43,7 +49,7 @@ export const notificationService = {
           vibrationPattern: prefs.vibrationEnabled
             ? VIBRATION_MAP[prefs.vibrationPattern] || VIBRATION_MAP.standard
             : [0],
-          lightColor: '#245C4D',
+          lightColor: '#087F73',
           sound: prefs.soundEnabled ? 'default' : null,
         });
       } catch (error) {
@@ -92,50 +98,208 @@ export const notificationService = {
   },
 
   async scheduleMedicineReminders(medicine) {
-    const permission = await this.getPermissionStatus();
-    if (!permission.granted || medicine.status !== 'Active') {
-      return [];
+    const result = await this.scheduleMedicineRemindersDetailed(medicine);
+    return result.notificationIds;
+  },
+
+  async scheduleMedicineRemindersDetailed(medicine) {
+    if (!medicine || medicine.status !== 'Active') {
+      return {
+        notificationIds: [],
+        scheduledCount: 0,
+        permissionGranted: true,
+        reason: 'Medicine is not active.',
+      };
+    }
+
+    if (Platform.OS === 'web') {
+      return {
+        notificationIds: [],
+        scheduledCount: 0,
+        permissionGranted: false,
+        platformUnsupported: true,
+        reason: 'System push scheduling is not supported on web browsers; in-app foreground reminders remain active.',
+      };
+    }
+
+    let permission = await this.getPermissionStatus();
+    if (!permission.granted && permission.canAskAgain) {
+      permission = await this.requestPermissions();
+    }
+
+    if (!permission.granted) {
+      return {
+        notificationIds: [],
+        scheduledCount: 0,
+        permissionGranted: false,
+        reason: 'Notification permission is denied. Enable notifications in device Settings to receive medicine alerts.',
+      };
     }
 
     await this.initializeChannel();
     const prefs = await getMedicineReminderPrefs();
-    const scheduledIds = [];
 
-    for (const timeStr of medicine.timings || []) {
-      const parsed = parseTime24(timeStr);
-      if (!parsed) continue;
-      try {
-        const identifier = await Notifications.scheduleNotificationAsync({
-          content: {
-            title: `Medicine Reminder: ${medicine.name}`,
-            body: `Take ${medicine.dosage}${
-              medicine.foodInstruction && medicine.foodInstruction !== 'No instruction'
-                ? ` • ${medicine.foodInstruction}`
-                : ''
-            }`,
-            sound: prefs.soundEnabled ? 'default' : undefined,
-            data: {
-              type: 'MEDICINE_REMINDER',
-              medicineId: medicine.id,
-              medicineName: medicine.name,
-              dosage: medicine.dosage,
-              scheduledTime: parsed.normalized,
+    const todayStr = toLocalDateString(new Date());
+    const startDate = medicine.startDate ? medicine.startDate.trim() : todayStr;
+    const endDate = medicine.endDate ? medicine.endDate.trim() : '';
+
+    if (endDate && endDate < todayStr) {
+      return {
+        notificationIds: [],
+        scheduledCount: 0,
+        permissionGranted: true,
+        reason: 'Medicine end date is in the past; no future reminders scheduled.',
+      };
+    }
+
+    const photoUri =
+      medicine.photoUri ||
+      medicine.photoUrl ||
+      medicine.imageUri ||
+      (medicine.prescriptionAttachment?.uri &&
+      (!medicine.prescriptionAttachment.mimeType ||
+        medicine.prescriptionAttachment.mimeType.startsWith('image/'))
+        ? medicine.prescriptionAttachment.uri
+        : null);
+
+    const buildContent = (normalizedTime, dateStr = null) => {
+      const lines = [
+        medicine.name,
+        `Dosage: ${medicine.dosage}`,
+        `Time: ${formatTime12h(normalizedTime)}`,
+      ];
+      if (medicine.foodInstruction && medicine.foodInstruction !== 'No instruction') {
+        lines.push(`Instruction: ${medicine.foodInstruction}`);
+      }
+      lines.push('Please take your scheduled medicine.');
+
+      const content = {
+        title: 'Time for your medicine! 💊',
+        body: lines.join('\n'),
+        sound: prefs.soundEnabled ? 'default' : undefined,
+        data: {
+          type: 'MEDICINE_REMINDER',
+          medicineId: medicine.id,
+          medicineName: medicine.name,
+          dosage: medicine.dosage,
+          foodInstruction: medicine.foodInstruction || 'No instruction',
+          medicinePhotoUrl: photoUri,
+          scheduledTime: normalizedTime,
+          ...(dateStr ? { date: dateStr } : {}),
+        },
+      };
+
+      if (Platform.OS === 'ios' && photoUri && photoUri.startsWith('file://')) {
+        content.attachments = [{ identifier: 'medicine-photo', url: photoUri }];
+      }
+      return content;
+    };
+
+    const scheduledIds = [];
+    const errors = [];
+    const now = new Date();
+
+    // If startDate is today or earlier and no endDate is set, use stable DAILY triggers
+    const useDailyTriggers = startDate <= todayStr && !endDate;
+
+    if (useDailyTriggers) {
+      for (const timeStr of medicine.timings || []) {
+        const parsed = parseTime24(timeStr);
+        if (!parsed) continue;
+        const stableId = `med_notif__${medicine.id}__${parsed.normalized}`;
+        try {
+          await Notifications.cancelScheduledNotificationAsync(stableId).catch(() => {});
+          const identifier = await Notifications.scheduleNotificationAsync({
+            identifier: stableId,
+            content: buildContent(parsed.normalized),
+            trigger: {
+              type: Notifications.SchedulableTriggerInputTypes.DAILY,
+              hour: parsed.hour,
+              minute: parsed.minute,
+              channelId: Platform.OS === 'android' ? CHANNEL_ID : undefined,
             },
-          },
-          trigger: {
-            type: Notifications.SchedulableTriggerInputTypes.DAILY,
-            hour: parsed.hour,
-            minute: parsed.minute,
-            channelId: Platform.OS === 'android' ? CHANNEL_ID : undefined,
-          },
-        });
-        scheduledIds.push(identifier);
-      } catch (error) {
-        console.warn(`Failed to schedule reminder for ${medicine.name} at ${timeStr}:`, error);
+          });
+          scheduledIds.push(identifier);
+        } catch (error) {
+          console.warn(`Failed to schedule daily reminder for ${medicine.name} at ${timeStr}:`, error);
+          errors.push(error.message);
+        }
+      }
+    } else {
+      // Bounded date range: schedule DATE triggers for up to 14 days from effective start, skipping past times
+      const windowStart = startDate > todayStr ? startDate : todayStr;
+      const maxWindowEnd = addDays(windowStart, 13);
+      const effectiveEnd = endDate && endDate < maxWindowEnd ? endDate : maxWindowEnd;
+
+      for (let offset = 0; offset < 14; offset += 1) {
+        const dateStr = addDays(windowStart, offset);
+        if (dateStr > effectiveEnd) break;
+
+        for (const timeStr of medicine.timings || []) {
+          const parsed = parseTime24(timeStr);
+          if (!parsed) continue;
+          const fireDate = combineDateAndTime(dateStr, parsed.normalized);
+          if (!fireDate || fireDate <= now) continue;
+
+          const stableId = `med_notif__${medicine.id}__${dateStr}__${parsed.normalized}`;
+          try {
+            await Notifications.cancelScheduledNotificationAsync(stableId).catch(() => {});
+            const identifier = await Notifications.scheduleNotificationAsync({
+              identifier: stableId,
+              content: buildContent(parsed.normalized, dateStr),
+              trigger: {
+                type: Notifications.SchedulableTriggerInputTypes.DATE,
+                date: fireDate,
+                channelId: Platform.OS === 'android' ? CHANNEL_ID : undefined,
+              },
+            });
+            scheduledIds.push(identifier);
+          } catch (error) {
+            console.warn(`Failed to schedule reminder for ${medicine.name} on ${dateStr} ${timeStr}:`, error);
+            errors.push(error.message);
+          }
+        }
       }
     }
 
-    return scheduledIds;
+    return {
+      notificationIds: scheduledIds,
+      scheduledCount: scheduledIds.length,
+      permissionGranted: true,
+      errors,
+      reason:
+        scheduledIds.length > 0
+          ? `${scheduledIds.length} reminder${scheduledIds.length === 1 ? '' : 's'} scheduled.`
+          : errors.length > 0
+            ? errors[0]
+            : 'No upcoming future doses within the scheduling window.',
+    };
+  },
+
+  async cancelMedicineNotifications(medicineId, knownIds = []) {
+    await this.cancelScheduledNotifications(knownIds);
+
+    if (Platform.OS === 'web' || !medicineId) return;
+    try {
+      const allScheduled = await Notifications.getAllScheduledNotificationsAsync();
+      const matchingIds = (allScheduled || [])
+        .filter((item) => {
+          const id = item?.identifier || '';
+          const dataMedId = item?.content?.data?.medicineId;
+          return (
+            dataMedId === medicineId ||
+            id.startsWith(`med_notif__${medicineId}__`)
+          );
+        })
+        .map((item) => item.identifier)
+        .filter(Boolean);
+
+      if (matchingIds.length > 0) {
+        await this.cancelScheduledNotifications(matchingIds);
+      }
+    } catch (error) {
+      console.warn(`Failed to sweep scheduled notifications for ${medicineId}:`, error);
+    }
   },
 
   async cancelScheduledNotifications(notificationIds = []) {

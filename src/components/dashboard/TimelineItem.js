@@ -19,7 +19,7 @@ export default function TimelineItem({
   const nodeColor =
     dose.status === 'Taken'
       ? COLORS.primary
-      : dose.status === 'Pending' || dose.status === 'Unconfirmed'
+      : dose.status === 'Pending' || dose.status === 'Unconfirmed' || dose.status === 'Snoozed'
         ? COLORS.warning
         : dose.status === 'Missed'
           ? COLORS.danger
@@ -64,11 +64,15 @@ export default function TimelineItem({
             </Text>
             <Text style={styles.dosageText}>{dose.dosage}</Text>
           </View>
-          <StatusBadge label={displayStatus} showDot />
+          <StatusBadge
+            label={displayStatus}
+            tone={displayStatus === 'Upcoming' ? 'mint' : undefined}
+            showDot
+          />
         </TouchableOpacity>
 
         <View style={styles.instructionRow}>
-          <Utensils size={13} color={COLORS.secondaryDark} />
+          <Utensils size={13} color={COLORS.primary} />
           <Text style={styles.instructionText}>
             {dose.foodInstruction || 'No food instruction'}
           </Text>
@@ -146,8 +150,8 @@ export default function TimelineItem({
             accessibilityLabel={`Remind later for ${dose.medicineName}`}
             style={[styles.actionBtn, styles.compactBtn, styles.laterBtn]}
           >
-            <AlarmClock size={ICON_SIZES.xs} color={COLORS.warningText} />
-            <Text style={[styles.actionText, { color: COLORS.warningText }]}>
+            <AlarmClock size={ICON_SIZES.xs} color={COLORS.primary} />
+            <Text style={[styles.actionText, { color: COLORS.primary }]}>
               Later
             </Text>
           </TouchableOpacity>
@@ -205,7 +209,7 @@ const styles = StyleSheet.create({
     ...SHADOWS.subtle,
   },
   cardCompleted: {
-    backgroundColor: '#FCFDFB',
+    backgroundColor: COLORS.mintSoft,
     borderColor: COLORS.borderLight,
   },
   cardTop: {
@@ -260,14 +264,14 @@ const styles = StyleSheet.create({
   },
   takenBtn: {
     backgroundColor: COLORS.primaryLight,
-    borderColor: '#CBE0D3',
+    borderColor: COLORS.mintBorder,
   },
   takenActive: {
     backgroundColor: COLORS.primary,
     borderColor: COLORS.primary,
   },
   skipBtn: {
-    backgroundColor: COLORS.surfaceSubtle,
+    backgroundColor: COLORS.surfaceMuted,
     borderColor: COLORS.border,
   },
   skipActive: {
@@ -275,8 +279,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.neutral,
   },
   laterBtn: {
-    backgroundColor: COLORS.warningBg,
-    borderColor: '#EAD5AC',
+    backgroundColor: COLORS.primaryLight,
+    borderColor: COLORS.mintBorder,
   },
   actionText: {
     fontSize: 12,

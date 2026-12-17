@@ -18,8 +18,8 @@ export default function QuickActionsRow({
     },
     {
       title: 'Upload\nreport',
-      icon: <FilePlus2 size={ICON_SIZES.md} color={COLORS.secondaryDark} />,
-      bg: COLORS.secondaryLight,
+      icon: <FilePlus2 size={ICON_SIZES.md} color={COLORS.primary} />,
+      bg: COLORS.primaryLight,
       onPress: onUploadReport,
     },
     {
@@ -32,6 +32,7 @@ export default function QuickActionsRow({
       title: 'Emergency\ncard',
       icon: <ShieldAlert size={ICON_SIZES.md} color={COLORS.danger} />,
       bg: COLORS.dangerBg,
+      textColor: COLORS.danger,
       onPress: onEmergencyCard,
     },
   ];
@@ -48,7 +49,7 @@ export default function QuickActionsRow({
           style={styles.item}
         >
           <View style={[styles.iconBox, { backgroundColor: item.bg }]}>{item.icon}</View>
-          <Text style={styles.title} numberOfLines={2}>
+          <Text style={[styles.title, item.textColor && { color: item.textColor }]} numberOfLines={2}>
             {item.title}
           </Text>
         </TouchableOpacity>

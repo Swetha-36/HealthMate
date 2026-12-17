@@ -132,6 +132,59 @@ export const medicineReminderService = {
     return updated.find((r) => r.dedupeKey === dedupeKey) || null;
   },
 
+  /**
+   * Keeps historical Taken/Skipped records intact while updating or pruning
+   * Pending/Snoozed/Dismissed reminders when a medicine is edited.
+   */
+  async syncMedicineRemindersOnUpdate(medicine) {
+    if (!medicine?.id) return;
+    const existing = await this.getReminders();
+    const validTimings = new Set(medicine.timings || []);
+    const photoUrl = getMedicinePhotoUri(medicine);
+    const quantity =
+      medicine.quantity || extractTabletQuantity(medicine.dosage, medicine.type);
+    const nowIso = new Date().toISOString();
+
+    const next = existing.filter((r) => {
+      if (r.medicineId !== medicine.id) return true;
+      if (r.status === 'Taken' || r.status === 'Skipped') return true;
+      if (medicine.status !== 'Active') return false;
+      if (!validTimings.has(r.scheduledTime)) return false;
+      if (medicine.startDate && r.scheduledDate < medicine.startDate) return false;
+      if (medicine.endDate && r.scheduledDate > medicine.endDate) return false;
+      return true;
+    }).map((r) => {
+      if (r.medicineId !== medicine.id || r.status === 'Taken' || r.status === 'Skipped') {
+        return r;
+      }
+      return {
+        ...r,
+        medicineName: medicine.name,
+        medicinePhotoUrl: photoUrl,
+        medicineType: medicine.type || 'Tablet',
+        dosage: medicine.dosage,
+        quantity,
+        foodInstruction: medicine.foodInstruction || 'No instruction',
+        instructions: medicine.instructions || '',
+        updatedAt: nowIso,
+      };
+    });
+
+    await storageService.setItem(STORAGE_KEYS.MEDICINE_REMINDERS, next);
+  },
+
+  async removePendingRemindersForMedicine(medicineId) {
+    if (!medicineId) return;
+    const existing = await this.getReminders();
+    const next = existing.filter(
+      (r) =>
+        r.medicineId !== medicineId ||
+        r.status === 'Taken' ||
+        r.status === 'Skipped'
+    );
+    await storageService.setItem(STORAGE_KEYS.MEDICINE_REMINDERS, next);
+  },
+
   async markReminderTaken(reminder) {
     await medicineService.recordDoseStatus({
       medicineId: reminder.medicineId,
@@ -180,12 +233,43 @@ export const medicineReminderService = {
   },
 
   /**
-   * Finds any due dose for today (within -2 to +15 minutes of scheduled time)
-   * that has not yet been triggered or answered. Prevents duplicate alerts.
+   * Dismisses the reminder UI without marking the medication as taken.
+   * Preserves the dose's Pending status in medicineService.
    */
-  async findDueUntriggeredDose(now = new Date()) {
+  async dismissReminder(reminder) {
+    if (!reminder?.dedupeKey) return null;
+    return this.updateReminderStatus(reminder.dedupeKey, {
+      status: 'Dismissed',
+    });
+  },
+
+  /**
+   * Triggers distinct tactile haptic feedback when the user selects an action.
+   */
+  triggerActionHaptic(action) {
+    if (Platform.OS === 'web') return;
+    try {
+      if (action === 'TAKEN') {
+        Vibration.vibrate([0, 60, 50, 110]);
+      } else if (action === 'SKIP') {
+        Vibration.vibrate([0, 90, 40, 90]);
+      } else if (action === 'LATER') {
+        Vibration.vibrate(70);
+      } else {
+        Vibration.vibrate(40);
+      }
+    } catch {
+      // Ignore if device haptic motor is unavailable
+    }
+  },
+
+  /**
+   * Finds all due doses for today (at or within 15 minutes after scheduled time)
+   * that have not yet been triggered or answered. Supports multiple simultaneous medications.
+   */
+  async findDueUntriggeredDoses(now = new Date()) {
     const settings = await this.getSettings();
-    if (!settings.fullScreenInForeground) return null;
+    if (!settings.fullScreenInForeground) return [];
 
     const todayStr = toLocalDateString(now);
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
@@ -198,6 +282,7 @@ export const medicineReminderService = {
 
     const triggeredSet = new Set(reminders.map((r) => r.dedupeKey));
     const medMap = new Map(medicines.map((m) => [m.id, m]));
+    const dueList = [];
 
     for (const dose of schedule) {
       if (dose.status === 'Taken' || dose.status === 'Skipped') continue;
@@ -206,23 +291,28 @@ export const medicineReminderService = {
       const slotMinutes = parsed.hour * 60 + parsed.minute;
       const diff = nowMinutes - slotMinutes;
 
-      // Trigger if current local time is at or within 10 minutes after scheduled time
-      if (diff >= 0 && diff <= 10) {
+      if (diff >= 0 && diff <= 15) {
         const dedupeKey = `med_rem__${dose.medicineId}__${dose.date}__${dose.scheduledTime}`;
         if (!triggeredSet.has(dedupeKey)) {
           const med = medMap.get(dose.medicineId);
           if (med) {
-            return this.createOrGetReminder({
+            const created = await this.createOrGetReminder({
               medicine: med,
               date: dose.date,
               scheduledTime: dose.scheduledTime,
             });
+            if (created) dueList.push(created);
           }
         }
       }
     }
 
-    return null;
+    return dueList;
+  },
+
+  async findDueUntriggeredDose(now = new Date()) {
+    const list = await this.findDueUntriggeredDoses(now);
+    return list[0] || null;
   },
 
   startAlertFeedback(settings) {

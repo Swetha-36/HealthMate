@@ -1,6 +1,7 @@
 import { API_ENDPOINTS, apiRequest, isRemoteEnabled } from './apiClient';
 import { createEntityId, STORAGE_KEYS, storageService } from './storageService';
 import { notificationService } from './notificationService';
+import { medicineReminderService } from './medicineReminderService';
 import {
   getPastDateRange,
   pad2,
@@ -35,16 +36,26 @@ function timeToMinutes(timeStr) {
 }
 
 export const medicineService = {
-  async getMedicines() {
+  async getAllMedicines() {
     if (isRemoteEnabled()) {
       return apiRequest(API_ENDPOINTS.MEDICINES);
     }
     const list = await storageService.getItem(STORAGE_KEYS.MEDICINES, []);
-    return Array.isArray(list) ? list : [];
+    if (!Array.isArray(list)) return [];
+    return list.map((m) => ({
+      ...m,
+      patientId: m.patientId || 'patient_primary',
+    }));
+  },
+
+  async getMedicines({ patientId = 'patient_primary' } = {}) {
+    const all = await this.getAllMedicines();
+    if (!patientId || patientId === 'ALL') return all;
+    return all.filter((m) => (m.patientId || 'patient_primary') === patientId);
   },
 
   async getMedicineById(id) {
-    const list = await this.getMedicines();
+    const list = await this.getAllMedicines();
     return list.find((m) => m.id === id) || null;
   },
 
@@ -56,12 +67,14 @@ export const medicineService = {
       throw err;
     }
 
-    const existing = await this.getMedicines();
+    const targetPatientId = input.patientId || 'patient_primary';
+    const existingAll = await this.getAllMedicines();
     const normalizedName = input.name.trim().toLowerCase();
     const normalizedDosage = input.dosage.trim().toLowerCase();
 
-    const duplicate = existing.find(
+    const duplicate = existingAll.find(
       (m) =>
+        (m.patientId || 'patient_primary') === targetPatientId &&
         m.status === 'Active' &&
         m.name.trim().toLowerCase() === normalizedName &&
         m.dosage.trim().toLowerCase() === normalizedDosage
@@ -69,7 +82,7 @@ export const medicineService = {
 
     if (duplicate) {
       const err = new Error(
-        `An active medicine "${duplicate.name}" (${duplicate.dosage}) already exists.`
+        `An active medicine "${duplicate.name}" (${duplicate.dosage}) already exists for this patient.`
       );
       err.validationErrors = {
         name: `Active medicine "${duplicate.name}" with dosage "${duplicate.dosage}" already exists.`,
@@ -80,6 +93,7 @@ export const medicineService = {
     const now = new Date().toISOString();
     const medicine = {
       id: createEntityId('med'),
+      patientId: targetPatientId,
       name: input.name.trim(),
       category: input.category || 'Other',
       dosage: input.dosage.trim(),
@@ -97,13 +111,13 @@ export const medicineService = {
       updatedAt: now,
     };
 
-    const notificationIds = await notificationService.scheduleMedicineReminders(medicine);
-    medicine.notificationIds = notificationIds;
+    const scheduling = await notificationService.scheduleMedicineRemindersDetailed(medicine);
+    medicine.notificationIds = scheduling.notificationIds;
 
-    const updated = [medicine, ...existing];
+    const updated = [medicine, ...existingAll];
     await storageService.setItem(STORAGE_KEYS.MEDICINES, updated);
 
-    return medicine;
+    return { ...medicine, _schedulingResult: scheduling };
   },
 
   async updateMedicine(id, input) {
@@ -114,16 +128,18 @@ export const medicineService = {
       throw err;
     }
 
-    const existing = await this.getMedicines();
-    const current = existing.find((m) => m.id === id);
+    const existingAll = await this.getAllMedicines();
+    const current = existingAll.find((m) => m.id === id);
     if (!current) throw new Error('Medicine not found');
 
+    const targetPatientId = input.patientId || current.patientId || 'patient_primary';
     const normalizedName = input.name.trim().toLowerCase();
     const normalizedDosage = input.dosage.trim().toLowerCase();
 
-    const duplicate = existing.find(
+    const duplicate = existingAll.find(
       (m) =>
         m.id !== id &&
+        (m.patientId || 'patient_primary') === targetPatientId &&
         m.status === 'Active' &&
         m.name.trim().toLowerCase() === normalizedName &&
         m.dosage.trim().toLowerCase() === normalizedDosage
@@ -137,11 +153,12 @@ export const medicineService = {
       throw err;
     }
 
-    // Cancel old notifications before rescheduling
-    await notificationService.cancelScheduledNotifications(current.notificationIds);
+    // Cancel all old notifications for this medicine before rescheduling
+    await notificationService.cancelMedicineNotifications(id, current.notificationIds);
 
     const updatedMed = {
       ...current,
+      patientId: targetPatientId,
       name: input.name.trim(),
       category: input.category || current.category,
       dosage: input.dosage.trim(),
@@ -160,21 +177,31 @@ export const medicineService = {
       notificationIds: [],
     };
 
+    let scheduling = {
+      notificationIds: [],
+      scheduledCount: 0,
+      permissionGranted: true,
+      reason: 'Medicine is discontinued.',
+    };
+
     if (updatedMed.status === 'Active') {
-      updatedMed.notificationIds = await notificationService.scheduleMedicineReminders(updatedMed);
+      scheduling = await notificationService.scheduleMedicineRemindersDetailed(updatedMed);
+      updatedMed.notificationIds = scheduling.notificationIds;
     }
 
-    const nextList = existing.map((m) => (m.id === id ? updatedMed : m));
+    const nextList = existingAll.map((m) => (m.id === id ? updatedMed : m));
     await storageService.setItem(STORAGE_KEYS.MEDICINES, nextList);
-    return updatedMed;
+    await medicineReminderService.syncMedicineRemindersOnUpdate(updatedMed);
+    return { ...updatedMed, _schedulingResult: scheduling };
   },
 
   async discontinueMedicine(id) {
-    const existing = await this.getMedicines();
+    const existing = await this.getAllMedicines();
     const current = existing.find((m) => m.id === id);
     if (!current) throw new Error('Medicine not found');
 
-    await notificationService.cancelScheduledNotifications(current.notificationIds);
+    await notificationService.cancelMedicineNotifications(id, current.notificationIds);
+    await medicineReminderService.removePendingRemindersForMedicine(id);
 
     const nextList = existing.map((m) =>
       m.id === id
@@ -192,7 +219,7 @@ export const medicineService = {
   },
 
   async reactivateMedicine(id) {
-    const existing = await this.getMedicines();
+    const existing = await this.getAllMedicines();
     const current = existing.find((m) => m.id === id);
     if (!current) throw new Error('Medicine not found');
 
@@ -203,21 +230,39 @@ export const medicineService = {
       updatedAt: new Date().toISOString(),
       notificationIds: [],
     };
-    reactivated.notificationIds = await notificationService.scheduleMedicineReminders(reactivated);
+    const scheduling = await notificationService.scheduleMedicineRemindersDetailed(reactivated);
+    reactivated.notificationIds = scheduling.notificationIds;
 
     const nextList = existing.map((m) => (m.id === id ? reactivated : m));
     await storageService.setItem(STORAGE_KEYS.MEDICINES, nextList);
-    return reactivated;
+    return { ...reactivated, _schedulingResult: scheduling };
+  },
+
+  async deleteMedicine(id) {
+    const existing = await this.getAllMedicines();
+    const current = existing.find((m) => m.id === id);
+    if (!current) throw new Error('Medicine not found');
+
+    await notificationService.cancelMedicineNotifications(id, current.notificationIds);
+    await medicineReminderService.removePendingRemindersForMedicine(id);
+
+    const updated = existing.filter((m) => m.id !== id);
+    await storageService.setItem(STORAGE_KEYS.MEDICINES, updated);
+    return updated;
   },
 
   // --- Intake History & Scheduling ---
 
-  async getIntakeRecords() {
+  async getIntakeRecords({ patientId = null } = {}) {
     if (isRemoteEnabled()) {
       return apiRequest(API_ENDPOINTS.MEDICINE_INTAKES);
     }
     const list = await storageService.getItem(STORAGE_KEYS.INTAKES, []);
-    return Array.isArray(list) ? list : [];
+    const normalized = Array.isArray(list)
+      ? list.map((r) => ({ ...r, patientId: r.patientId || 'patient_primary' }))
+      : [];
+    if (!patientId || patientId === 'ALL') return normalized;
+    return normalized.filter((r) => r.patientId === patientId);
   },
 
   /**
@@ -225,10 +270,13 @@ export const medicineService = {
    * merging active/historically-applicable medicines with saved intake records.
    * Never marks an unanswered dose as Taken.
    */
-  async getScheduleForDate(dateStr = toLocalDateString(new Date()), { includeDiscontinuedForPast = true } = {}) {
+  async getScheduleForDate(
+    dateStr = toLocalDateString(new Date()),
+    { patientId = 'patient_primary', includeDiscontinuedForPast = true } = {}
+  ) {
     const [medicines, intakes] = await Promise.all([
-      this.getMedicines(),
-      this.getIntakeRecords(),
+      this.getMedicines({ patientId }),
+      this.getIntakeRecords({ patientId }),
     ]);
 
     const todayStr = toLocalDateString(new Date());
@@ -259,7 +307,8 @@ export const medicineService = {
 
         let computedStatus = 'Scheduled';
         if (saved && saved.status) {
-          computedStatus = saved.status;
+          computedStatus =
+            saved.status === 'Unconfirmed' && saved.snoozedUntil ? 'Snoozed' : saved.status;
         } else if (dateStr < todayStr) {
           computedStatus = 'Missed';
         } else if (dateStr === todayStr) {
@@ -274,6 +323,7 @@ export const medicineService = {
 
         doses.push({
           doseKey: key,
+          patientId: med.patientId || 'patient_primary',
           medicineId: med.id,
           medicineName: med.name,
           category: med.category,
@@ -294,11 +344,23 @@ export const medicineService = {
     return doses.sort((a, b) => a.scheduledTime.localeCompare(b.scheduledTime));
   },
 
-  async recordDoseStatus({ medicineId, medicineName, dosage, date, scheduledTime, status, note = '' }) {
+  async recordDoseStatus({
+    patientId = null,
+    medicineId,
+    medicineName,
+    dosage,
+    date,
+    scheduledTime,
+    status,
+    note = '',
+  }) {
     const validStatuses = ['Scheduled', 'Taken', 'Skipped', 'Missed', 'Unconfirmed'];
     if (!validStatuses.includes(status)) {
       throw new Error(`Invalid intake status: ${status}`);
     }
+
+    const med = patientId ? null : await this.getMedicineById(medicineId);
+    const resolvedPatientId = patientId || med?.patientId || 'patient_primary';
 
     const intakes = await this.getIntakeRecords();
     const key = makeDoseKey(medicineId, date, scheduledTime);
@@ -310,6 +372,7 @@ export const medicineService = {
 
     const record = {
       id: existingIndex >= 0 ? intakes[existingIndex].id : createEntityId('intake'),
+      patientId: resolvedPatientId,
       medicineId,
       medicineName,
       dosage,
@@ -345,6 +408,7 @@ export const medicineService = {
     // Keep as Unconfirmed/Pending — never mark Taken on snooze
     const record = {
       id: existingIndex >= 0 ? intakes[existingIndex].id : createEntityId('intake'),
+      patientId: dose.patientId || 'patient_primary',
       medicineId: dose.medicineId,
       medicineName: dose.medicineName,
       dosage: dose.dosage,
@@ -413,7 +477,7 @@ export const medicineService = {
    * Calculates adherence statistics and per-day chart data from real stored schedules & intakes.
    * period: 'daily' (1 day) | 'weekly' (7 days) | 'monthly' (30 days)
    */
-  async getAdherenceReport(period = 'weekly') {
+  async getAdherenceReport(period = 'weekly', { patientId = 'patient_primary' } = {}) {
     const daysCount = period === 'daily' ? 1 : period === 'monthly' ? 30 : 7;
     const dates = getPastDateRange(daysCount);
     const dailyBreakdown = [];
@@ -426,7 +490,7 @@ export const medicineService = {
     const allLogs = [];
 
     for (const d of dates) {
-      const dayDoses = await this.getScheduleForDate(d);
+      const dayDoses = await this.getScheduleForDate(d, { patientId });
       let dayTaken = 0;
       let daySkipped = 0;
       let dayMissed = 0;
@@ -446,7 +510,7 @@ export const medicineService = {
           missed += 1;
           dayMissed += 1;
           dayActionable += 1;
-        } else if (dose.status === 'Unconfirmed') {
+        } else if (dose.status === 'Unconfirmed' || dose.status === 'Snoozed') {
           unconfirmed += 1;
           dayUnconfirmed += 1;
           dayActionable += 1;
@@ -494,6 +558,8 @@ export const medicineService = {
    * Computes adherence statistics and dose history for a single medicine over recent days.
    */
   async getMedicineHistoryStats(medicineId, daysCount = 14) {
+    const med = await this.getMedicineById(medicineId);
+    const patientId = med?.patientId || 'patient_primary';
     const dates = getPastDateRange(daysCount);
     let taken = 0;
     let skipped = 0;
@@ -502,14 +568,14 @@ export const medicineService = {
     const logs = [];
 
     for (const d of dates) {
-      const dayDoses = await this.getScheduleForDate(d);
+      const dayDoses = await this.getScheduleForDate(d, { patientId });
       dayDoses
         .filter((dose) => dose.medicineId === medicineId)
         .forEach((dose) => {
           if (dose.status === 'Taken') taken += 1;
           else if (dose.status === 'Skipped') skipped += 1;
           else if (dose.status === 'Missed') missed += 1;
-          else if (dose.status === 'Unconfirmed') unconfirmed += 1;
+          else if (dose.status === 'Unconfirmed' || dose.status === 'Snoozed') unconfirmed += 1;
           logs.push(dose);
         });
     }

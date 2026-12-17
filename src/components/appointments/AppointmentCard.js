@@ -1,5 +1,6 @@
+
 import React from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import {
   Building2,
   CalendarClock,
@@ -8,18 +9,18 @@ import {
   Video,
   XCircle,
 } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import {
+  COLORS,
+  ICON_SIZES,
+  RADIUS,
+  SHADOWS,
+  SPACING,
+  TYPOGRAPHY,
+} from '../../constants/theme';
 import { appointmentService } from '../../services/appointmentService';
 import { formatTime12h, parseLocalDate } from '../../utils/dateUtils';
 import StatusBadge from '../common/StatusBadge';
-
-function getDoctorInitials(name) {
-  if (!name) return 'DR';
-  const cleaned = name.replace(/^Dr\.?\s+/i, '').trim();
-  const parts = cleaned.split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
+import DoctorAvatar from './DoctorAvatar';
 
 export default function AppointmentCard({
   appointment,
@@ -29,9 +30,15 @@ export default function AppointmentCard({
   onCancel,
 }) {
   const dateObj = parseLocalDate(appointment.date);
-  const dayNum = dateObj ? String(dateObj.getDate()).padStart(2, '0') : '--';
+
+  const dayNum = dateObj
+    ? String(dateObj.getDate()).padStart(2, '0')
+    : '--';
+
   const monthText = dateObj
-    ? dateObj.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()
+    ? dateObj.toLocaleDateString('en-US', {
+        month: 'short',
+      }).toUpperCase()
     : '';
 
   const isVideo = appointment.consultationType === 'Video';
@@ -56,32 +63,26 @@ export default function AppointmentCard({
       style={styles.card}
     >
       <View style={styles.topSection}>
-        {/* Left Date Column */}
         <View style={styles.dateBox}>
           <Text style={styles.dateMonth}>{monthText}</Text>
           <Text style={styles.dateDay}>{dayNum}</Text>
         </View>
 
-        {/* Main Content */}
         <View style={styles.content}>
           <View style={styles.headerRow}>
             <View style={styles.doctorRow}>
-              {appointment.doctorPhotoUrl ? (
-                <Image
-                  source={{ uri: appointment.doctorPhotoUrl }}
-                  style={styles.doctorAvatarImg}
-                />
-              ) : (
-                <View style={styles.doctorAvatar}>
-                  <Text style={styles.doctorInitials}>
-                    {getDoctorInitials(appointment.doctorName)}
-                  </Text>
-                </View>
-              )}
+              <DoctorAvatar
+                doctorId={appointment.doctorId}
+                name={appointment.doctorName}
+                photoUrl={appointment.doctorPhotoUrl}
+                size={42}
+              />
+
               <View style={styles.doctorMeta}>
                 <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
                   {appointment.doctorName}
                 </Text>
+
                 {appointment.specialty ? (
                   <Text style={styles.specialty} numberOfLines={1}>
                     {appointment.specialty}
@@ -89,15 +90,17 @@ export default function AppointmentCard({
                 ) : null}
               </View>
             </View>
+
             <StatusBadge label={appointment.status} showDot />
           </View>
 
-          {/* Consultation Type + Payment Status + Booking ID */}
           <View style={styles.pillsRow}>
             <View
               style={[
                 styles.typeBadge,
-                isVideo ? styles.typeBadgeVideo : styles.typeBadgeInPerson,
+                isVideo
+                  ? styles.typeBadgeVideo
+                  : styles.typeBadgeInPerson,
               ]}
             >
               {isVideo ? (
@@ -105,6 +108,7 @@ export default function AppointmentCard({
               ) : (
                 <Building2 size={12} color={COLORS.primary} />
               )}
+
               <Text
                 style={[
                   styles.typeBadgeText,
@@ -122,7 +126,9 @@ export default function AppointmentCard({
             />
 
             {appointment.bookingCode ? (
-              <Text style={styles.bookingCode}>#{appointment.bookingCode}</Text>
+              <Text style={styles.bookingCode}>
+                #{appointment.bookingCode}
+              </Text>
             ) : null}
           </View>
 
@@ -135,30 +141,42 @@ export default function AppointmentCard({
           <View style={styles.footerRow}>
             <View style={styles.metaItem}>
               {isVideo ? (
-                <Video size={ICON_SIZES.xs} color={COLORS.textMuted} />
+                <Video
+                  size={ICON_SIZES.xs}
+                  color={COLORS.textMuted}
+                />
               ) : (
-                <Building2 size={ICON_SIZES.xs} color={COLORS.textMuted} />
+                <Building2
+                  size={ICON_SIZES.xs}
+                  color={COLORS.textMuted}
+                />
               )}
+
               <Text style={styles.metaText} numberOfLines={1}>
                 {appointment.hospitalName}
               </Text>
             </View>
+
             <View style={styles.metaItem}>
               <Clock size={ICON_SIZES.xs} color={COLORS.primary} />
-              <Text style={styles.timeText}>{formatTime12h(appointment.time)}</Text>
+              <Text style={styles.timeText}>
+                {formatTime12h(appointment.time)}
+              </Text>
             </View>
           </View>
 
-          {typeof appointment.fee === 'number' && appointment.fee > 0 ? (
+          {typeof appointment.fee === 'number' &&
+          appointment.fee > 0 ? (
             <View style={styles.feeRow}>
               <CreditCard size={12} color={COLORS.textMuted} />
-              <Text style={styles.feeText}>Consultation Fee: ${appointment.fee}</Text>
+              <Text style={styles.feeText}>
+                Consultation Fee: ${appointment.fee}
+              </Text>
             </View>
           ) : null}
         </View>
       </View>
 
-      {/* Action Bar for Upcoming Appointments */}
       {appointment.status === 'Upcoming' &&
       (videoStatus.eligible || onReschedule || onCancel) ? (
         <View style={styles.actionsBar}>
@@ -166,10 +184,13 @@ export default function AppointmentCard({
             <TouchableOpacity
               onPress={() => onJoinVideo(appointment)}
               accessibilityRole="button"
-              accessibilityLabel={videoStatus.label || 'Join Video Consultation'}
+              accessibilityLabel={
+                videoStatus.label || 'Join Video Consultation'
+              }
               style={[
                 styles.joinVideoBtn,
-                videoStatus.windowStatus === 'early' && styles.joinVideoBtnEarly,
+                videoStatus.windowStatus === 'early' &&
+                  styles.joinVideoBtnEarly,
               ]}
             >
               <Video
@@ -180,10 +201,12 @@ export default function AppointmentCard({
                     : COLORS.textInverse
                 }
               />
+
               <Text
                 style={[
                   styles.joinVideoText,
-                  videoStatus.windowStatus === 'early' && styles.joinVideoTextEarly,
+                  videoStatus.windowStatus === 'early' &&
+                    styles.joinVideoTextEarly,
                 ]}
               >
                 {videoStatus.windowStatus === 'ready'
@@ -201,7 +224,9 @@ export default function AppointmentCard({
               style={styles.secondaryActionBtn}
             >
               <CalendarClock size={14} color={COLORS.primary} />
-              <Text style={styles.secondaryActionText}>Reschedule</Text>
+              <Text style={styles.secondaryActionText}>
+                Reschedule
+              </Text>
             </TouchableOpacity>
           ) : null}
 
@@ -271,28 +296,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    gap: 8,
-  },
-  doctorAvatarImg: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.surfaceSubtle,
-  },
-  doctorAvatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  doctorInitials: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: COLORS.primary,
+    gap: 10,
   },
   doctorMeta: {
     flex: 1,

@@ -280,7 +280,7 @@ export default function NotificationsScreen({ navigation }) {
               <Switch
                 value={Boolean(preferences?.medicineReminders)}
                 onValueChange={(v) => updatePreferences({ medicineReminders: v })}
-                trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+                trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
                 thumbColor={COLORS.primary}
               />
             </View>
@@ -293,7 +293,7 @@ export default function NotificationsScreen({ navigation }) {
               <Switch
                 value={Boolean(preferences?.missedDoseAlerts)}
                 onValueChange={(v) => updatePreferences({ missedDoseAlerts: v })}
-                trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+                trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
                 thumbColor={COLORS.primary}
               />
             </View>
@@ -308,7 +308,7 @@ export default function NotificationsScreen({ navigation }) {
                 onValueChange={(v) =>
                   updatePreferences({ appointmentReminders: v })
                 }
-                trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+                trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
                 thumbColor={COLORS.primary}
               />
             </View>
@@ -321,7 +321,7 @@ export default function NotificationsScreen({ navigation }) {
               <Switch
                 value={Boolean(preferences?.recordUpdates)}
                 onValueChange={(v) => updatePreferences({ recordUpdates: v })}
-                trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+                trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
                 thumbColor={COLORS.primary}
               />
             </View>
@@ -442,7 +442,7 @@ const styles = StyleSheet.create({
   },
   unreadCard: {
     borderColor: COLORS.secondary,
-    backgroundColor: '#FCFDFB',
+    backgroundColor: COLORS.secondaryLight,
   },
   row: {
     flexDirection: 'row',
@@ -476,7 +476,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.pinkBrand,
   },
   title: {
     ...TYPOGRAPHY.h3,
@@ -494,7 +494,7 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(32, 45, 41, 0.45)',
+    backgroundColor: COLORS.overlayNavy,
     justifyContent: 'flex-end',
   },
   modalSheet: {

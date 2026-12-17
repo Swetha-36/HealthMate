@@ -177,7 +177,7 @@ export default function EmergencyCardScreen({ navigation }) {
               <Text style={styles.idSub}>Authorized Emergency Summary</Text>
             </View>
             <View style={styles.bloodBadge}>
-              <Droplet size={14} color={COLORS.textInverse} />
+              <Droplet size={14} color={COLORS.danger} />
               <Text style={styles.bloodBadgeText}>
                 {profile?.bloodGroup || 'N/A'}
               </Text>
@@ -283,6 +283,7 @@ export default function EmergencyCardScreen({ navigation }) {
         <View style={styles.actionButtons}>
           <PrimaryButton
             title="Share Card"
+            structural
             icon={<Share2 size={16} color={COLORS.textInverse} />}
             loading={busyAction === 'share'}
             onPress={handleShareCard}
@@ -290,6 +291,7 @@ export default function EmergencyCardScreen({ navigation }) {
           />
           <SecondaryButton
             title="Save Image"
+            variant="soft"
             icon={<Download size={16} color={COLORS.primary} />}
             loading={busyAction === 'save'}
             onPress={handleSaveCard}
@@ -298,10 +300,10 @@ export default function EmergencyCardScreen({ navigation }) {
         </View>
 
         {profile?.emergencyContactPhone ? (
-          <SecondaryButton
+          <PrimaryButton
             title={`Call ${profile.emergencyContactName || 'Emergency Contact'}`}
-            variant="soft"
-            icon={<PhoneCall size={16} color={COLORS.primary} />}
+            danger
+            icon={<PhoneCall size={16} color={COLORS.textInverse} />}
             onPress={handleCallEmergencyContact}
             style={styles.callBtn}
           />
@@ -327,7 +329,7 @@ export default function EmergencyCardScreen({ navigation }) {
             <Switch
               value={settings.consentGranted}
               onValueChange={(v) => updateConsentSetting({ consentGranted: v })}
-              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
               thumbColor={COLORS.primary}
             />
           </View>
@@ -341,7 +343,7 @@ export default function EmergencyCardScreen({ navigation }) {
               onValueChange={(v) =>
                 updateConsentSetting({ includeAllergiesAndConditions: v })
               }
-              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
               thumbColor={COLORS.primary}
             />
           </View>
@@ -355,7 +357,7 @@ export default function EmergencyCardScreen({ navigation }) {
               onValueChange={(v) =>
                 updateConsentSetting({ includeEmergencyContact: v })
               }
-              trackColor={{ false: COLORS.border, true: COLORS.secondary }}
+              trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
               thumbColor={COLORS.primary}
             />
           </View>
@@ -393,7 +395,7 @@ const styles = StyleSheet.create({
     ...SHADOWS.card,
   },
   idHeader: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.navyPrimary,
     padding: SPACING.lg,
     flexDirection: 'row',
     alignItems: 'center',
@@ -406,21 +408,21 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   idSub: {
-    color: '#D5E5DD',
+    color: COLORS.textMutedOnDark,
     fontSize: 11,
     marginTop: 2,
   },
   bloodBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.danger,
+    backgroundColor: COLORS.dangerBg,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: RADIUS.full,
     gap: 4,
   },
   bloodBadgeText: {
-    color: COLORS.textInverse,
+    color: COLORS.danger,
     fontSize: 14,
     fontWeight: '700',
   },

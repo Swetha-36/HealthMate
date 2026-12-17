@@ -1,8 +1,9 @@
-import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Bell, HeartPulse } from 'lucide-react-native';
+import React, { useState } from 'react';
+import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Bell, HeartPulse, Stethoscope } from 'lucide-react-native';
 import { COLORS, ICON_SIZES, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import { getGreeting } from '../../utils/dateUtils';
+import { DASHBOARD_HERO_DOCTOR } from '../../utils/doctorMedia';
 import ProfileAvatar from '../profile/ProfileAvatar';
 
 export default function DashboardHeader({
@@ -11,6 +12,8 @@ export default function DashboardHeader({
   onPressNotifications,
   onPressProfile,
 }) {
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
+
   const firstName = profile?.fullName
     ? profile.fullName.trim().split(/\s+/)[0]
     : 'Eleanor';
@@ -57,11 +60,29 @@ export default function DashboardHeader({
         </View>
       </View>
 
-      <View style={styles.greetingBlock}>
-        <Text style={TYPOGRAPHY.greeting}>
-          {greeting}, {firstName}
-        </Text>
-        <Text style={styles.subtitle}>Your health, organized in one place.</Text>
+      <View style={styles.heroCard}>
+        <View style={styles.heroCopy}>
+          <Text style={TYPOGRAPHY.greeting}>
+            {greeting}, {firstName}
+          </Text>
+          <Text style={styles.subtitle}>Your health, organized in one place.</Text>
+        </View>
+
+        <View style={styles.heroAvatarHalo} pointerEvents="none">
+          {!heroImgFailed ? (
+            <Image
+              source={DASHBOARD_HERO_DOCTOR}
+              style={styles.heroDoctorImage}
+              resizeMode="cover"
+              onError={() => setHeroImgFailed(true)}
+              accessibilityLabel="Friendly female doctor avatar"
+            />
+          ) : (
+            <View style={styles.heroAvatarFallback}>
+              <Stethoscope size={28} color={COLORS.primary} />
+            </View>
+          )}
+        </View>
       </View>
     </View>
   );
@@ -72,7 +93,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     paddingHorizontal: SPACING.lg,
     paddingTop: SPACING.md,
-    paddingBottom: SPACING.lg,
+    paddingBottom: SPACING.md,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.borderLight,
   },
@@ -135,11 +156,50 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
   },
-  greetingBlock: {
-    marginTop: 2,
+  heroCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.primarySoft,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.mintBorder,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+    gap: SPACING.md,
+  },
+  heroCopy: {
+    flex: 1,
+    minWidth: 0,
   },
   subtitle: {
     ...TYPOGRAPHY.body,
-    marginTop: 3,
+    marginTop: 4,
+  },
+  heroAvatarHalo: {
+    width: 82,
+    height: 82,
+    borderRadius: 41,
+    backgroundColor: COLORS.primaryLight,
+    borderWidth: 2,
+    borderColor: COLORS.mintBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 3,
+    flexShrink: 0,
+  },
+  heroDoctorImage: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: COLORS.primaryLight,
+  },
+  heroAvatarFallback: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

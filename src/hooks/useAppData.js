@@ -8,6 +8,7 @@ import { appointmentService } from '../services/appointmentService';
 import { doctorService } from '../services/doctorService';
 import { authSessionService } from '../services/authSessionService';
 import { notificationService } from '../services/notificationService';
+import { familyService } from '../services/familyService';
 import { toLocalDateString } from '../utils/dateUtils';
 
 const AppDataContext = createContext(null);
@@ -25,6 +26,23 @@ export function AppDataProvider({ children }) {
   const [doctors, setDoctors] = useState([]);
   const [authSession, setAuthSession] = useState(null);
   const [notifications, setNotifications] = useState([]);
+  const [familySnapshot, setFamilySnapshot] = useState({
+    family: null,
+    members: [],
+    schedule: [],
+    missedSchedule: [],
+    alerts: [],
+    summary: {
+      memberCount: 0,
+      scheduledToday: 0,
+      takenToday: 0,
+      pendingToday: 0,
+      missedAlertsCount: 0,
+      alertsCount: 0,
+      restrictedMembersCount: 0,
+      adherencePct: 0,
+    },
+  });
   const [session, setSession] = useState(null);
   const [preferences, setPreferences] = useState({
     medicineReminders: true,
@@ -57,6 +75,7 @@ export function AppDataProvider({ children }) {
         loadedNotifications,
         loadedPreferences,
         loadedSession,
+        loadedFamily,
         permStatus,
       ] = await Promise.all([
         profileService.getProfile(),
@@ -70,6 +89,7 @@ export function AppDataProvider({ children }) {
         notificationService.getNotifications(),
         profileService.getAppPreferences(),
         profileService.getSession(),
+        familyService.getFamilySnapshot({ dateStr: todayStr }),
         notificationService.getPermissionStatus(),
       ]);
 
@@ -84,6 +104,7 @@ export function AppDataProvider({ children }) {
       setNotifications(loadedNotifications);
       setPreferences(loadedPreferences);
       setSession(loadedSession);
+      setFamilySnapshot(loadedFamily);
       setNotificationPermission(permStatus);
     } catch (err) {
       console.error('Failed to load app data:', err);
@@ -207,6 +228,7 @@ export function AppDataProvider({ children }) {
     doctors,
     authSession,
     notifications,
+    familySnapshot,
     preferences,
     unreadNotificationsCount,
     notificationPermission,

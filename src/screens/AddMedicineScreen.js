@@ -43,10 +43,14 @@ const QUICK_TIMES = ['07:00', '08:00', '09:00', '13:00', '14:00', '20:00', '21:3
 export default function AddMedicineScreen({ navigation, route }) {
   const { medicines, refreshAll } = useAppData();
   const editMedicineId = route?.params?.medicineId;
-  const existingMedicine = editMedicineId
-    ? medicines.find((m) => m.id === editMedicineId)
-    : null;
+  const paramPatientId = route?.params?.patientId || null;
+  const paramPatientName = route?.params?.patientName || null;
+  const [resolvedMedicine, setResolvedMedicine] = useState(
+    () => (editMedicineId ? medicines.find((m) => m.id === editMedicineId) || null : null)
+  );
+  const existingMedicine = resolvedMedicine;
   const isEditing = Boolean(existingMedicine);
+  const targetPatientId = existingMedicine?.patientId || paramPatientId || 'patient_primary';
 
   const defaultPreset =
     DEMO_MEDICINE_PRESETS.find(
@@ -71,6 +75,33 @@ export default function AddMedicineScreen({ navigation, route }) {
     instructions: existingMedicine?.instructions || defaultPreset.instructions,
     prescriptionAttachment: existingMedicine?.prescriptionAttachment || null,
   });
+
+  React.useEffect(() => {
+    let active = true;
+    if (editMedicineId && !resolvedMedicine) {
+      medicineService.getMedicineById(editMedicineId).then((found) => {
+        if (active && found) {
+          setResolvedMedicine(found);
+          setForm({
+            name: found.name || '',
+            category: found.category || 'Other',
+            dosage: found.dosage || '',
+            type: found.type || 'Tablet',
+            frequency: found.frequency || 'Once daily',
+            timings: found.timings || ['08:00'],
+            startDate: found.startDate || toLocalDateString(new Date()),
+            endDate: found.endDate || '',
+            foodInstruction: found.foodInstruction || 'No instruction',
+            instructions: found.instructions || '',
+            prescriptionAttachment: found.prescriptionAttachment || null,
+          });
+        }
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [editMedicineId, resolvedMedicine]);
 
   const [customTimeInput, setCustomTimeInput] = useState('');
   const [errors, setErrors] = useState({});
@@ -166,17 +197,30 @@ export default function AddMedicineScreen({ navigation, route }) {
   const handleSave = async () => {
     setSaving(true);
     try {
-      if (isEditing) {
-        await medicineService.updateMedicine(existingMedicine.id, form);
-      } else {
-        await medicineService.addMedicine(form);
-      }
+      const payload = { ...form, patientId: targetPatientId };
+      const saved = isEditing
+        ? await medicineService.updateMedicine(existingMedicine.id, payload)
+        : await medicineService.addMedicine(payload);
       await refreshAll();
-      Alert.alert(
-        isEditing ? 'Medicine Updated' : 'Medicine Added',
-        `${form.name} has been saved and daily reminders have been updated.`,
-        [{ text: 'OK', onPress: () => navigation.goBack() }]
-      );
+
+      const sched = saved?._schedulingResult;
+      let alertTitle = isEditing ? 'Medicine Updated' : 'Medicine Added';
+      let alertMsg = `${form.name} has been saved.`;
+
+      if (sched && !sched.permissionGranted && !sched.platformUnsupported) {
+        alertTitle = `${alertTitle} (Permissions Needed)`;
+        alertMsg = `${form.name} was saved, but reminders could not be scheduled: ${sched.reason}`;
+      } else if (sched?.scheduledCount > 0) {
+        alertMsg = `${form.name} has been saved and ${sched.scheduledCount} reminder${
+          sched.scheduledCount === 1 ? '' : 's'
+        } ${isEditing ? 'rescheduled' : 'scheduled'}.`;
+      } else if (sched?.reason) {
+        alertMsg = `${form.name} has been saved. ${sched.reason}`;
+      }
+
+      Alert.alert(alertTitle, alertMsg, [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
     } catch (err) {
       if (err.validationErrors) {
         setErrors(err.validationErrors);
@@ -194,7 +238,11 @@ export default function AddMedicineScreen({ navigation, route }) {
       <AppHeader
         overline="Prescription Setup"
         title={isEditing ? 'Edit Medicine' : 'Add Medicine'}
-        subtitle="Dosage, schedule & reminder timings"
+        subtitle={
+          paramPatientName && !isEditing
+            ? `For ${paramPatientName} • Schedule & timings`
+            : 'Dosage, schedule & reminder timings'
+        }
         onBack={() => navigation.goBack()}
         rightAction={
           !isEditing ? (

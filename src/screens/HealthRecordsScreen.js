@@ -563,7 +563,7 @@ const styles = StyleSheet.create({
   storageNoticeText: {
     flex: 1,
     fontSize: 12,
-    color: COLORS.primaryDark,
+    color: COLORS.secondaryDark,
     fontWeight: '500',
   },
   searchSortRow: {
@@ -617,7 +617,7 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(32, 45, 41, 0.45)',
+    backgroundColor: COLORS.overlayNavy,
     justifyContent: 'flex-end',
   },
   modalSheet: {
@@ -686,7 +686,7 @@ const styles = StyleSheet.create({
   },
   previewBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(32, 45, 41, 0.55)',
+    backgroundColor: COLORS.overlayNavyStrong,
     justifyContent: 'center',
     padding: SPACING.lg,
   },

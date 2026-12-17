@@ -158,13 +158,13 @@ const styles = StyleSheet.create({
     paddingBottom: SPACING.xxxl,
   },
   hero: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.navyPrimary,
     borderRadius: RADIUS.xl,
     padding: SPACING.xl,
     marginBottom: SPACING.lg,
   },
   heroKicker: {
-    color: '#D5E8F0',
+    color: COLORS.tealOnDark,
     fontSize: 12,
     fontWeight: '700',
     letterSpacing: 0.6,
@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
     marginTop: SPACING.xs,
   },
   heroBody: {
-    color: '#E7F3F7',
+    color: COLORS.textMutedOnDark,
     fontSize: 14,
     lineHeight: 20,
     marginTop: SPACING.sm,

@@ -17,6 +17,7 @@ import {
   HeartPulse,
   Info,
   Pill,
+  Users,
   Video,
 } from 'lucide-react-native';
 import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
@@ -33,15 +34,8 @@ import EmptyState from '../components/common/EmptyState';
 import PermissionBanner from '../components/common/PermissionBanner';
 import SnoozeModal from '../components/medicines/SnoozeModal';
 import AppointmentDetailModal from '../components/appointments/AppointmentDetailModal';
+import DoctorAvatar from '../components/appointments/DoctorAvatar';
 import ConfirmationDialog from '../components/common/ConfirmationDialog';
-
-function getDoctorInitials(name) {
-  if (!name) return 'DR';
-  const cleaned = name.replace(/^Dr\.?\s+/i, '').trim();
-  const parts = cleaned.split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
 
 export default function HomeScreen({ navigation }) {
   const {
@@ -50,6 +44,7 @@ export default function HomeScreen({ navigation }) {
     todaySchedule,
     appointments,
     documents,
+    familySnapshot,
     unreadNotificationsCount,
     notificationPermission,
     refreshAll,
@@ -173,24 +168,32 @@ export default function HomeScreen({ navigation }) {
               <HealthMetric
                 label="Active Meds"
                 value={activeMedicines.length}
-                accentColor={COLORS.primary}
+                accentColor={COLORS.textOnDark}
+                labelColor={COLORS.textMutedOnDark}
+                dividerColor={COLORS.navyMuted}
                 showDivider
               />
               <HealthMetric
                 label="Today's Doses"
                 value={todaySchedule.length}
+                accentColor={COLORS.textOnDark}
+                labelColor={COLORS.textMutedOnDark}
+                dividerColor={COLORS.navyMuted}
                 showDivider
               />
               <HealthMetric
                 label="Taken"
                 value={takenTodayCount}
-                accentColor={COLORS.primary}
+                accentColor={COLORS.tealProgress}
+                labelColor={COLORS.textMutedOnDark}
+                dividerColor={COLORS.navyMuted}
                 showDivider
               />
               <HealthMetric
                 label="Pending"
                 value={pendingTodayCount}
-                accentColor={pendingTodayCount > 0 ? COLORS.warningText : COLORS.textMuted}
+                accentColor={pendingTodayCount > 0 ? COLORS.warningBg : COLORS.textMutedOnDark}
+                labelColor={COLORS.textMutedOnDark}
               />
             </View>
             <View style={styles.progressTrackWrap}>
@@ -216,6 +219,29 @@ export default function HomeScreen({ navigation }) {
             onViewAppointments={() => navigation.navigate('Appointments')}
             onEmergencyCard={() => navigation.navigate('EmergencyCard')}
           />
+
+          <TouchableOpacity
+            activeOpacity={0.82}
+            onPress={() => navigation.navigate('FamilyHub')}
+            accessibilityRole="button"
+            accessibilityLabel="Open Family Hub"
+            style={styles.familyHubBanner}
+          >
+            <View style={styles.familyHubIcon}>
+              <Users size={18} color={COLORS.primary} />
+            </View>
+            <View style={styles.familyHubBody}>
+              <Text style={TYPOGRAPHY.h3}>Family Hub</Text>
+              <Text style={styles.familyHubSub} numberOfLines={1}>
+                {familySnapshot?.summary?.memberCount || 0} members •{' '}
+                {familySnapshot?.summary?.alertsCount || 0} care alerts
+              </Text>
+            </View>
+            <View style={styles.apptActionPill}>
+              <Text style={styles.apptActionText}>Open</Text>
+              <ChevronRight size={14} color={COLORS.primary} />
+            </View>
+          </TouchableOpacity>
         </View>
 
         {/* B. Medication Schedule (Clinical Timeline) */}
@@ -290,16 +316,20 @@ export default function HomeScreen({ navigation }) {
                       index < upcomingAppointments.length - 1 && styles.apptRowBorder,
                     ]}
                   >
-                    <View style={styles.doctorAvatar}>
-                      <Text style={styles.doctorInitials}>
-                        {getDoctorInitials(appt.doctorName)}
-                      </Text>
-                    </View>
+                    <DoctorAvatar
+                      doctorId={appt.doctorId}
+                      name={appt.doctorName}
+
+                      size={44}
+
+                      style={styles.apptDoctorAvatar}
+                    />
                     <View style={styles.apptInfo}>
                       <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
                         {appt.doctorName}
                       </Text>
                       <Text style={styles.apptClinic} numberOfLines={1}>
+                        {appt.specialty ? `${appt.specialty} • ` : ''}
                         {isVideo ? 'Video Consultation' : appt.hospitalName}
                       </Text>
                       <Text style={styles.apptDateTime}>
@@ -477,10 +507,10 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.xl,
   },
   overviewStrip: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.navyPrimary,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: COLORS.navyPrimary,
     padding: SPACING.md,
     ...SHADOWS.card,
   },
@@ -492,26 +522,55 @@ const styles = StyleSheet.create({
     marginTop: SPACING.md,
     paddingTop: SPACING.sm,
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
+    borderTopColor: COLORS.navyMuted,
   },
   progressTrack: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: COLORS.navyMuted,
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
     borderRadius: 3,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.tealProgress,
   },
   progressLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: COLORS.textSecondary,
+    color: COLORS.tealOnDark,
     marginTop: 6,
   },
   timelineWrap: {
+    marginTop: 2,
+  },
+  familyHubBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    paddingHorizontal: SPACING.md + 2,
+    paddingVertical: SPACING.md,
+    marginTop: SPACING.md,
+    gap: SPACING.md,
+    ...SHADOWS.subtle,
+  },
+  familyHubIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  familyHubBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  familyHubSub: {
+    ...TYPOGRAPHY.caption,
     marginTop: 2,
   },
   apptListCard: {
@@ -530,19 +589,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.borderLight,
   },
-  doctorAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
+  apptDoctorAvatar: {
     marginRight: SPACING.md,
-  },
-  doctorInitials: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.primary,
   },
   apptInfo: {
     flex: 1,

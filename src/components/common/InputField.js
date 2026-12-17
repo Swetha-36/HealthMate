@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.controlBorder,
     borderRadius: RADIUS.md,
     minHeight: 48,
     paddingHorizontal: SPACING.md,
@@ -116,10 +116,10 @@ const styles = StyleSheet.create({
   },
   inputError: {
     borderColor: COLORS.danger,
-    backgroundColor: '#FFFBFB',
+    backgroundColor: COLORS.pinkLight,
   },
   inputDisabled: {
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: COLORS.disabledBg,
   },
   input: {
     flex: 1,
