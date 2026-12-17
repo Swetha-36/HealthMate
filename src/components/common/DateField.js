@@ -3,6 +3,7 @@ import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'rea
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import { formatDisplayDate, toLocalDateString } from '../../utils/dateUtils';
+import { useRegisterOverlayBlocker } from '../../utils/launcherVisibility';
 import Button from './Button';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -58,6 +59,7 @@ export default function DateField({
     return new Date(now.getFullYear(), now.getMonth(), now.getDate());
   }, []);
   const [open, setOpen] = useState(false);
+  useRegisterOverlayBlocker(open, 'date_field_modal');
   const yearScroller = useRef(null);
   const [cursor, setCursor] = useState(() => parseIso(value) || new Date(today.getFullYear() - 30, 0, 1));
   const [draft, setDraft] = useState(() => parseIso(value));

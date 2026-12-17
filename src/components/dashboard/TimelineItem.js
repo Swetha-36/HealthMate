@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { AlarmClock, Check, Utensils, X } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import { formatTime12h } from '../../utils/dateUtils';
 import StatusBadge from '../common/StatusBadge';
 
@@ -13,6 +14,7 @@ export default function TimelineItem({
   onRemindLater,
   onPressMedicine,
 }) {
+  const depthEnabled = isVisualDepthEnabled();
   const isCompleted = dose.status === 'Taken' || dose.status === 'Skipped';
   const displayStatus = dose.status === 'Scheduled' ? 'Upcoming' : dose.status;
 
@@ -50,7 +52,13 @@ export default function TimelineItem({
       </View>
 
       {/* Dose Card Content */}
-      <View style={[styles.card, isCompleted && styles.cardCompleted]}>
+      <View
+        style={[
+          styles.card,
+          depthEnabled && LAYER_STYLES.card,
+          isCompleted && styles.cardCompleted,
+        ]}
+      >
         <TouchableOpacity
           activeOpacity={0.75}
           onPress={onPressMedicine}
@@ -92,6 +100,8 @@ export default function TimelineItem({
             style={[
               styles.actionBtn,
               dose.status === 'Taken' ? styles.takenActive : styles.takenBtn,
+              depthEnabled &&
+                (dose.status === 'Taken' ? LAYER_STYLES.btnPrimary : LAYER_STYLES.btnSoftMint),
             ]}
           >
             <Check
@@ -119,6 +129,7 @@ export default function TimelineItem({
               styles.actionBtn,
               styles.compactBtn,
               dose.status === 'Skipped' ? styles.skipActive : styles.skipBtn,
+              depthEnabled && styles.skipBtnDepth,
             ]}
           >
             <X
@@ -148,7 +159,12 @@ export default function TimelineItem({
             onPress={onRemindLater}
             accessibilityRole="button"
             accessibilityLabel={`Remind later for ${dose.medicineName}`}
-            style={[styles.actionBtn, styles.compactBtn, styles.laterBtn]}
+            style={[
+              styles.actionBtn,
+              styles.compactBtn,
+              styles.laterBtn,
+              depthEnabled && LAYER_STYLES.btnSoftMint,
+            ]}
           >
             <AlarmClock size={ICON_SIZES.xs} color={COLORS.primary} />
             <Text style={[styles.actionText, { color: COLORS.primary }]}>
@@ -273,6 +289,10 @@ const styles = StyleSheet.create({
   skipBtn: {
     backgroundColor: COLORS.surfaceMuted,
     borderColor: COLORS.border,
+  },
+  skipBtnDepth: {
+    borderBottomWidth: 2,
+    borderBottomColor: COLORS.depthNeutralRim,
   },
   skipActive: {
     backgroundColor: COLORS.neutral,

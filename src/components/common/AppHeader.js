@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ArrowLeft } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 
 export default function AppHeader({
   title,
@@ -10,6 +11,8 @@ export default function AppHeader({
   rightAction,
   overline,
 }) {
+  const depthEnabled = isVisualDepthEnabled();
+
   return (
     <View style={styles.container}>
       <View style={styles.leftRow}>
@@ -18,7 +21,7 @@ export default function AppHeader({
             onPress={onBack}
             accessibilityRole="button"
             accessibilityLabel="Go back"
-            style={styles.backBtn}
+            style={[styles.backBtn, depthEnabled && LAYER_STYLES.tileMint, depthEnabled && styles.backBtnDepth]}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
             <ArrowLeft size={ICON_SIZES.md} color={COLORS.textPrimary} />
@@ -67,6 +70,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderLight,
     marginRight: SPACING.md,
+  },
+  backBtnDepth: {
+    backgroundColor: COLORS.primaryLight,
+    borderColor: COLORS.surface,
   },
   textWrap: {
     flex: 1,

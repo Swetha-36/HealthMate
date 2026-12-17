@@ -9,9 +9,11 @@ import {
   Video,
   XCircle,
 } from 'lucide-react-native';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
 import {
   COLORS,
   ICON_SIZES,
+  LAYER_STYLES,
   RADIUS,
   SHADOWS,
   SPACING,
@@ -29,6 +31,7 @@ export default function AppointmentCard({
   onReschedule,
   onCancel,
 }) {
+  const depthEnabled = isVisualDepthEnabled();
   const dateObj = parseLocalDate(appointment.date);
 
   const dayNum = dateObj
@@ -60,10 +63,10 @@ export default function AppointmentCard({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`Appointment with ${appointment.doctorName} on ${appointment.date}`}
-      style={styles.card}
+      style={[styles.card, depthEnabled && LAYER_STYLES.card]}
     >
       <View style={styles.topSection}>
-        <View style={styles.dateBox}>
+        <View style={[styles.dateBox, depthEnabled && LAYER_STYLES.tileMint]}>
           <Text style={styles.dateMonth}>{monthText}</Text>
           <Text style={styles.dateDay}>{dayNum}</Text>
         </View>

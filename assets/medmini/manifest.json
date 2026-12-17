@@ -1,0 +1,34 @@
+{
+  "layout": "row-major",
+  "frameWidth": 288,
+  "frameHeight": 320,
+  "columns": 6,
+  "framesPerSecond": 12,
+  "states": {
+    "greeting": {
+      "file": "greeting.webp",
+      "frameCount": 30,
+      "rows": 5
+    },
+    "listening": {
+      "file": "listening.webp",
+      "frameCount": 18,
+      "rows": 3
+    },
+    "thinking": {
+      "file": "thinking.webp",
+      "frameCount": 16,
+      "rows": 3
+    },
+    "speaking": {
+      "file": "speaking.webp",
+      "frameCount": 42,
+      "rows": 7
+    },
+    "acknowledging": {
+      "file": "acknowledging.webp",
+      "frameCount": 20,
+      "rows": 4
+    }
+  }
+}

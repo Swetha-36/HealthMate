@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SPACING } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SPACING } from '../../constants/theme';
 import { pad2, parseLocalDate, toLocalDateString } from '../../utils/dateUtils';
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -18,6 +19,7 @@ export default function CalendarPicker({
   disabledDates = [],
   style,
 }) {
+  const depthEnabled = isVisualDepthEnabled();
   const initialDate = parseLocalDate(selectedDate) || new Date();
   const [cursorYear, setCursorYear] = useState(initialDate.getFullYear());
   const [cursorMonth, setCursorMonth] = useState(initialDate.getMonth());
@@ -91,7 +93,7 @@ export default function CalendarPicker({
   };
 
   return (
-    <View style={[styles.container, style]}>
+    <View style={[styles.container, depthEnabled && LAYER_STYLES.card, style]}>
       <View style={styles.headerRow}>
         <TouchableOpacity
           onPress={goPrevMonth}
@@ -133,12 +135,13 @@ export default function CalendarPicker({
               accessibilityRole="button"
               accessibilityLabel={`Select ${cell.dateStr}`}
               accessibilityState={{ disabled: cell.isDisabled, selected: cell.isSelected }}
-              style={[
-                styles.dayCell,
-                cell.isToday && !cell.isSelected && styles.todayCell,
-                cell.isSelected && styles.selectedCell,
-                cell.isDisabled && styles.disabledCell,
-              ]}
+                style={[
+                  styles.dayCell,
+                  cell.isToday && !cell.isSelected && styles.todayCell,
+                  cell.isSelected && styles.selectedCell,
+                  cell.isSelected && depthEnabled && LAYER_STYLES.btnPrimary,
+                  cell.isDisabled && styles.disabledCell,
+                ]}
             >
               <Text
                 style={[

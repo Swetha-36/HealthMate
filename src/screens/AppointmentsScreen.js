@@ -23,10 +23,12 @@ import {
   Video,
   X,
 } from 'lucide-react-native';
+import { isVisualDepthEnabled } from '../constants/featureFlags';
 import { getDemoAppointmentPreset } from '../constants/demoData';
 import {
   COLORS,
   ICON_SIZES,
+  LAYER_STYLES,
   RADIUS,
   SHADOWS,
   SPACING,
@@ -37,6 +39,7 @@ import { appointmentService } from '../services/appointmentService';
 import { doctorService } from '../services/doctorService';
 import { getBackendIntegrationStatus } from '../services/apiClient';
 import { formatDisplayDate, toLocalDateString } from '../utils/dateUtils';
+import { useRegisterOverlayBlocker } from '../utils/launcherVisibility';
 import AppHeader from '../components/common/AppHeader';
 import SmartSearchBar from '../components/appointments/SmartSearchBar';
 import DoctorCard from '../components/appointments/DoctorCard';
@@ -100,6 +103,9 @@ export default function AppointmentsScreen({ route, navigation }) {
   const [selectedAppt, setSelectedAppt] = useState(null);
   const [cancelTargetAppt, setCancelTargetAppt] = useState(null);
   const [deleteApptId, setDeleteApptId] = useState(null);
+  const depthEnabled = isVisualDepthEnabled();
+
+  useRegisterOverlayBlocker(formVisible, 'appointments_form_modal');
 
   const [form, setForm] = useState(() => ({
     consultationType: 'In-Person',
@@ -402,7 +408,7 @@ export default function AppointmentsScreen({ route, navigation }) {
   const renderDiscoverHeader = () => (
     <View style={styles.discoverHeader}>
       {/* Preferred Consultation Type Before Booking */}
-      <View style={styles.modeSelectorCard}>
+      <View style={[styles.modeSelectorCard, depthEnabled && LAYER_STYLES.card]}>
         <Text style={styles.modePrompt}>Choose Consultation Type</Text>
         <View style={styles.modeRow}>
           {[
@@ -420,7 +426,12 @@ export default function AppointmentsScreen({ route, navigation }) {
                 }
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
-                style={[styles.modeCard, active && styles.modeCardActive]}
+                style={[
+                  styles.modeCard,
+                  depthEnabled && LAYER_STYLES.cardSubtle,
+                  active && styles.modeCardActive,
+                  active && depthEnabled && LAYER_STYLES.btnPrimary,
+                ]}
               >
                 <Icon
                   size={16}
@@ -511,6 +522,7 @@ export default function AppointmentsScreen({ route, navigation }) {
             style={[
               styles.hubTab,
               activeSection === 'discover' && styles.hubTabActive,
+              activeSection === 'discover' && depthEnabled && LAYER_STYLES.btnStructural,
             ]}
           >
             <Search
@@ -536,6 +548,7 @@ export default function AppointmentsScreen({ route, navigation }) {
             style={[
               styles.hubTab,
               activeSection === 'myAppointments' && styles.hubTabActive,
+              activeSection === 'myAppointments' && depthEnabled && LAYER_STYLES.btnStructural,
             ]}
           >
             <Calendar

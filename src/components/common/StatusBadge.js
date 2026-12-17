@@ -1,40 +1,49 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
 import { COLORS, RADIUS } from '../../constants/theme';
 
 const STATUS_MAP = {
-  Taken: { bg: COLORS.successBg, text: COLORS.successText, dot: COLORS.primary },
-  Active: { bg: COLORS.successBg, text: COLORS.successText, dot: COLORS.primary },
-  Confirmed: { bg: COLORS.successBg, text: COLORS.primary, dot: COLORS.primary },
-  Completed: { bg: COLORS.successBg, text: COLORS.successText, dot: COLORS.primary },
-  Pending: { bg: COLORS.warningBg, text: COLORS.warningText, dot: COLORS.warning },
-  Snoozed: { bg: COLORS.warningBg, text: COLORS.warningText, dot: COLORS.warning },
-  Unconfirmed: { bg: COLORS.warningBg, text: COLORS.warningText, dot: COLORS.warning },
-  Scheduled: { bg: COLORS.infoBg, text: COLORS.infoText, dot: COLORS.info },
-  Upcoming: { bg: COLORS.infoBg, text: COLORS.infoText, dot: COLORS.info },
-  Skipped: { bg: COLORS.neutralBg, text: COLORS.neutralText, dot: COLORS.neutral },
-  Discontinued: { bg: COLORS.neutralBg, text: COLORS.neutralText, dot: COLORS.neutral },
-  Cancelled: { bg: COLORS.dangerBg, text: COLORS.dangerText, dot: COLORS.danger },
-  Missed: { bg: COLORS.dangerBg, text: COLORS.dangerText, dot: COLORS.danger },
+  Taken: { bg: COLORS.successBg, text: COLORS.successText, dot: COLORS.primary, rim: COLORS.depthMintRim },
+  Active: { bg: COLORS.successBg, text: COLORS.successText, dot: COLORS.primary, rim: COLORS.depthMintRim },
+  Confirmed: { bg: COLORS.successBg, text: COLORS.primary, dot: COLORS.primary, rim: COLORS.depthMintRim },
+  Completed: { bg: COLORS.successBg, text: COLORS.successText, dot: COLORS.primary, rim: COLORS.depthMintRim },
+  Pending: { bg: COLORS.warningBg, text: COLORS.warningText, dot: COLORS.warning, rim: COLORS.warningBorder },
+  Snoozed: { bg: COLORS.warningBg, text: COLORS.warningText, dot: COLORS.warning, rim: COLORS.warningBorder },
+  Unconfirmed: { bg: COLORS.warningBg, text: COLORS.warningText, dot: COLORS.warning, rim: COLORS.warningBorder },
+  Scheduled: { bg: COLORS.infoBg, text: COLORS.infoText, dot: COLORS.info, rim: COLORS.depthCardRim },
+  Upcoming: { bg: COLORS.infoBg, text: COLORS.infoText, dot: COLORS.info, rim: COLORS.depthCardRim },
+  Skipped: { bg: COLORS.neutralBg, text: COLORS.neutralText, dot: COLORS.neutral, rim: COLORS.depthNeutralRim },
+  Discontinued: { bg: COLORS.neutralBg, text: COLORS.neutralText, dot: COLORS.neutral, rim: COLORS.depthNeutralRim },
+  Cancelled: { bg: COLORS.dangerBg, text: COLORS.dangerText, dot: COLORS.danger, rim: COLORS.depthPinkRim },
+  Missed: { bg: COLORS.dangerBg, text: COLORS.dangerText, dot: COLORS.danger, rim: COLORS.depthPinkRim },
 };
 
 export default function StatusBadge({ label, tone, showDot = false, style }) {
+  const depthEnabled = isVisualDepthEnabled();
   const palette =
     (tone === 'mint'
-      ? { bg: COLORS.primaryLight, text: COLORS.primary, dot: COLORS.primary }
+      ? { bg: COLORS.primaryLight, text: COLORS.primary, dot: COLORS.primary, rim: COLORS.depthMintRim }
       : STATUS_MAP[label]) ||
     (tone === 'success'
-      ? { bg: COLORS.successBg, text: COLORS.successText, dot: COLORS.primary }
+      ? { bg: COLORS.successBg, text: COLORS.successText, dot: COLORS.primary, rim: COLORS.depthMintRim }
       : tone === 'warning'
-        ? { bg: COLORS.warningBg, text: COLORS.warningText, dot: COLORS.warning }
+        ? { bg: COLORS.warningBg, text: COLORS.warningText, dot: COLORS.warning, rim: COLORS.warningBorder }
         : tone === 'danger'
-          ? { bg: COLORS.dangerBg, text: COLORS.dangerText, dot: COLORS.danger }
+          ? { bg: COLORS.dangerBg, text: COLORS.dangerText, dot: COLORS.danger, rim: COLORS.depthPinkRim }
           : tone === 'sage'
-            ? { bg: COLORS.infoBg, text: COLORS.infoText, dot: COLORS.info }
-            : { bg: COLORS.neutralBg, text: COLORS.neutralText, dot: COLORS.neutral });
+            ? { bg: COLORS.infoBg, text: COLORS.infoText, dot: COLORS.info, rim: COLORS.depthCardRim }
+            : { bg: COLORS.neutralBg, text: COLORS.neutralText, dot: COLORS.neutral, rim: COLORS.depthNeutralRim });
 
   return (
-    <View style={[styles.badge, { backgroundColor: palette.bg }, style]}>
+    <View
+      style={[
+        styles.badge,
+        { backgroundColor: palette.bg },
+        depthEnabled && { borderBottomWidth: 1.5, borderBottomColor: palette.rim },
+        style,
+      ]}
+    >
       {showDot ? (
         <View style={[styles.dot, { backgroundColor: palette.dot }]} />
       ) : null}

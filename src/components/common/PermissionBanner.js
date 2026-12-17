@@ -1,11 +1,14 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { BellOff } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SPACING } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SPACING } from '../../constants/theme';
 
 export default function PermissionBanner({ onRequestPermission }) {
+  const depthEnabled = isVisualDepthEnabled();
+
   return (
-    <View style={styles.banner}>
+    <View style={[styles.banner, depthEnabled && LAYER_STYLES.cardSubtle]}>
       <View style={styles.iconBox}>
         <BellOff size={ICON_SIZES.sm + 1} color={COLORS.warningText} />
       </View>
@@ -17,7 +20,7 @@ export default function PermissionBanner({ onRequestPermission }) {
       </View>
       <TouchableOpacity
         onPress={onRequestPermission}
-        style={styles.btn}
+        style={[styles.btn, depthEnabled && LAYER_STYLES.btnPrimary]}
         accessibilityRole="button"
       >
         <Text style={styles.btnText}>Allow</Text>

@@ -1,7 +1,9 @@
 import React from 'react';
 import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { COLORS, RADIUS, SPACING } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, LAYER_STYLES, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { usePressMotion } from '../../utils/motion';
 
 export default function SecondaryButton({
   title,
@@ -15,18 +17,14 @@ export default function SecondaryButton({
   textStyle,
 }) {
   const reduceMotion = useReducedMotion();
-  const [scale] = React.useState(() => new Animated.Value(1));
+  const depthEnabled = isVisualDepthEnabled();
   const isDisabled = disabled || loading;
-
-  const animateTo = (val) => {
-    if (reduceMotion) return;
-    Animated.spring(scale, {
-      toValue: val,
-      useNativeDriver: true,
-      speed: 28,
-      bounciness: 0,
-    }).start();
-  };
+  const { animatedStyle, onPressIn, onPressOut } = usePressMotion({
+    reduceMotion,
+    disabled: isDisabled,
+    pressScale: 0.985,
+    pressTranslateY: depthEnabled && variant !== 'ghost' ? 1.5 : 0,
+  });
 
   const textColor = isDisabled
     ? COLORS.disabledText
@@ -34,12 +32,23 @@ export default function SecondaryButton({
       ? COLORS.danger
       : COLORS.primary;
 
+  const depthVariantStyle =
+    variant === 'ghost' || !depthEnabled
+      ? null
+      : isDisabled
+        ? styles.disabledDepth
+        : variant === 'soft'
+          ? LAYER_STYLES.btnSoftMint
+          : variant === 'outlineDanger'
+            ? styles.outlineDangerDepth
+            : styles.outlineDepth;
+
   return (
-    <Animated.View style={[{ transform: [{ scale }] }, style]}>
+    <Animated.View style={[animatedStyle, style]}>
       <Pressable
         onPress={onPress}
-        onPressIn={() => animateTo(0.98)}
-        onPressOut={() => animateTo(1)}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
         disabled={isDisabled}
         accessibilityRole="button"
         accessibilityLabel={title}
@@ -47,7 +56,9 @@ export default function SecondaryButton({
           styles.base,
           size === 'sm' ? styles.sm : styles.md,
           styles[variant] || styles.outline,
+          depthVariantStyle,
           pressed && !isDisabled && styles.pressed,
+          pressed && !isDisabled && depthEnabled && variant !== 'ghost' && styles.depthPressed,
           isDisabled && styles.disabled,
         ]}
       >
@@ -97,20 +108,39 @@ const styles = StyleSheet.create({
   soft: {
     backgroundColor: COLORS.primaryLight,
   },
+  outlineDepth: {
+    borderBottomWidth: 2.5,
+    borderBottomColor: COLORS.depthMintRim,
+    ...SHADOWS.subtle,
+  },
   outlineDanger: {
     backgroundColor: COLORS.surface,
     borderWidth: 1.25,
     borderColor: COLORS.danger,
   },
+  outlineDangerDepth: {
+    borderBottomWidth: 2.5,
+    borderBottomColor: COLORS.depthDangerRim,
+    ...SHADOWS.subtle,
+  },
   ghost: {
     backgroundColor: 'transparent',
   },
   pressed: {
-    opacity: 0.85,
+    opacity: 0.9,
+  },
+  depthPressed: {
+    ...SHADOWS.none,
   },
   disabled: {
     backgroundColor: COLORS.disabledBg,
     borderColor: COLORS.border,
+  },
+  disabledDepth: {
+    borderTopWidth: 1.25,
+    borderTopColor: COLORS.disabledBg,
+    borderBottomWidth: 2.5,
+    borderBottomColor: COLORS.disabledBg,
   },
   content: {
     flexDirection: 'row',

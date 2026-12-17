@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Bell, HeartPulse, Stethoscope } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 import { getGreeting } from '../../utils/dateUtils';
 import { DASHBOARD_HERO_DOCTOR } from '../../utils/doctorMedia';
 import ProfileAvatar from '../profile/ProfileAvatar';
@@ -13,6 +14,7 @@ export default function DashboardHeader({
   onPressProfile,
 }) {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const depthEnabled = isVisualDepthEnabled();
 
   const firstName = profile?.fullName
     ? profile.fullName.trim().split(/\s+/)[0]
@@ -23,7 +25,7 @@ export default function DashboardHeader({
     <View style={styles.container}>
       <View style={styles.topRow}>
         <View style={styles.wordmarkRow}>
-          <View style={styles.mark}>
+          <View style={[styles.mark, depthEnabled && LAYER_STYLES.btnPrimary]}>
             <HeartPulse size={ICON_SIZES.sm + 1} color={COLORS.textInverse} />
           </View>
           <Text style={styles.wordmark}>MediConnect</Text>
@@ -32,7 +34,7 @@ export default function DashboardHeader({
         <View style={styles.actionsRow}>
           <TouchableOpacity
             onPress={onPressNotifications}
-            style={styles.iconBtn}
+            style={[styles.iconBtn, depthEnabled && styles.iconBtnDepth]}
             accessibilityRole="button"
             accessibilityLabel={`Notifications, ${unreadCount} unread`}
           >
@@ -60,7 +62,7 @@ export default function DashboardHeader({
         </View>
       </View>
 
-      <View style={styles.heroCard}>
+      <View style={[styles.heroCard, depthEnabled && styles.heroCardDepth]}>
         <View style={styles.heroCopy}>
           <Text style={TYPOGRAPHY.greeting}>
             {greeting}, {firstName}
@@ -90,12 +92,10 @@ export default function DashboardHeader({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.background,
     paddingHorizontal: SPACING.lg,
     paddingTop: SPACING.md,
     paddingBottom: SPACING.md,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
   },
   topRow: {
     flexDirection: 'row',
@@ -137,6 +137,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderLight,
   },
+  iconBtnDepth: {
+    backgroundColor: COLORS.primaryLight,
+    borderColor: COLORS.surface,
+    borderBottomWidth: 2,
+    borderBottomColor: COLORS.depthMintRim,
+    ...SHADOWS.tileRaised,
+  },
   badge: {
     position: 'absolute',
     top: -2,
@@ -167,6 +174,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
     gap: SPACING.md,
+  },
+  heroCardDepth: {
+    borderTopColor: COLORS.depthHighlight,
+    borderBottomWidth: 2,
+    borderBottomColor: COLORS.depthMintRim,
+    ...SHADOWS.tileRaised,
   },
   heroCopy: {
     flex: 1,
