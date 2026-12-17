@@ -25,15 +25,17 @@ const PERIODS = [
   { key: 'monthly', label: 'Monthly' },
 ];
 
-export default function MedicineHistoryScreen({ navigation }) {
+export default function MedicineHistoryScreen({ navigation, route }) {
   const { medicines, todaySchedule } = useAppData();
+  const patientId = route?.params?.patientId || 'patient_primary';
+  const patientName = route?.params?.patientName || null;
   const [period, setPeriod] = useState('weekly');
   const [loading, setLoading] = useState(true);
   const [report, setReport] = useState(null);
 
   useEffect(() => {
     let active = true;
-    medicineService.getAdherenceReport(period).then((data) => {
+    medicineService.getAdherenceReport(period, { patientId }).then((data) => {
       if (active) {
         setReport(data);
         setLoading(false);
@@ -42,7 +44,7 @@ export default function MedicineHistoryScreen({ navigation }) {
     return () => {
       active = false;
     };
-  }, [period, medicines, todaySchedule]);
+  }, [period, patientId, medicines, todaySchedule]);
 
   const summary = report?.summary || {
     taken: 0,
@@ -57,7 +59,7 @@ export default function MedicineHistoryScreen({ navigation }) {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <AppHeader
         title="Medicine History"
-        subtitle="Adherence & intake log"
+        subtitle={patientName ? `${patientName} • Adherence & intake log` : 'Adherence & intake log'}
         onBack={() => navigation.goBack()}
       />
 

@@ -19,7 +19,7 @@ export default function TimelineItem({
   const nodeColor =
     dose.status === 'Taken'
       ? COLORS.primary
-      : dose.status === 'Pending' || dose.status === 'Unconfirmed'
+      : dose.status === 'Pending' || dose.status === 'Unconfirmed' || dose.status === 'Snoozed'
         ? COLORS.warning
         : dose.status === 'Missed'
           ? COLORS.danger

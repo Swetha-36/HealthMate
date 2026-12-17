@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Bell,
   Calendar,
+  ChevronRight,
   Droplet,
   Edit3,
   HeartPulse,
@@ -17,6 +18,7 @@ import {
   Ruler,
   ShieldAlert,
   UserCheck,
+  Users,
   Weight,
 } from 'lucide-react-native';
 import { DEMO_CREDENTIALS } from '../constants/demoData';
@@ -41,7 +43,14 @@ function FieldRow({ icon, label, value, isLast = false }) {
 }
 
 export default function ProfileScreen({ navigation }) {
-  const { profile, preferences, updatePreferences, restoreDemoData, signOut } = useAppData();
+  const {
+    profile,
+    familySnapshot,
+    preferences,
+    updatePreferences,
+    restoreDemoData,
+    signOut,
+  } = useAppData();
 
   const handleRestoreDemo = () => {
     Alert.alert(
@@ -135,6 +144,26 @@ export default function ProfileScreen({ navigation }) {
             />
           </View>
         </View>
+
+        {/* Family Hub Shortcut */}
+        <TouchableOpacity
+          activeOpacity={0.82}
+          onPress={() => navigation.navigate('FamilyHub')}
+          accessibilityRole="button"
+          accessibilityLabel="Open Family Hub"
+          style={styles.familyHubCard}
+        >
+          <View style={styles.familyHubIcon}>
+            <Users size={18} color={COLORS.primary} />
+          </View>
+          <View style={styles.familyHubCopy}>
+            <Text style={TYPOGRAPHY.h3}>MediConnect Family Hub</Text>
+            <Text style={styles.familyHubMeta}>
+              {familySnapshot?.summary?.memberCount || 0} members • Manage profiles & consent
+            </Text>
+          </View>
+          <ChevronRight size={18} color={COLORS.textMuted} />
+        </TouchableOpacity>
 
         {/* Personal Information */}
         <Text style={styles.sectionTitle}>Personal Information</Text>
@@ -496,5 +525,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: SPACING.sm,
     padding: SPACING.md,
+  },
+  familyHubCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    padding: SPACING.md + 2,
+    marginBottom: SPACING.xl,
+    gap: SPACING.md,
+    ...SHADOWS.card,
+  },
+  familyHubIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  familyHubCopy: {
+    flex: 1,
+  },
+  familyHubMeta: {
+    ...TYPOGRAPHY.caption,
+    marginTop: 2,
   },
 });

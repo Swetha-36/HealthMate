@@ -2,6 +2,7 @@ import { isRemoteEnabled } from './apiClient';
 import { STORAGE_KEYS, storageService } from './storageService';
 import { addDays, calculateAge, pad2, toLocalDateString } from '../utils/dateUtils';
 import { notificationService } from './notificationService';
+import { familyService } from './familyService';
 import { DEMO_CREDENTIALS } from '../constants/demoData';
 
 function getUpcomingVideoTimeToday() {
@@ -1053,6 +1054,7 @@ export async function ensureSeedData() {
   await storageService.setItem(STORAGE_KEYS.DOCTORS, buildSampleDoctors());
   await storageService.setItem(STORAGE_KEYS.DOCTORS_SEEDED, true);
   await storageService.setItem(STORAGE_KEYS.INITIALIZED, true);
+  await familyService.ensureInitialized();
 
   const perm = await notificationService.getPermissionStatus();
   if (perm.granted) {
@@ -1075,7 +1077,13 @@ export async function resetDemoData() {
       await notificationService.cancelScheduledNotifications(med.notificationIds);
     }
   }
-  await storageService.removeItem(STORAGE_KEYS.INITIALIZED);
+  await Promise.all([
+    storageService.removeItem(STORAGE_KEYS.INITIALIZED),
+    storageService.removeItem(STORAGE_KEYS.FAMILY),
+    storageService.removeItem(STORAGE_KEYS.FAMILY_MEMBERS),
+    storageService.removeItem(STORAGE_KEYS.PATIENT_PROFILES),
+    storageService.removeItem(STORAGE_KEYS.FAMILY_PERMISSIONS),
+  ]);
   await ensureSeedData();
   return true;
 }

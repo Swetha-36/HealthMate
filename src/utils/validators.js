@@ -164,3 +164,21 @@ export function validateBookingInput(input) {
     errors,
   };
 }
+
+export function validateFamilyMemberForm(member) {
+  const baseValidation = validateProfileForm(member);
+  const errors = { ...baseValidation.errors };
+
+  if (!member.relationship || member.relationship.trim().length < 2) {
+    errors.relationship = 'Please select or enter a relationship.';
+  }
+
+  if (!member.role || !['Admin', 'Caregiver', 'Member', 'Dependent'].includes(member.role)) {
+    errors.role = 'Please select a family role.';
+  }
+
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+  };
+}

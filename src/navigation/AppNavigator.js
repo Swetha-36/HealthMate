@@ -15,6 +15,9 @@ import MedicineHistoryScreen from '../screens/MedicineHistoryScreen';
 import EditProfileScreen from '../screens/EditProfileScreen';
 import EmergencyCardScreen from '../screens/EmergencyCardScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
+import FamilyHubScreen from '../screens/FamilyHubScreen';
+import FamilyMemberDetailScreen from '../screens/FamilyMemberDetailScreen';
+import AddFamilyMemberScreen from '../screens/AddFamilyMemberScreen';
 import DoctorProfileScreen from '../screens/DoctorProfileScreen';
 import BookAppointmentScreen from '../screens/BookAppointmentScreen';
 import VideoConsultationScreen from '../screens/VideoConsultationScreen';
@@ -89,6 +92,9 @@ export default function AppNavigator() {
         <Stack.Screen name="EditProfile" component={EditProfileScreen} />
         <Stack.Screen name="EmergencyCard" component={EmergencyCardScreen} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
+        <Stack.Screen name="FamilyHub" component={FamilyHubScreen} />
+        <Stack.Screen name="FamilyMemberDetail" component={FamilyMemberDetailScreen} />
+        <Stack.Screen name="AddFamilyMember" component={AddFamilyMemberScreen} />
         <Stack.Screen name="DoctorProfile" component={DoctorProfileScreen} />
         <Stack.Screen name="BookAppointment" component={BookAppointmentScreen} />
         <Stack.Screen name="VideoConsultation" component={VideoConsultationScreen} />

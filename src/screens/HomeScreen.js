@@ -17,6 +17,7 @@ import {
   HeartPulse,
   Info,
   Pill,
+  Users,
   Video,
 } from 'lucide-react-native';
 import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
@@ -43,6 +44,7 @@ export default function HomeScreen({ navigation }) {
     todaySchedule,
     appointments,
     documents,
+    familySnapshot,
     unreadNotificationsCount,
     notificationPermission,
     refreshAll,
@@ -217,6 +219,29 @@ export default function HomeScreen({ navigation }) {
             onViewAppointments={() => navigation.navigate('Appointments')}
             onEmergencyCard={() => navigation.navigate('EmergencyCard')}
           />
+
+          <TouchableOpacity
+            activeOpacity={0.82}
+            onPress={() => navigation.navigate('FamilyHub')}
+            accessibilityRole="button"
+            accessibilityLabel="Open Family Hub"
+            style={styles.familyHubBanner}
+          >
+            <View style={styles.familyHubIcon}>
+              <Users size={18} color={COLORS.primary} />
+            </View>
+            <View style={styles.familyHubBody}>
+              <Text style={TYPOGRAPHY.h3}>Family Hub</Text>
+              <Text style={styles.familyHubSub} numberOfLines={1}>
+                {familySnapshot?.summary?.memberCount || 0} members •{' '}
+                {familySnapshot?.summary?.alertsCount || 0} care alerts
+              </Text>
+            </View>
+            <View style={styles.apptActionPill}>
+              <Text style={styles.apptActionText}>Open</Text>
+              <ChevronRight size={14} color={COLORS.primary} />
+            </View>
+          </TouchableOpacity>
         </View>
 
         {/* B. Medication Schedule (Clinical Timeline) */}
@@ -517,6 +542,35 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   timelineWrap: {
+    marginTop: 2,
+  },
+  familyHubBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    paddingHorizontal: SPACING.md + 2,
+    paddingVertical: SPACING.md,
+    marginTop: SPACING.md,
+    gap: SPACING.md,
+    ...SHADOWS.subtle,
+  },
+  familyHubIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  familyHubBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  familyHubSub: {
+    ...TYPOGRAPHY.caption,
     marginTop: 2,
   },
   apptListCard: {
