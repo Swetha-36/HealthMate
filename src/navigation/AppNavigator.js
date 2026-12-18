@@ -54,6 +54,9 @@ export default function AppNavigator() {
   const navigationRef = useNavigationContainerRef();
   const [navReady, setNavReady] = useState(false);
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(null);
+  const [screen, setScreen] = useState('');
+  const trackScreen = () =>
+    setScreen(/** @type {{name:string}|undefined} */ (navigationRef.getCurrentRoute())?.name || '');
 
 
   useEffect(() => {
@@ -71,7 +74,7 @@ export default function AppNavigator() {
     };
   }, []);
 
-  if (loading || hasCompletedOnboarding === null)
+  if (loading || hasCompletedOnboarding === null) {
     return (
       <View style={styles.loadingWrap}>
         <Text style={styles.loadingTitle}>MediConnect</Text>
@@ -107,8 +110,8 @@ export default function AppNavigator() {
       }}
     >
       <MedicineReminderController navigationRef={navigationRef} ready={navReady} />
-
-      <Stack.Navigator
+      <MedminiHost navigation={navigationRef} screen={screen}>
+        <Stack.Navigator
         initialRouteName={initialRoute}
         screenOptions={{
           headerShown: false,

@@ -11,7 +11,15 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pill } from 'lucide-react-native';
+import {
+  AlarmClock,
+  CheckCircle2,
+  Clock,
+  Pill,
+  Utensils,
+  X,
+  XCircle,
+} from 'lucide-react-native';
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { useReducedMotion } from '../hooks/useReducedMotion';
@@ -411,7 +419,7 @@ export default function MedicineReminderScreen({ navigation, route }) {
   );
 }
 
-const useStyles = createThemedStyles(({ COLORS, SHADOWS }) => StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.primaryDark,
