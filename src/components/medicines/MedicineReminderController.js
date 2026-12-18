@@ -1,14 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { useAppData } from '../../hooks/useAppData';
 import { medicineReminderService } from '../../services/medicineReminderService';
 import { toLocalDateString } from '../../utils/dateUtils';
 
 /**
  * Listens for medicine reminder notifications (foreground, background tap, cold-start)
- * and evaluates due doses on foreground/clock resume without altering existing screens.
+ * and evaluates due doses on foreground/clock resume or medicine list changes without altering existing screens.
  */
 export default function MedicineReminderController({ navigationRef, ready }) {
+  const { medicines } = useAppData();
   const isNavigatingRef = useRef(false);
 
   useEffect(() => {
@@ -61,12 +63,18 @@ export default function MedicineReminderController({ navigationRef, ready }) {
     // 4. Foreground / clock-change due-dose check
     const checkDueDose = async () => {
       try {
-        const due = await medicineReminderService.findDueUntriggeredDose(new Date());
-        if (due) {
+        const dueList = await medicineReminderService.findDueUntriggeredDoses(new Date());
+        if (dueList.length > 0) {
+          const first = dueList[0];
           openReminderScreen({
-            medicineId: due.medicineId,
-            scheduledTime: due.scheduledTime,
-            scheduledDate: due.scheduledDate,
+            medicineId: first.medicineId,
+            scheduledTime: first.scheduledTime,
+            scheduledDate: first.scheduledDate,
+            queue: dueList.map((d) => ({
+              medicineId: d.medicineId,
+              scheduledTime: d.scheduledTime,
+              scheduledDate: d.scheduledDate,
+            })),
           });
         }
       } catch {
@@ -89,7 +97,7 @@ export default function MedicineReminderController({ navigationRef, ready }) {
       clearInterval(intervalId);
       appStateSub.remove();
     };
-  }, [navigationRef, ready]);
+  }, [navigationRef, ready, medicines]);
 
   return null;
 }

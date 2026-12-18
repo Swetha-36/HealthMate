@@ -193,17 +193,29 @@ export default function AddMedicineScreen({ navigation, route }) {
     setSaving(true);
     try {
       const payload = { ...form, patientId: targetPatientId };
-      if (isEditing) {
-        await medicineService.updateMedicine(existingMedicine.id, payload);
-      } else {
-        await medicineService.addMedicine(payload);
-      }
+      const saved = isEditing
+        ? await medicineService.updateMedicine(existingMedicine.id, payload)
+        : await medicineService.addMedicine(payload);
       await refreshAll();
-      Alert.alert(
-        isEditing ? 'Medicine Updated' : 'Medicine Added',
-        `${form.name} has been saved and daily reminders have been updated.`,
-        [{ text: 'OK', onPress: () => navigation.goBack() }]
-      );
+
+      const sched = saved?._schedulingResult;
+      let alertTitle = isEditing ? 'Medicine Updated' : 'Medicine Added';
+      let alertMsg = `${form.name} has been saved.`;
+
+      if (sched && !sched.permissionGranted && !sched.platformUnsupported) {
+        alertTitle = `${alertTitle} (Permissions Needed)`;
+        alertMsg = `${form.name} was saved, but reminders could not be scheduled: ${sched.reason}`;
+      } else if (sched?.scheduledCount > 0) {
+        alertMsg = `${form.name} has been saved and ${sched.scheduledCount} reminder${
+          sched.scheduledCount === 1 ? '' : 's'
+        } ${isEditing ? 'rescheduled' : 'scheduled'}.`;
+      } else if (sched?.reason) {
+        alertMsg = `${form.name} has been saved. ${sched.reason}`;
+      }
+
+      Alert.alert(alertTitle, alertMsg, [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
     } catch (err) {
       if (err.validationErrors) {
         setErrors(err.validationErrors);

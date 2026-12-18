@@ -1,6 +1,7 @@
 import { API_ENDPOINTS, apiRequest, isRemoteEnabled } from './apiClient';
 import { createEntityId, STORAGE_KEYS, storageService } from './storageService';
 import { notificationService } from './notificationService';
+import { medicineReminderService } from './medicineReminderService';
 import {
   getPastDateRange,
   pad2,
@@ -110,13 +111,13 @@ export const medicineService = {
       updatedAt: now,
     };
 
-    const notificationIds = await notificationService.scheduleMedicineReminders(medicine);
-    medicine.notificationIds = notificationIds;
+    const scheduling = await notificationService.scheduleMedicineRemindersDetailed(medicine);
+    medicine.notificationIds = scheduling.notificationIds;
 
     const updated = [medicine, ...existingAll];
     await storageService.setItem(STORAGE_KEYS.MEDICINES, updated);
 
-    return medicine;
+    return { ...medicine, _schedulingResult: scheduling };
   },
 
   async updateMedicine(id, input) {
@@ -152,8 +153,8 @@ export const medicineService = {
       throw err;
     }
 
-    // Cancel old notifications before rescheduling
-    await notificationService.cancelScheduledNotifications(current.notificationIds);
+    // Cancel all old notifications for this medicine before rescheduling
+    await notificationService.cancelMedicineNotifications(id, current.notificationIds);
 
     const updatedMed = {
       ...current,
@@ -176,13 +177,22 @@ export const medicineService = {
       notificationIds: [],
     };
 
+    let scheduling = {
+      notificationIds: [],
+      scheduledCount: 0,
+      permissionGranted: true,
+      reason: 'Medicine is discontinued.',
+    };
+
     if (updatedMed.status === 'Active') {
-      updatedMed.notificationIds = await notificationService.scheduleMedicineReminders(updatedMed);
+      scheduling = await notificationService.scheduleMedicineRemindersDetailed(updatedMed);
+      updatedMed.notificationIds = scheduling.notificationIds;
     }
 
     const nextList = existingAll.map((m) => (m.id === id ? updatedMed : m));
     await storageService.setItem(STORAGE_KEYS.MEDICINES, nextList);
-    return updatedMed;
+    await medicineReminderService.syncMedicineRemindersOnUpdate(updatedMed);
+    return { ...updatedMed, _schedulingResult: scheduling };
   },
 
   async discontinueMedicine(id) {
@@ -190,7 +200,8 @@ export const medicineService = {
     const current = existing.find((m) => m.id === id);
     if (!current) throw new Error('Medicine not found');
 
-    await notificationService.cancelScheduledNotifications(current.notificationIds);
+    await notificationService.cancelMedicineNotifications(id, current.notificationIds);
+    await medicineReminderService.removePendingRemindersForMedicine(id);
 
     const nextList = existing.map((m) =>
       m.id === id
@@ -219,11 +230,25 @@ export const medicineService = {
       updatedAt: new Date().toISOString(),
       notificationIds: [],
     };
-    reactivated.notificationIds = await notificationService.scheduleMedicineReminders(reactivated);
+    const scheduling = await notificationService.scheduleMedicineRemindersDetailed(reactivated);
+    reactivated.notificationIds = scheduling.notificationIds;
 
     const nextList = existing.map((m) => (m.id === id ? reactivated : m));
     await storageService.setItem(STORAGE_KEYS.MEDICINES, nextList);
-    return reactivated;
+    return { ...reactivated, _schedulingResult: scheduling };
+  },
+
+  async deleteMedicine(id) {
+    const existing = await this.getAllMedicines();
+    const current = existing.find((m) => m.id === id);
+    if (!current) throw new Error('Medicine not found');
+
+    await notificationService.cancelMedicineNotifications(id, current.notificationIds);
+    await medicineReminderService.removePendingRemindersForMedicine(id);
+
+    const updated = existing.filter((m) => m.id !== id);
+    await storageService.setItem(STORAGE_KEYS.MEDICINES, updated);
+    return updated;
   },
 
   // --- Intake History & Scheduling ---
