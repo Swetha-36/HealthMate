@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { COLORS } from '../../constants/theme';
+import { useAppTheme, createThemedStyles } from '../../constants/theme';
 import { getDoctorInitials, resolveDoctorImageSource } from '../../utils/doctorMedia';
 
 /**
@@ -12,11 +12,15 @@ export default function DoctorAvatar({
   name,
   photoUrl,
   size = 48,
-  fallbackColor = COLORS.primary,
-  borderColor = COLORS.mintBorder,
+  fallbackColor: fallbackColorOverride = undefined,
+  borderColor: borderColorOverride = undefined,
   borderWidth = 1.5,
   style,
 }) {
+  const { COLORS } = useAppTheme();
+  const fallbackColor = fallbackColorOverride ?? COLORS.primaryFill;
+  const borderColor = borderColorOverride ?? COLORS.mintBorder;
+  const styles = useStyles();
   const [failedKey, setFailedKey] = useState(null);
   const source = resolveDoctorImageSource({ doctorId, doctorName: name, photoUrl });
   const sourceKey = `${doctorId || ''}|${name || ''}|${String(photoUrl || '')}`;
@@ -78,7 +82,7 @@ export default function DoctorAvatar({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
   frame: {
     backgroundColor: COLORS.primaryLight,
     alignItems: 'center',
@@ -99,4 +103,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.textInverse,
   },
-});
+}));

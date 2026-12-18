@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Check, Eye, EyeOff, Lock, Mail, Sparkles, User } from 'lucide-react-native';
 import { DEMO_CREDENTIALS } from '../../constants/demoData';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import Button from '../../components/common/Button';
 import InputField from '../../components/common/InputField';
 import Card from '../../components/common/Card';
@@ -20,6 +20,7 @@ import GoogleAuthButton from '../../components/onboarding/GoogleAuthButton';
 import { validateSignUp } from '../../utils/onboardingValidation';
 
 function PasswordToggle({ visible, onPress }) {
+  const { COLORS } = useAppTheme();
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -37,6 +38,8 @@ function PasswordToggle({ visible, onPress }) {
 }
 
 export default function SignUpScreen({ navigation }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const [fullName, setFullName] = useState(DEMO_CREDENTIALS.patientName);
   const [email, setEmail] = useState(DEMO_CREDENTIALS.email);
   const [password, setPassword] = useState(DEMO_CREDENTIALS.password);
@@ -249,7 +252,7 @@ export default function SignUpScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -299,7 +302,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
   },
   checkboxOn: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   termsText: {
@@ -362,4 +365,4 @@ const styles = StyleSheet.create({
     marginTop: SPACING.sm,
     marginBottom: SPACING.xl,
   },
-});
+}));

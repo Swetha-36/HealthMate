@@ -1,6 +1,6 @@
 import React from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { COLORS } from '../../constants/theme';
+import { createThemedStyles } from '../../constants/theme';
 
 function getInitials(name) {
   if (!name) return 'P';
@@ -10,6 +10,7 @@ function getInitials(name) {
 }
 
 export default function ProfileAvatar({ uri, name, size = 44, style }) {
+  const styles = useStyles();
   const radius = size / 2;
 
   if (uri) {
@@ -42,7 +43,7 @@ export default function ProfileAvatar({ uri, name, size = 44, style }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
   image: {
     backgroundColor: COLORS.primaryLight,
     borderWidth: 1.5,
@@ -59,4 +60,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.primary,
   },
-});
+}));

@@ -1,3 +1,4 @@
+import { guideRequest, guides } from './medminiGuides.js';
 import {
   combineDateAndTime,
   formatDisplayDate,
@@ -418,6 +419,7 @@ function buildRecordsReply(snapshot) {
  * @param {{
  *   query: string,
  *   snapshot: ReturnType<typeof selectAuthorizedSnapshot>,
+ *   screen?: string,
  *   lastTopic?: string | null,
  *   now?: Date,
  *   signal?: AbortSignal,
@@ -426,6 +428,7 @@ function buildRecordsReply(snapshot) {
 export async function generateMedminiReply({
   query,
   snapshot,
+  screen = '',
   lastTopic = null,
   now = new Date(),
   signal = undefined,
@@ -465,6 +468,18 @@ export async function generateMedminiReply({
       text: 'I can help you check your saved schedule, appointments, and record titles, but I’m not a clinician and can’t give medical advice, diagnose symptoms, interpret lab results, or recommend whether to take or change a dose. Please contact your doctor or pharmacist for guidance.',
       action: null,
       source: 'local',
+    };
+  }
+
+  const request = guideRequest(cleaned, screen);
+  if (request) {
+    const { id, index } = request;
+    const plan = guides[id];
+    const here = plan.route === screen;
+    const intro = here ? `You’re on ${plan.label}. ` : '';
+    return {
+      topic: null, source: 'local', text: intro + plan.steps[index],
+      action: { type: `guide:${id}:${index}`, label: here ? 'Guide me here' : 'Show me · ' + plan.label },
     };
   }
 

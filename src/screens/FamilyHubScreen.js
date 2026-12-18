@@ -1,3 +1,4 @@
+import { useGuideHighlight } from '../hooks/useGuidedSections';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
@@ -18,7 +19,7 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { familyService } from '../services/familyService';
 import { formatTime12h, toLocalDateString } from '../utils/dateUtils';
@@ -50,6 +51,9 @@ const SCHEDULE_STATUS_FILTERS = [
 ];
 
 export default function FamilyHubScreen({ navigation }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
+  const highlight = useGuideHighlight('FamilyHub');
   const { familySnapshot, loading, error, refreshAll } = useAppData();
 
   const [activeTab, setActiveTab] = useState('members');
@@ -136,7 +140,7 @@ export default function FamilyHubScreen({ navigation }) {
         rightAction={
           <TouchableOpacity
             onPress={() => navigation.navigate('AddFamilyMember')}
-            style={styles.addBtn}
+            style={[styles.addBtn, highlight(0)]}
             accessibilityRole="button"
             accessibilityLabel="Add family member"
           >
@@ -493,7 +497,7 @@ export default function FamilyHubScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -659,7 +663,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   filterChipActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   filterChipText: {
@@ -746,4 +750,4 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: SPACING.md,
   },
-});
+}));

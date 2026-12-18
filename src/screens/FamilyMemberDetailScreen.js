@@ -22,7 +22,7 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { familyService, PERMISSION_SCOPES } from '../services/familyService';
 import { formatDisplayDate, formatTimestamp } from '../utils/dateUtils';
@@ -40,6 +40,8 @@ import ProfileAvatar from '../components/profile/ProfileAvatar';
 import FamilyPermissionRow from '../components/family/FamilyPermissionRow';
 
 export default function FamilyMemberDetailScreen({ navigation, route }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const { familySnapshot, refreshAll } = useAppData();
   const memberId = route?.params?.memberId;
 
@@ -185,7 +187,7 @@ export default function FamilyMemberDetailScreen({ navigation, route }) {
                 }
                 style={styles.historyPill}
               >
-                <History size={13} color={COLORS.navyPrimary} />
+                <History size={13} color={COLORS.textPrimary} />
                 <Text style={styles.historyPillText}>History</Text>
               </TouchableOpacity>
             </View>
@@ -459,7 +461,7 @@ export default function FamilyMemberDetailScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -561,7 +563,7 @@ const styles = StyleSheet.create({
   historyPillText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.navyPrimary,
+    color: COLORS.textPrimary,
   },
   sectionTitle: {
     ...TYPOGRAPHY.overline,
@@ -673,4 +675,4 @@ const styles = StyleSheet.create({
     gap: SPACING.md,
     marginTop: SPACING.xs,
   },
-});
+}));

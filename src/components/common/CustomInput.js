@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 
 export default function CustomInput({
   label,
@@ -20,6 +20,8 @@ export default function CustomInput({
   style,
   ...inputProps
 }) {
+  const { COLORS } = useAppTheme();
+  const styles = useStyles();
   const [focused, setFocused] = useState(false);
   const depthEnabled = isVisualDepthEnabled();
 
@@ -72,7 +74,7 @@ export default function CustomInput({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   wrapper: {
     marginBottom: SPACING.lg,
   },
@@ -141,4 +143,4 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.textMuted,
   },
-});
+}));

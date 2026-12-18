@@ -14,26 +14,9 @@ import {
   Upload,
   Users,
 } from 'lucide-react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { DASHBOARD_HERO_DOCTOR } from '../../utils/doctorMedia';
 import DoctorAvatar from '../appointments/DoctorAvatar';
-
-export const ONBOARDING_COLORS = {
-  teal: COLORS.primary,
-  tealDark: COLORS.navyPrimary,
-  mint: COLORS.primaryLight,
-  mintBorder: COLORS.mintBorder,
-  lavender: COLORS.navySoft,
-  lavenderText: COLORS.navySecondary,
-  coralBg: COLORS.dangerBg,
-  coralText: COLORS.danger,
-  canvas: COLORS.background,
-  surface: COLORS.surface,
-  ink: COLORS.textPrimary,
-  muted: COLORS.textSecondary,
-  subtle: COLORS.textMuted,
-  border: COLORS.border,
-};
 
 /**
  * Screen 1: Animated Welcome Splash hero.
@@ -41,6 +24,8 @@ export const ONBOARDING_COLORS = {
  * followed by the speech bubble headline animating in.
  */
 export function WelcomeSplashHero({ isActive, reduceMotion }) {
+  const { ONBOARDING_COLORS } = useAppTheme();
+  const styles = useStyles();
   const [peekX] = useState(() => new Animated.Value(reduceMotion ? 0 : 170));
   const [waveRot] = useState(() => new Animated.Value(0));
   const [bubbleOpacity] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
@@ -207,6 +192,8 @@ export function WelcomeSplashHero({ isActive, reduceMotion }) {
  * Screen 2: Patient Module Digital ID & Emergency Card preview + Pillbox notification.
  */
 export function PatientMockupCard() {
+  const { ONBOARDING_COLORS } = useAppTheme();
+  const styles = useStyles();
   return (
     <View style={styles.mockupCard}>
       <View style={styles.mockupTopRow}>
@@ -259,6 +246,8 @@ export function PatientMockupCard() {
  * Screen 3: Family Vault dashboard snippet with switcher, Daily Check-in & Missed-Dose alert.
  */
 export function FamilyVaultMockupCard() {
+  const { ONBOARDING_COLORS } = useAppTheme();
+  const styles = useStyles();
   return (
     <View style={styles.mockupCard}>
       <View style={styles.mockupTopRow}>
@@ -299,6 +288,8 @@ export function FamilyVaultMockupCard() {
  * Screen 4: Hospital & Doctor Module card + QR Integration badge.
  */
 export function DoctorConsultationMockupCard() {
+  const { ONBOARDING_COLORS } = useAppTheme();
+  const styles = useStyles();
   return (
     <View style={styles.mockupCard}>
       <View style={styles.mockupTopRow}>
@@ -341,6 +332,8 @@ export function DoctorConsultationMockupCard() {
  * Screen 5: Pharmacy Module card with Medicine search, categories, Rx Upload & Refill Reminder.
  */
 export function PharmacyMockupCard() {
+  const { COLORS, ONBOARDING_COLORS } = useAppTheme();
+  const styles = useStyles();
   return (
     <View style={styles.mockupCard}>
       <View style={styles.mockupTopRow}>
@@ -380,7 +373,7 @@ export function PharmacyMockupCard() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, ONBOARDING_COLORS }) => StyleSheet.create({
   splashStage: {
     width: '100%',
     minHeight: 224,
@@ -627,11 +620,11 @@ const styles = StyleSheet.create({
   },
   lavenderSub: {
     fontSize: 11.5,
-    color: COLORS.navyPrimary,
+    color: COLORS.textPrimary,
     marginTop: 1,
   },
   tealMiniChip: {
-    backgroundColor: ONBOARDING_COLORS.teal,
+    backgroundColor: COLORS.primaryFill,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: RADIUS.full,
@@ -746,7 +739,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: ONBOARDING_COLORS.teal,
+    backgroundColor: COLORS.primaryFill,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: RADIUS.full,
@@ -794,4 +787,4 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.borderMuted,
   },
-});
+}));

@@ -1,3 +1,4 @@
+import { useGuidedSections } from '../hooks/useGuidedSections';
 import React, { useEffect, useState } from 'react';
 import {
   Platform,
@@ -16,7 +17,7 @@ import {
   Smartphone,
   Volume2,
 } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import {
   DEFAULT_REMINDER_SETTINGS,
@@ -34,6 +35,9 @@ import SecondaryButton from '../components/common/SecondaryButton';
 import PermissionBanner from '../components/common/PermissionBanner';
 
 export default function MedicineReminderSettingsScreen({ navigation }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
+  const { scroll: guideScroll, target: guideTarget } = useGuidedSections('MedicineReminderSettings');
   const {
     medicines,
     notificationPermission,
@@ -96,7 +100,7 @@ export default function MedicineReminderSettingsScreen({ navigation }) {
         onBack={() => navigation.goBack()}
       />
 
-      <ScrollView
+      <ScrollView ref={guideScroll}
         style={styles.scroll}
         contentContainerStyle={[
           styles.content,
@@ -109,7 +113,7 @@ export default function MedicineReminderSettingsScreen({ navigation }) {
         ) : null}
 
         {/* Sound & Tone */}
-        <Text style={styles.sectionTitle}>Sound & Tone</Text>
+        <Text {...guideTarget(0, styles.sectionTitle)}>Sound & Tone</Text>
         <Card style={styles.card}>
           <View style={styles.switchRow}>
             <View style={styles.switchInfo}>
@@ -146,7 +150,7 @@ export default function MedicineReminderSettingsScreen({ navigation }) {
         </Card>
 
         {/* Vibration */}
-        <Text style={styles.sectionTitle}>Vibration</Text>
+        <Text {...guideTarget(1, styles.sectionTitle)}>Vibration</Text>
         <Card style={styles.card}>
           <View style={styles.switchRow}>
             <View style={styles.switchInfo}>
@@ -191,7 +195,7 @@ export default function MedicineReminderSettingsScreen({ navigation }) {
         </Card>
 
         {/* Snooze & Display Preferences */}
-        <Text style={styles.sectionTitle}>Snooze & Display Preferences</Text>
+        <Text {...guideTarget(2, styles.sectionTitle)}>Snooze & Display Preferences</Text>
         <Card style={styles.card}>
           <ChipSelector
             label="Default Snooze Duration"
@@ -270,7 +274,7 @@ export default function MedicineReminderSettingsScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -343,4 +347,4 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     lineHeight: 17,
   },
-});
+}));

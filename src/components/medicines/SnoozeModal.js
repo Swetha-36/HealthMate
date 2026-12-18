@@ -2,13 +2,15 @@ import React from 'react';
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { AlarmClock } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { useRegisterOverlayBlocker } from '../../utils/launcherVisibility';
 import SecondaryButton from '../common/SecondaryButton';
 
 const SNOOZE_OPTIONS = [15, 30, 60];
 
 export default function SnoozeModal({ visible, dose, onSelectDelay, onCancel }) {
+  const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
   useRegisterOverlayBlocker(Boolean(visible && dose), 'snooze_modal');
   if (!dose) return null;
@@ -58,7 +60,7 @@ export default function SnoozeModal({ visible, dose, onSelectDelay, onCancel }) 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: COLORS.overlayNavy,
@@ -111,4 +113,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.primary,
   },
-});
+}));

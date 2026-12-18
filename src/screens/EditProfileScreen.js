@@ -1,3 +1,4 @@
+import { useGuidedSections } from '../hooks/useGuidedSections';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
@@ -13,14 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, ImagePlus, Trash2 } from 'lucide-react-native';
 import { DEMO_PROFILE_TEMPLATE } from '../constants/demoData';
-import {
-  BLOOD_GROUPS,
-  COLORS,
-  GENDERS,
-  RADIUS,
-  SPACING,
-  TYPOGRAPHY,
-} from '../constants/theme';
+import { BLOOD_GROUPS, GENDERS, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { profileService } from '../services/profileService';
 import { calculateAge } from '../utils/dateUtils';
@@ -32,6 +26,9 @@ import Card from '../components/common/Card';
 import ProfileAvatar from '../components/profile/ProfileAvatar';
 
 export default function EditProfileScreen({ navigation }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
+  const { scroll: guideScroll, target: guideTarget } = useGuidedSections('EditProfile');
   const { profile, refreshAll } = useAppData();
 
   const [form, setForm] = useState({
@@ -145,7 +142,7 @@ export default function EditProfileScreen({ navigation }) {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView
+        <ScrollView ref={guideScroll}
           style={styles.container}
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
@@ -185,7 +182,7 @@ export default function EditProfileScreen({ navigation }) {
             </View>
           </Card>
 
-          <Text style={styles.sectionHeading}>Personal Information</Text>
+          <Text {...guideTarget(0, styles.sectionHeading)}>Personal Information</Text>
           <Card style={styles.sectionCard}>
             <CustomInput
               label="Full Name"
@@ -249,7 +246,7 @@ export default function EditProfileScreen({ navigation }) {
             />
           </Card>
 
-          <Text style={styles.sectionHeading}>Clinical Details</Text>
+          <Text {...guideTarget(1, styles.sectionHeading)}>Clinical Details</Text>
           <Card style={styles.sectionCard}>
             <ChipSelector
               label="Blood Group"
@@ -307,7 +304,7 @@ export default function EditProfileScreen({ navigation }) {
             />
           </Card>
 
-          <Text style={styles.sectionHeading}>Emergency Contact</Text>
+          <Text {...guideTarget(2, styles.sectionHeading)}>Emergency Contact</Text>
           <Card style={styles.sectionCard}>
             <CustomInput
               label="Emergency Contact Name"
@@ -348,7 +345,7 @@ export default function EditProfileScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -415,4 +412,4 @@ const styles = StyleSheet.create({
   colInput: {
     flex: 1,
   },
-});
+}));

@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, createThemedStyles } from '../../constants/theme';
 import PrimaryButton from './PrimaryButton';
 
 export default function EmptyState({
@@ -11,6 +11,7 @@ export default function EmptyState({
   onAction,
   style,
 }) {
+  const styles = useStyles();
   return (
     <View style={[styles.container, style]}>
       {icon ? <View style={styles.iconBox}>{icon}</View> : null}
@@ -28,7 +29,7 @@ export default function EmptyState({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   container: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
@@ -60,4 +61,4 @@ const styles = StyleSheet.create({
   button: {
     marginTop: SPACING.lg,
   },
-});
+}));

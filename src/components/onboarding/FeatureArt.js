@@ -1,9 +1,10 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
-import { COLORS } from '../../constants/theme';
+import { useAppTheme } from '../../constants/theme';
 
 function Backdrop() {
+  const { COLORS } = useAppTheme();
   return (
     <>
       <Ellipse cx="120" cy="168" rx="78" ry="14" fill={COLORS.primaryLight} />
@@ -14,6 +15,7 @@ function Backdrop() {
 }
 
 function DoctorsArt() {
+  const { COLORS } = useAppTheme();
   return (
     <>
       <Backdrop />
@@ -42,6 +44,7 @@ function DoctorsArt() {
 }
 
 function AppointmentsArt() {
+  const { COLORS } = useAppTheme();
   return (
     <>
       <Backdrop />
@@ -58,6 +61,7 @@ function AppointmentsArt() {
 }
 
 function RecordsArt() {
+  const { COLORS } = useAppTheme();
   return (
     <>
       <Backdrop />
@@ -71,6 +75,7 @@ function RecordsArt() {
 }
 
 function RemindersArt() {
+  const { COLORS } = useAppTheme();
   return (
     <>
       <Backdrop />

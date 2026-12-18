@@ -14,7 +14,7 @@ import {
   Video,
   X,
 } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { appointmentService } from '../../services/appointmentService';
 import { formatDisplayDate, formatTime12h } from '../../utils/dateUtils';
 import { useRegisterOverlayBlocker } from '../../utils/launcherVisibility';
@@ -34,6 +34,8 @@ export default function AppointmentDetailModal({
   onMarkCancelled,
   onDelete,
 }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   useRegisterOverlayBlocker(Boolean(visible && appointment), 'appt_detail_modal');
   if (!appointment) return null;
 
@@ -209,7 +211,7 @@ export default function AppointmentDetailModal({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: COLORS.overlayNavy,
@@ -335,4 +337,4 @@ const styles = StyleSheet.create({
   deleteBtn: {
     marginTop: SPACING.xs,
   },
-});
+}));

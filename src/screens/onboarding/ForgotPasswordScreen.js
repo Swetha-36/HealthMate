@@ -9,7 +9,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Mail, ShieldCheck } from 'lucide-react-native';
 import { DEMO_CREDENTIALS } from '../../constants/demoData';
-import { COLORS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import ScreenHeader from '../../components/common/ScreenHeader';
 import Card from '../../components/common/Card';
 import InputField from '../../components/common/InputField';
@@ -17,6 +17,8 @@ import Button from '../../components/common/Button';
 import { validateForgotPassword } from '../../utils/onboardingValidation';
 
 export default function ForgotPasswordScreen({ navigation }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const [email, setEmail] = useState(DEMO_CREDENTIALS.email);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
@@ -81,7 +83,7 @@ export default function ForgotPasswordScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -109,4 +111,4 @@ const styles = StyleSheet.create({
     marginTop: SPACING.sm,
     marginBottom: SPACING.xl,
   },
-});
+}));

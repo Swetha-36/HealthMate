@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import { Lock, ShieldCheck } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 
 export default function FamilyPermissionRow({
   scope,
@@ -10,6 +10,8 @@ export default function FamilyPermissionRow({
   disabled = false,
   isLast = false,
 }) {
+  const { COLORS } = useAppTheme();
+  const styles = useStyles();
   const IconComp = value ? ShieldCheck : Lock;
 
   return (
@@ -45,7 +47,7 @@ export default function FamilyPermissionRow({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -99,4 +101,4 @@ const styles = StyleSheet.create({
     marginTop: 2,
     lineHeight: 16,
   },
-});
+}));

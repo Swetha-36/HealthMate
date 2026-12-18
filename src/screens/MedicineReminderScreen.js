@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pill } from 'lucide-react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING } from '../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import {
   extractTabletQuantity,
@@ -21,6 +21,8 @@ import {
 import { toLocalDateString } from '../utils/dateUtils';
 
 export default function MedicineReminderScreen({ navigation, route }) {
+  const { COLORS } = useAppTheme();
+  const styles = useStyles();
   const {
     medicineId,
     scheduledTime: paramTime,
@@ -200,7 +202,7 @@ export default function MedicineReminderScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -273,10 +275,10 @@ const styles = StyleSheet.create({
     ...SHADOWS.card,
   },
   takenBtn: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   skipBtn: {
-    backgroundColor: COLORS.danger,
+    backgroundColor: COLORS.dangerFill,
   },
   snoozeBtn: {
     backgroundColor: COLORS.navyPrimary,
@@ -287,4 +289,4 @@ const styles = StyleSheet.create({
     color: COLORS.textInverse,
     letterSpacing: 0.6,
   },
-});
+}));

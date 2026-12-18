@@ -1,9 +1,10 @@
 import React from 'react';
-import { Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { Animated, Easing, Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Calendar, FileText, Home, Pill, User } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SPACING } from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 
 const TAB_CONFIG = {
   Home: { label: 'Home', Icon: Home },
@@ -13,15 +14,52 @@ const TAB_CONFIG = {
   Profile: { label: 'Profile', Icon: User },
 };
 
+// Keep the touch target fixed while the selected icon settles into its mint well.
+function TabPill({ active, reduce, style, children }) {
+  const [progress] = React.useState(() => new Animated.Value(1));
+  const lastActive = React.useRef(active);
+  React.useEffect(() => {
+    const entered = active && !lastActive.current;
+    lastActive.current = active;
+    if (reduce || !entered) {
+      progress.setValue(1);
+      return;
+    }
+    progress.setValue(0);
+    const motion = Animated.timing(progress, {
+      toValue: 1,
+      duration: 185,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+      isInteraction: false,
+    });
+    motion.start();
+    return () => motion.stop();
+  }, [active, reduce, progress]);
+  return (
+    <Animated.View style={[style, {
+      transform: [
+        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [2, 0] }) },
+        { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
+      ],
+    }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
 export default function BottomNavigation({
   state,
   descriptors,
   navigation,
   assistant = null,
 }) {
+  const { COLORS, LAYER_STYLES } = useAppTheme();
+  const styles = useStyles();
   const { width, fontScale } = useWindowDimensions();
   const compactLabels = width / fontScale < 460;
   const veryNarrow = width < 360;
+  const reduce = useReducedMotion();
   const insets = useSafeAreaInsets();
   const depthEnabled = isVisualDepthEnabled();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 10 : 8);
@@ -69,7 +107,7 @@ export default function BottomNavigation({
           route.name === 'Medicines' && (veryNarrow ? styles.medicineTabNarrow : styles.medicineTab),
         ]}
       >
-        <View
+        <TabPill active={isFocused} reduce={reduce}
           style={[
             styles.iconPill,
             isFocused && styles.iconPillActive,
@@ -81,7 +119,7 @@ export default function BottomNavigation({
             strokeWidth={isFocused ? 2.25 : 1.75}
             color={isFocused ? COLORS.primary : COLORS.textSecondary}
           />
-        </View>
+        </TabPill>
         <Text
           numberOfLines={1}
           adjustsFontSizeToFit
@@ -89,11 +127,11 @@ export default function BottomNavigation({
           maxFontSizeMultiplier={1.2}
           style={[
             styles.label,
-            compactLabels && { fontSize: veryNarrow ? 9.5 : 10 },
+            compactLabels && { fontSize: veryNarrow ? 9.5 : 11 },
             isFocused ? styles.labelActive : styles.labelInactive,
           ]}
         >
-          {config.label}
+          {route.name === 'Appointments' && compactLabels ? 'Visits' : config.label}
         </Text>
       </TouchableOpacity>
     );
@@ -132,7 +170,7 @@ export default function BottomNavigation({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
   bar: {
     flexDirection: 'row',
     backgroundColor: COLORS.surface,
@@ -146,6 +184,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingHorizontal: 6,
     paddingTop: 4,
+    alignSelf: 'center', width: '100%', maxWidth: 1080,
   },
   floatingBar: {
     flex: 1,
@@ -153,9 +192,9 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.xs + 2,
     paddingHorizontal: SPACING.xs,
   },
-  wideTab: { flex: 1.38 },
+  wideTab: { flex: 1.06 },
   wideTabNarrow: { flex: 1.22 },
-  medicineTab: { flex: 1.16 },
+  medicineTab: { flex: 1.28 },
   medicineTabNarrow: { flex: 1.08 },
   tabItem: {
     flex: 1,
@@ -185,4 +224,4 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontWeight: '500',
   },
-});
+}));

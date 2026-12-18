@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Bell, Calendar, ChevronRight, FileText, Stethoscope } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import Card from '../../components/common/Card';
 import Avatar from '../../components/profile/Avatar';
 import Button from '../../components/common/Button';
@@ -37,6 +37,8 @@ const FEATURES = [
 ];
 
 export default function OnboardingHomeScreen({ navigation, route }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const { signIn } = useAppData();
   const profile = route.params?.profile;
   const { width } = useWindowDimensions();
@@ -149,7 +151,7 @@ export default function OnboardingHomeScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -269,4 +271,4 @@ const styles = StyleSheet.create({
   toolsButton: {
     marginTop: SPACING.xl,
   },
-});
+}));

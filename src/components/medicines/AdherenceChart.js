@@ -1,11 +1,13 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { parseLocalDate } from '../../utils/dateUtils';
 import Card from '../common/Card';
 
 function AdherenceRing({ percentage }) {
+  const { COLORS } = useAppTheme();
+  const styles = useStyles();
   const size = 94;
   const strokeWidth = 9;
   const radius = (size - strokeWidth) / 2;
@@ -50,6 +52,8 @@ function AdherenceRing({ percentage }) {
 }
 
 export default function AdherenceChart({ summary, dailyBreakdown = [], period = 'weekly' }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const bars = React.useMemo(() => {
     if (period === 'monthly' && dailyBreakdown.length > 10) {
       const chunks = [];
@@ -97,7 +101,7 @@ export default function AdherenceChart({ summary, dailyBreakdown = [], period = 
 
           <View style={styles.statPills}>
             <View style={styles.statPill}>
-              <View style={[styles.dot, { backgroundColor: COLORS.primary }]} />
+              <View style={[styles.dot, { backgroundColor: COLORS.primaryFill }]} />
               <Text style={styles.statText}>Taken: {summary.taken}</Text>
             </View>
             <View style={styles.statPill}>
@@ -105,7 +109,7 @@ export default function AdherenceChart({ summary, dailyBreakdown = [], period = 
               <Text style={styles.statText}>Skipped: {summary.skipped}</Text>
             </View>
             <View style={styles.statPill}>
-              <View style={[styles.dot, { backgroundColor: COLORS.danger }]} />
+              <View style={[styles.dot, { backgroundColor: COLORS.dangerFill }]} />
               <Text style={styles.statText}>Missed: {summary.missed}</Text>
             </View>
           </View>
@@ -149,7 +153,7 @@ export default function AdherenceChart({ summary, dailyBreakdown = [], period = 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
   card: {
     marginBottom: SPACING.lg,
   },
@@ -257,4 +261,4 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: 6,
   },
-});
+}));

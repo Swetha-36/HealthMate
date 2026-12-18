@@ -1,3 +1,5 @@
+import { useGuideHighlight } from '../hooks/useGuidedSections';
+import CareSurface from '../components/common/CareSurface';
 import React from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,7 +25,7 @@ import {
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../constants/featureFlags';
 import { DEMO_CREDENTIALS } from '../constants/demoData';
-import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { formatDisplayDate } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
@@ -32,6 +34,7 @@ import SecondaryButton from '../components/common/SecondaryButton';
 import ProfileAvatar from '../components/profile/ProfileAvatar';
 
 function FieldRow({ icon, label, value, isLast = false }) {
+  const styles = useStyles();
   return (
     <View style={[styles.fieldRow, !isLast && styles.fieldBorder]}>
       <View style={styles.fieldIcon}>{icon}</View>
@@ -44,6 +47,9 @@ function FieldRow({ icon, label, value, isLast = false }) {
 }
 
 export default function ProfileScreen({ navigation }) {
+  const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
+  const highlight = useGuideHighlight('Profile');
   const {
     profile,
     familySnapshot,
@@ -87,7 +93,7 @@ export default function ProfileScreen({ navigation }) {
         rightAction={
           <TouchableOpacity
             onPress={() => navigation.navigate('EditProfile')}
-            style={[styles.editIconBtn, depthEnabled && LAYER_STYLES.btnSoftMint]}
+            style={[styles.editIconBtn, depthEnabled && LAYER_STYLES.btnSoftMint, highlight(0)]}
             accessibilityRole="button"
             accessibilityLabel="Edit Profile"
           >
@@ -104,7 +110,8 @@ export default function ProfileScreen({ navigation }) {
       >
         {/* Editorial Profile Identity Banner */}
         <View style={[styles.heroCard, depthEnabled && LAYER_STYLES.overview]}>
-          <View style={styles.heroRow}>
+          <CareSurface variant="profile" radius={RADIUS.lg} />
+            <View style={styles.heroRow}>
             <ProfileAvatar
               uri={profile?.photoUri}
               name={profile?.fullName}
@@ -153,7 +160,7 @@ export default function ProfileScreen({ navigation }) {
           onPress={() => navigation.navigate('FamilyHub')}
           accessibilityRole="button"
           accessibilityLabel="Open Family Hub"
-          style={[styles.familyHubCard, depthEnabled && LAYER_STYLES.card]}
+          style={[styles.familyHubCard, depthEnabled && LAYER_STYLES.card, highlight(1)]}
         >
           <View style={[styles.familyHubIcon, depthEnabled && LAYER_STYLES.tileMint]}>
             <Users size={18} color={COLORS.primary} />
@@ -350,10 +357,13 @@ export default function ProfileScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.surface,
+    width: '100%',
+    alignSelf: 'center',
+    maxWidth: 820,
+    backgroundColor: COLORS.background,
   },
   container: {
     flex: 1,
@@ -555,4 +565,4 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.caption,
     marginTop: 2,
   },
-});
+}));

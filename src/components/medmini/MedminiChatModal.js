@@ -1,7 +1,9 @@
+import CareSurface from '../common/CareSurface';
 import React, { useEffect, useRef } from 'react';
 import {
   Animated,
   Easing,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -29,39 +31,26 @@ import {
   X,
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import {
-  COLORS,
-  ICON_SIZES,
-  LAYER_STYLES,
-  RADIUS,
-  SPACING,
-} from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { useMedmini } from '../../contexts/MedminiContext';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { MEDMINI_QUICK_PROMPTS } from '../../services/medminiAssistantService';
 import { MOTION, usePressMotion } from '../../utils/motion';
-import MedminiSprite from './MedminiSprite';
+import { guides } from '../../services/medminiGuides';
+import { MEDMINI_STATES } from '../../services/medminiStateMachine';
+import MedminiSprite, { STATIC_PORTRAIT } from './MedminiSprite';
 
-/** @param {{ key?: string, msg: any, depthEnabled: boolean, onCancelPending: () => void, onActionTap: (type: string) => void, onRetry: (msg: any) => void }} props */
-function MessageBubble({
-  msg,
-  depthEnabled,
-  onCancelPending,
-  onActionTap,
-  onRetry,
-}) {
+/** @param {{ key?: string, msg: any, livePose: string, depthEnabled: boolean, onCancelPending: () => void, onActionTap: (type: string) => void, onRetry: (msg: any) => void }} props */
+function MessageBubble({ msg, livePose, depthEnabled, onCancelPending, onActionTap, onRetry }) {
+  const { COLORS, LAYER_STYLES } = useAppTheme();
+  const styles = useStyles();
   const isUser = msg.role === 'user';
   const isPending = msg.status === 'pending';
   const isError = msg.status === 'error';
 
   if (isUser) {
     return (
-      <View
-        style={[
-          styles.userBubble,
-          depthEnabled ? LAYER_STYLES.btnStructural : null,
-        ]}
-      >
+      <View style={[styles.userBubble, depthEnabled ? LAYER_STYLES.btnStructural : null]}>
         <Text selectable style={styles.userText}>
           {msg.text}
         </Text>
@@ -69,69 +58,124 @@ function MessageBubble({
     );
   }
 
+  const animated =
+    livePose === MEDMINI_STATES.SPEAKING || (isPending && livePose === MEDMINI_STATES.THINKING);
   return (
-    <View
-      style={[
-        styles.assistantBubble,
-        depthEnabled ? LAYER_STYLES.card : null,
-      ]}
-    >
-      <View style={styles.bubbleHeaderRow}>
-        <Text style={styles.authorLabel}>Medmini</Text>
-        {isPending ? (
+    <View style={styles.assistantRow}>
+      <View
+        style={styles.avatar}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {animated ? (
+          <ActivePortrait pose={livePose} />
+        ) : (
+          <Image
+            source={STATIC_PORTRAIT}
+            accessible={false}
+            style={{ width: 32, height: 36 }}
+            resizeMode="contain"
+            fadeDuration={0}
+          />
+        )}
+      </View>
+      <View style={[styles.assistantBubble, depthEnabled ? LAYER_STYLES.card : null]}>
+        <View pointerEvents="none" style={styles.tail} />
+        <View style={styles.bubbleHeaderRow}>
+          <Text style={styles.authorLabel}>Medmini</Text>
+          {isPending ? (
+            <TouchableOpacity
+              onPress={onCancelPending}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel pending response"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text style={styles.cancelInlineText}>Cancel</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        <Text selectable style={styles.assistantText}>
+          {msg.text}
+        </Text>
+
+        {msg.action ? (
           <TouchableOpacity
-            onPress={onCancelPending}
+            onPress={() => onActionTap(msg.action.type)}
+            activeOpacity={0.85}
             accessibilityRole="button"
-            accessibilityLabel="Cancel pending response"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityLabel={msg.action.label}
+            style={[styles.actionButton, depthEnabled ? LAYER_STYLES.btnPrimary : null]}
           >
-            <Text style={styles.cancelInlineText}>Cancel</Text>
+            <Text style={styles.actionButtonText}>{msg.action.label}</Text>
+          </TouchableOpacity>
+        ) : null}
+
+        {isError && msg.retryQuery ? (
+          <TouchableOpacity
+            onPress={() => onRetry(msg)}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Retry question"
+            style={[styles.retryButton, depthEnabled ? LAYER_STYLES.btnSoftMint : null]}
+          >
+            <RotateCcw size={14} color={COLORS.primary} />
+            <Text style={styles.retryButtonText}>Retry</Text>
           </TouchableOpacity>
         ) : null}
       </View>
-
-      <Text selectable style={styles.assistantText}>
-        {msg.text}
-      </Text>
-
-      {msg.action ? (
-        <TouchableOpacity
-          onPress={() => onActionTap(msg.action.type)}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel={msg.action.label}
-          style={[
-            styles.actionButton,
-            depthEnabled ? LAYER_STYLES.btnPrimary : null,
-          ]}
-        >
-          <Text style={styles.actionButtonText}>
-            {msg.action.label}
-          </Text>
-        </TouchableOpacity>
-      ) : null}
-
-      {isError && msg.retryQuery ? (
-        <TouchableOpacity
-          onPress={() => onRetry(msg)}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel="Retry question"
-          style={[
-            styles.retryButton,
-            depthEnabled ? LAYER_STYLES.btnSoftMint : null,
-          ]}
-        >
-          <RotateCcw size={14} color={COLORS.primary} />
-          <Text style={styles.retryButtonText}>Retry</Text>
-        </TouchableOpacity>
-      ) : null}
     </View>
+  );
+}
+
+const Reply = React.memo(MessageBubble);
+function ActivePortrait({ pose }) {
+  const reduce = useReducedMotion();
+  const [pulse] = React.useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduce) return;
+    const loop = Animated.loop(
+      Animated.timing(pulse, {
+        toValue: 1,
+        duration: pose === MEDMINI_STATES.THINKING ? 1250 : 780,
+        easing: Easing.linear,
+        isInteraction: false,
+        useNativeDriver: true,
+      }),
+    );
+    loop.start();
+    return () => {
+      loop.stop();
+      pulse.setValue(0);
+    };
+  }, [pose, pulse, reduce]);
+  return (
+    <Animated.Image
+      source={STATIC_PORTRAIT}
+      resizeMode="contain"
+      fadeDuration={0}
+      style={{
+        width: 32,
+        height: 36,
+        transform: [
+          { translateY: pulse.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, -3, 0] }) },
+          {
+            rotate: pulse.interpolate({
+              inputRange: [0, 0.5, 1],
+              outputRange: ['0deg', pose === MEDMINI_STATES.THINKING ? '8deg' : '-4deg', '0deg'],
+            }),
+          },
+        ],
+      }}
+    />
   );
 }
 
 /** @param {{ label: string, disabled: boolean, onPress: () => void, depthEnabled: boolean, reduceMotion: boolean, key?: string }} props */
 function SuggestionChip({ label, disabled, onPress, depthEnabled, reduceMotion }) {
+  const { LAYER_STYLES } = useAppTheme();
+  const styles = useStyles();
   const { animatedStyle, onPressIn, onPressOut } = usePressMotion({
     reduceMotion,
     disabled,
@@ -156,10 +200,7 @@ function SuggestionChip({ label, disabled, onPress, depthEnabled, reduceMotion }
         ]}
       >
         <Text
-          style={[
-            styles.suggestChipText,
-            disabled && styles.suggestChipTextDisabled,
-          ]}
+          style={[styles.suggestChipText, disabled && styles.suggestChipTextDisabled]}
           numberOfLines={1}
         >
           {label}
@@ -174,7 +215,11 @@ function SuggestionChip({ label, disabled, onPress, depthEnabled, reduceMotion }
  * collapsible character stage, read-aloud toggle, and voice dictation flow.
  */
 export default function MedminiChatModal() {
+  const { COLORS, LAYER_STYLES } = useAppTheme();
+  const styles = useStyles();
   const {
+    screen,
+    pinReply,
     chatOpen,
     pose,
     statusLabel,
@@ -216,10 +261,8 @@ export default function MedminiChatModal() {
 
   const isCompactScreen = height < 620;
   const collapseHero = keyboardVisible || isCompactScreen || disclosureVisible;
-  const small = height < 760 || width < 365;
-  const compactStage = small && messages.length > 1;
-  const spriteWidth = compactStage ? 72 : small ? 108 : 144;
-  const stageHeight = compactStage ? 108 : small ? 148 : 184;
+  const spriteWidth = width < 365 ? 58 : 76;
+  const stageHeight = width < 365 ? 94 : 112;
 
   // Web Escape closes Medmini chat first
   useEffect(() => {
@@ -287,8 +330,7 @@ export default function MedminiChatModal() {
 
   const handleLogScroll = (event) => {
     const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-    const distanceFromBottom =
-      contentSize.height - (contentOffset.y + layoutMeasurement.height);
+    const distanceFromBottom = contentSize.height - (contentOffset.y + layoutMeasurement.height);
     nearBottomRef.current = distanceFromBottom < 72;
   };
 
@@ -327,299 +369,318 @@ export default function MedminiChatModal() {
           enabled={Platform.OS === 'ios'}
           behavior="padding"
         >
-          <SafeAreaView style={styles.safeArea} edges={keyboardVisible ? ['top'] : ['top', 'bottom']}>
-          <Animated.View style={entryContainerStyle}>
-            {/* Header */}
-            <View style={styles.header}>
-              <TouchableOpacity
-                onPress={closeChat}
-                accessibilityRole="button"
-                accessibilityLabel="Back"
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                style={[styles.headerBtn, depthEnabled && LAYER_STYLES.tileMint]}
-              >
-                <ArrowLeft size={ICON_SIZES.md} color={COLORS.primary} />
-              </TouchableOpacity>
-
-              <View style={styles.headerTitleWrap}>
-                <View style={styles.titleLine}>
-                  <Text style={styles.headerTitle} numberOfLines={1}>
-                    Medmini
-                  </Text>
-                  {collapseHero ? (
-                    <View style={styles.compactStatusPill}>
-                      <Text style={styles.compactStatusText} numberOfLines={1}>
-                        {statusLabel}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-                <Text style={styles.headerSub} numberOfLines={1}>
-                  Read-only assistant
-                </Text>
-              </View>
-
-              <View style={styles.headerRight}>
-                {messages.length > 1 ? (
-                  <TouchableOpacity
-                    onPress={clearHistory}
-                    accessibilityRole="button"
-                    accessibilityLabel="Clear conversation"
-                    hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                    style={[styles.headerBtn, depthEnabled && LAYER_STYLES.cardSubtle]}
-                  >
-                    <Trash2 size={ICON_SIZES.sm + 2} color={COLORS.textSecondary} />
-                  </TouchableOpacity>
-                ) : null}
-
+          <SafeAreaView
+            style={styles.safeArea}
+            edges={keyboardVisible ? ['top'] : ['top', 'bottom']}
+          >
+            <Animated.View style={entryContainerStyle}>
+              {/* Header */}
+              <View style={styles.header}>
                 <TouchableOpacity
-                  onPress={toggleReadAloud}
+                  onPress={closeChat}
                   accessibilityRole="button"
-                  accessibilityLabel={
-                    ttsSupported ? 'Read replies aloud' : 'Read replies aloud unavailable'
-                  }
-                  accessibilityState={{ checked: readAloudEnabled }}
-                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 6 }}
-                  style={[
-                    styles.headerBtn,
-                    depthEnabled && LAYER_STYLES.tileMint,
-                    readAloudEnabled && styles.headerBtnActive,
-                    readAloudEnabled && depthEnabled && LAYER_STYLES.btnPrimary,
-                  ]}
+                  accessibilityLabel="Back"
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  style={[styles.headerBtn, depthEnabled && LAYER_STYLES.tileMint]}
                 >
-                  {readAloudEnabled ? (
-                    <Volume2 size={ICON_SIZES.md} color={COLORS.textInverse} />
-                  ) : (
-                    <VolumeX size={ICON_SIZES.md} color={COLORS.primary} />
-                  )}
+                  <ArrowLeft size={ICON_SIZES.md} color={COLORS.primary} />
                 </TouchableOpacity>
-              </View>
-            </View>
 
-            {/* Mint Character Stage (collapses on short screens or open keyboard) */}
-            {!collapseHero ? (
-              <View
-                style={[
-                  styles.heroStage,
-                  { height: stageHeight },
-                  depthEnabled && LAYER_STYLES.tileMint,
-                ]}
-              >
-                <View
-                  pointerEvents="none"
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  style={styles.heroOrbit}
-                />
-
-                <View
-                  pointerEvents="none"
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  style={[styles.floatBadgeLeft, depthEnabled && LAYER_STYLES.cardSubtle]}
-                >
-                  <HeartPulse size={20} color={COLORS.primary} />
-                </View>
-
-                <View
-                  pointerEvents="none"
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  style={[styles.floatBadgeRight, depthEnabled && LAYER_STYLES.btnPrimary]}
-                >
-                  <MessageCircle size={20} color={COLORS.textInverse} />
-                </View>
-
-                <MedminiSprite
-                  pose={pose}
-                  width={spriteWidth}
-                  active={chatOpen && !collapseHero}
-                  onPoseComplete={handlePoseComplete}
-                />
-
-                <View style={[styles.statePill, depthEnabled && LAYER_STYLES.cardSubtle]}>
-                  <Text style={styles.statePillText}>{statusLabel}</Text>
-                </View>
-              </View>
-            ) : null}
-
-            {/* Conversation History */}
-            <ScrollView
-              ref={scrollRef}
-              style={styles.logScroll}
-              contentContainerStyle={styles.logContent}
-              onScroll={handleLogScroll}
-              onLayout={followLatest}
-              onContentSizeChange={followLatest}
-              contentInsetAdjustmentBehavior="never"
-              scrollEventThrottle={32}
-              keyboardShouldPersistTaps="handled"
-              accessibilityLabel="Conversation with Medmini"
-            >
-              {messages.map((msg) => (
-                <MessageBubble
-                  key={msg.id}
-                  msg={msg}
-                  depthEnabled={depthEnabled}
-                  onCancelPending={cancelPendingRequest}
-                  onActionTap={handleActionTap}
-                  onRetry={retryMessage}
-                />
-              ))}
-            </ScrollView>
-
-            {/* Quick Contextual Question Suggestions */}
-            {!keyboardVisible && !disclosureVisible ? (
-              <ScrollView
-                horizontal
-                style={styles.suggestionStrip}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.suggestRow}
-                keyboardShouldPersistTaps="handled"
-              >
-                {MEDMINI_QUICK_PROMPTS.map((item) => (
-                  <SuggestionChip
-                    key={item.id}
-                    label={item.label}
-                    disabled={busy || isListening}
-                    onPress={() => submit(item.query)}
-                    depthEnabled={depthEnabled}
-                    reduceMotion={reduceMotion}
-                  />
-                ))}
-              </ScrollView>
-            ) : null}
-
-            {/* First-use voice disclosure card before requesting microphone permission */}
-            {disclosureVisible ? (
-              <View
-                style={[styles.disclosureCard, depthEnabled && LAYER_STYLES.card]}
-                accessibilityLiveRegion="polite"
-              >
-                <View style={styles.disclosureTop}>
-                  <Text style={styles.disclosureTitle}>Voice dictation</Text>
-                  <TouchableOpacity
-                    onPress={dismissDisclosure}
-                    accessibilityRole="button"
-                    accessibilityLabel="Dismiss voice disclosure"
-                  >
-                    <X size={16} color={COLORS.textMuted} />
-                  </TouchableOpacity>
-                </View>
-                <Text style={styles.disclosureBody}>
-                  {voiceCaps.disclosureText}
-                </Text>
-                <View style={styles.disclosureActions}>
-                  <TouchableOpacity
-                    onPress={dismissDisclosure}
-                    style={[styles.disclosureCancel, depthEnabled && LAYER_STYLES.cardSubtle]}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.disclosureCancelText}>Not now</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={confirmDisclosureAndListen}
-                    style={[styles.disclosureContinue, depthEnabled && LAYER_STYLES.btnPrimary]}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.disclosureContinueText}>Allow & Dictate</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ) : null}
-
-            {/* Bottom Composer Dock */}
-            <View style={[styles.composerDock, depthEnabled && LAYER_STYLES.card]}>
-              {feedback || isListening ? (
-                <View style={styles.feedbackRow} accessibilityLiveRegion="polite">
-                  <Text style={styles.feedbackText} numberOfLines={2}>
-                    {feedback}
+                <View style={styles.headerTitleWrap}>
+                  <View style={styles.titleLine}>
+                    <Text style={styles.headerTitle} numberOfLines={1}>
+                      Medmini
+                    </Text>
+                    {collapseHero ? (
+                      <View style={styles.compactStatusPill}>
+                        <Text style={styles.compactStatusText} numberOfLines={1}>
+                          {statusLabel}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text style={styles.headerSub} numberOfLines={1}>
+                    {guides[screen]?.label || 'Read-only assistant'}
                   </Text>
-                  {isListening ? (
+                </View>
+
+                <View style={styles.headerRight}>
+                  {messages.length > 1 ? (
                     <TouchableOpacity
-                      onPress={cancelDictation}
+                      onPress={clearHistory}
                       accessibilityRole="button"
-                      accessibilityLabel="Cancel voice dictation"
-                      style={styles.cancelDictationBtn}
+                      accessibilityLabel="Clear conversation"
+                      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                      style={[styles.headerBtn, depthEnabled && LAYER_STYLES.cardSubtle]}
                     >
-                      <Text style={styles.cancelDictationText}>Cancel</Text>
+                      <Trash2 size={ICON_SIZES.sm + 2} color={COLORS.textSecondary} />
                     </TouchableOpacity>
                   ) : null}
+
+                  <TouchableOpacity
+                    onPress={toggleReadAloud}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      ttsSupported ? 'Read replies aloud' : 'Read replies aloud unavailable'
+                    }
+                    accessibilityState={{ checked: readAloudEnabled }}
+                    hitSlop={{ top: 6, bottom: 6, left: 4, right: 6 }}
+                    style={[
+                      styles.headerBtn,
+                      depthEnabled && LAYER_STYLES.tileMint,
+                      readAloudEnabled && styles.headerBtnActive,
+                      readAloudEnabled && depthEnabled && LAYER_STYLES.btnPrimary,
+                    ]}
+                  >
+                    {readAloudEnabled ? (
+                      <Volume2 size={ICON_SIZES.md} color={COLORS.textInverse} />
+                    ) : (
+                      <VolumeX size={ICON_SIZES.md} color={COLORS.primary} />
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {/* Mint Character Stage (collapses on short screens or open keyboard) */}
+              {!collapseHero ? (
+                <View
+                  style={[
+                    styles.heroStage,
+                    { height: stageHeight },
+                    depthEnabled && LAYER_STYLES.overview,
+                  ]}
+                >
+                  <CareSurface variant="assistant" radius={RADIUS.xl} />
+                  <View
+                    pointerEvents="none"
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                    style={styles.heroOrbit}
+                  />
+
+                  <View
+                    pointerEvents="none"
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                    style={[styles.floatBadgeLeft, depthEnabled && LAYER_STYLES.cardSubtle]}
+                  >
+                    <HeartPulse size={20} color={COLORS.primary} />
+                  </View>
+
+                  <View
+                    pointerEvents="none"
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                    style={[styles.floatBadgeRight, depthEnabled && LAYER_STYLES.btnPrimary]}
+                  >
+                    <MessageCircle size={20} color={COLORS.textInverse} />
+                  </View>
+
+                  <MedminiSprite
+                    pose={pose}
+                    width={spriteWidth}
+                    active={chatOpen && !collapseHero}
+                    onPoseComplete={handlePoseComplete}
+                  />
+
+                  <View style={[styles.statePill, depthEnabled && LAYER_STYLES.cardSubtle]}>
+                    <Text style={styles.statePillText}>{statusLabel}</Text>
+                  </View>
                 </View>
               ) : null}
 
-              <View style={styles.inputRow}>
-                <TouchableOpacity
-                  onPress={handleMicPress}
-                  disabled={busy}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    isListening ? 'Stop listening' : 'Dictate question'
-                  }
-                  accessibilityState={{ checked: isListening, disabled: busy }}
-                  style={[
-                    styles.micBtn,
-                    depthEnabled && LAYER_STYLES.tileMint,
-                    isListening && styles.micBtnListening,
-                    isListening && depthEnabled && LAYER_STYLES.btnDanger,
-                    busy && styles.btnDisabled,
-                  ]}
+              {/* Conversation History */}
+              <ScrollView
+                ref={scrollRef}
+                style={styles.logScroll}
+                contentContainerStyle={styles.logContent}
+                onScroll={handleLogScroll}
+                onLayout={followLatest}
+                onContentSizeChange={followLatest}
+                contentInsetAdjustmentBehavior="never"
+                scrollEventThrottle={32}
+                keyboardShouldPersistTaps="handled"
+                accessibilityLabel="Conversation with Medmini"
+              >
+                {messages.map((msg, index) => (
+                  <Reply
+                    key={msg.id}
+                    msg={msg}
+                    livePose={
+                      chatOpen && index === messages.length - 1 ? pose : MEDMINI_STATES.IDLE
+                    }
+                    depthEnabled={depthEnabled}
+                    onCancelPending={cancelPendingRequest}
+                    onActionTap={handleActionTap}
+                    onRetry={retryMessage}
+                  />
+                ))}
+              </ScrollView>
+
+              {/* Quick Contextual Question Suggestions */}
+              {!keyboardVisible && !disclosureVisible ? (
+                <ScrollView
+                  horizontal
+                  style={styles.suggestionStrip}
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.suggestRow}
+                  keyboardShouldPersistTaps="handled"
                 >
-                  {isListening ? (
-                    <MicOff size={ICON_SIZES.md} color={COLORS.textInverse} />
-                  ) : (
-                    <Mic
-                      size={ICON_SIZES.md}
-                      color={busy ? COLORS.disabledText : COLORS.primary}
+                  <SuggestionChip
+                    label="Guide me"
+                    disabled={busy || isListening}
+                    onPress={() => submit('Guide me')}
+                    depthEnabled={depthEnabled}
+                    reduceMotion={reduceMotion}
+                  />
+                  {messages.length > 1 && messages[messages.length - 1].status === 'complete' && (
+                    <SuggestionChip
+                      label="Keep on screen"
+                      disabled={busy || isListening}
+                      onPress={pinReply}
+                      depthEnabled={depthEnabled}
+                      reduceMotion={reduceMotion}
                     />
                   )}
-                </TouchableOpacity>
+                  {MEDMINI_QUICK_PROMPTS.map((item) => (
+                    <SuggestionChip
+                      key={item.id}
+                      label={item.label}
+                      disabled={busy || isListening}
+                      onPress={() => submit(item.query)}
+                      depthEnabled={depthEnabled}
+                      reduceMotion={reduceMotion}
+                    />
+                  ))}
+                </ScrollView>
+              ) : null}
 
-                <TextInput
-                  value={draft}
-                  onChangeText={setDraft}
-                  placeholder="Message Medmini…"
-                  placeholderTextColor={COLORS.textMuted}
-                  selectionColor={COLORS.primary}
-                  cursorColor={COLORS.primary}
-                  multiline
-                  maxLength={400}
-                  returnKeyType="send"
-                  submitBehavior="submit"
-                  blurOnSubmit={Platform.OS === 'web'}
-                  textAlignVertical="center"
-                  onSubmitEditing={() => {
-                    if (canSend) submit(draft);
-                  }}
-                  accessibilityLabel="Message Medmini"
-                  style={styles.composerInput}
-                />
-
-                <TouchableOpacity
-                  onPress={() => submit(draft)}
-                  disabled={!canSend}
-                  accessibilityRole="button"
-                  accessibilityLabel="Send message"
-                  accessibilityState={{ disabled: !canSend }}
-                  style={[
-                    styles.sendBtn,
-                    canSend
-                      ? [styles.sendBtnEnabled, depthEnabled && LAYER_STYLES.btnPrimary]
-                      : styles.sendBtnDisabled,
-                  ]}
+              {/* First-use voice disclosure card before requesting microphone permission */}
+              {disclosureVisible ? (
+                <View
+                  style={[styles.disclosureCard, depthEnabled && LAYER_STYLES.card]}
+                  accessibilityLiveRegion="polite"
                 >
-                  <Send
-                    size={ICON_SIZES.sm + 3}
-                    color={canSend ? COLORS.textInverse : COLORS.disabledText}
-                  />
-                </TouchableOpacity>
-              </View>
+                  <View style={styles.disclosureTop}>
+                    <Text style={styles.disclosureTitle}>Voice dictation</Text>
+                    <TouchableOpacity
+                      onPress={dismissDisclosure}
+                      accessibilityRole="button"
+                      accessibilityLabel="Dismiss voice disclosure"
+                    >
+                      <X size={16} color={COLORS.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={styles.disclosureBody}>{voiceCaps.disclosureText}</Text>
+                  <View style={styles.disclosureActions}>
+                    <TouchableOpacity
+                      onPress={dismissDisclosure}
+                      style={[styles.disclosureCancel, depthEnabled && LAYER_STYLES.cardSubtle]}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.disclosureCancelText}>Not now</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={confirmDisclosureAndListen}
+                      style={[styles.disclosureContinue, depthEnabled && LAYER_STYLES.btnPrimary]}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.disclosureContinueText}>Allow & Dictate</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : null}
 
-              <Text style={styles.privacyNotice}>
-                Read-only local schedule & records · Session chat is not saved
-              </Text>
-            </View>
-          </Animated.View>
+              {/* Bottom Composer Dock */}
+              <View style={[styles.composerDock, depthEnabled && LAYER_STYLES.card]}>
+                {feedback || isListening ? (
+                  <View style={styles.feedbackRow} accessibilityLiveRegion="polite">
+                    <Text style={styles.feedbackText} numberOfLines={2}>
+                      {feedback}
+                    </Text>
+                    {isListening ? (
+                      <TouchableOpacity
+                        onPress={cancelDictation}
+                        accessibilityRole="button"
+                        accessibilityLabel="Cancel voice dictation"
+                        style={styles.cancelDictationBtn}
+                      >
+                        <Text style={styles.cancelDictationText}>Cancel</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                ) : null}
+
+                <View style={styles.inputRow}>
+                  <TouchableOpacity
+                    onPress={handleMicPress}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    accessibilityLabel={isListening ? 'Stop listening' : 'Dictate question'}
+                    accessibilityState={{ checked: isListening, disabled: busy }}
+                    style={[
+                      styles.micBtn,
+                      depthEnabled && LAYER_STYLES.tileMint,
+                      isListening && styles.micBtnListening,
+                      isListening && depthEnabled && LAYER_STYLES.btnDanger,
+                      busy && styles.btnDisabled,
+                    ]}
+                  >
+                    {isListening ? (
+                      <MicOff size={ICON_SIZES.md} color={COLORS.textInverse} />
+                    ) : (
+                      <Mic
+                        size={ICON_SIZES.md}
+                        color={busy ? COLORS.disabledText : COLORS.primary}
+                      />
+                    )}
+                  </TouchableOpacity>
+
+                  <TextInput
+                    value={draft}
+                    onChangeText={setDraft}
+                    placeholder="Message Medmini…"
+                    placeholderTextColor={COLORS.textMuted}
+                    selectionColor={COLORS.primary}
+                    cursorColor={COLORS.primary}
+                    multiline
+                    maxLength={400}
+                    returnKeyType="send"
+                    submitBehavior="submit"
+                    blurOnSubmit={Platform.OS === 'web'}
+                    textAlignVertical="center"
+                    onSubmitEditing={() => {
+                      if (canSend) submit(draft);
+                    }}
+                    accessibilityLabel="Message Medmini"
+                    style={styles.composerInput}
+                  />
+
+                  <TouchableOpacity
+                    onPress={() => submit(draft)}
+                    disabled={!canSend}
+                    accessibilityRole="button"
+                    accessibilityLabel="Send message"
+                    accessibilityState={{ disabled: !canSend }}
+                    style={[
+                      styles.sendBtn,
+                      canSend
+                        ? [styles.sendBtnEnabled, depthEnabled && LAYER_STYLES.btnPrimary]
+                        : styles.sendBtnDisabled,
+                    ]}
+                  >
+                    <Send
+                      size={ICON_SIZES.sm + 3}
+                      color={canSend ? COLORS.textInverse : COLORS.disabledText}
+                    />
+                  </TouchableOpacity>
+                </View>
+
+                <Text style={styles.privacyNotice}>
+                  Read-only local schedule & records · Session chat is not saved
+                </Text>
+              </View>
+            </Animated.View>
           </SafeAreaView>
         </KeyboardAvoidingView>
       </SafeAreaProvider>
@@ -627,7 +688,7 @@ export default function MedminiChatModal() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -637,6 +698,9 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
+    alignSelf: 'center',
+    maxWidth: 720,
+    width: '100%',
     backgroundColor: COLORS.background,
   },
   header: {
@@ -658,7 +722,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerBtnActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   headerTitleWrap: {
     flex: 1,
@@ -736,7 +800,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 13,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     alignItems: 'center',
     justifyContent: 'center',
     transform: [{ rotate: '14deg' }],
@@ -764,12 +828,38 @@ const styles = StyleSheet.create({
     paddingBottom: SPACING.md,
     gap: 12,
   },
-  assistantBubble: {
+  assistantRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    maxWidth: '100%',
     alignSelf: 'flex-start',
-    maxWidth: '92%',
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.primaryLight,
+    borderColor: COLORS.mintBorder,
+    borderWidth: 1,
+  },
+  tail: {
+    position: 'absolute',
+    left: -4,
+    top: 15,
+    width: 10,
+    height: 10,
+    backgroundColor: COLORS.surface,
+    transform: [{ rotate: '45deg' }],
+  },
+  assistantBubble: {
+    flexShrink: 1,
+    minWidth: 0,
     backgroundColor: COLORS.surface,
     borderRadius: 18,
-    borderBottomLeftRadius: 4,
+    borderTopLeftRadius: 10,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
   },
@@ -812,7 +902,7 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     marginTop: 10,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderRadius: RADIUS.md,
     minHeight: 44,
     paddingHorizontal: SPACING.lg,
@@ -920,7 +1010,7 @@ const styles = StyleSheet.create({
     minHeight: 40,
     paddingHorizontal: 14,
     borderRadius: RADIUS.md,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -975,7 +1065,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   micBtnListening: {
-    backgroundColor: COLORS.danger,
+    backgroundColor: COLORS.dangerFill,
   },
   btnDisabled: {
     opacity: 0.55,
@@ -1002,7 +1092,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sendBtnEnabled: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   sendBtnDisabled: {
     backgroundColor: COLORS.disabledBg,
@@ -1013,4 +1103,4 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: COLORS.textMuted,
   },
-});
+}));

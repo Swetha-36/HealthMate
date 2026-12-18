@@ -9,12 +9,7 @@ import {
 
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
 import CustomInput from './CustomInput';
-import {
-  COLORS,
-  SPACING,
-  TYPOGRAPHY,
-  RADIUS,
-} from '../../constants/theme';
+import { SPACING, RADIUS, useAppTheme, createThemedStyles } from '../../constants/theme';
 
 export { CustomInput };
 
@@ -36,6 +31,8 @@ export default function InputField({
   rightElement = null,
   style,
 }) {
+  const { COLORS } = useAppTheme();
+  const styles = useStyles();
   const [focused, setFocused] = useState(false);
   const depthEnabled = isVisualDepthEnabled();
 
@@ -98,7 +95,7 @@ export default function InputField({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   wrapper: {
     marginBottom: SPACING.lg,
   },
@@ -167,4 +164,4 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.textMuted,
   },
-});
+}));

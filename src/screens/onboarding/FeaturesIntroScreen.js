@@ -32,12 +32,11 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import {
   DoctorConsultationMockupCard,
   FamilyVaultMockupCard,
-  ONBOARDING_COLORS,
   PatientMockupCard,
   PharmacyMockupCard,
   WelcomeSplashHero,
@@ -101,7 +100,7 @@ const SLIDES = [
   },
 ];
 
-function getToneColors(tone) {
+const useGetToneColors = createThemedStyles(({ ONBOARDING_COLORS }) => function getToneColors(tone) {
   if (tone === 'coral') {
     return { bg: ONBOARDING_COLORS.coralBg, fg: ONBOARDING_COLORS.coralText };
   }
@@ -109,7 +108,7 @@ function getToneColors(tone) {
     return { bg: ONBOARDING_COLORS.lavender, fg: ONBOARDING_COLORS.lavenderText };
   }
   return { bg: ONBOARDING_COLORS.mint, fg: ONBOARDING_COLORS.teal };
-}
+});
 
 function renderSlideMockup(key, isActive, reduceMotion) {
   switch (key) {
@@ -129,6 +128,9 @@ function renderSlideMockup(key, isActive, reduceMotion) {
 }
 
 function SlideContent({ item, slideWidth, isActive, reduceMotion }) {
+  const { ONBOARDING_COLORS } = useAppTheme();
+  const styles = useStyles();
+  const getToneColors = useGetToneColors();
   const [cardAnim] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
   const [pointAnims] = useState(() =>
     Array.from({ length: 5 }, () => new Animated.Value(reduceMotion ? 1 : 0))
@@ -290,6 +292,8 @@ function SlideContent({ item, slideWidth, isActive, reduceMotion }) {
 }
 
 export default function FeaturesIntroScreen({ navigation }) {
+  const { COLORS, ONBOARDING_COLORS } = useAppTheme();
+  const styles = useStyles();
   const { width: windowWidth } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const isDesktopFrame = windowWidth >= 460;
@@ -499,7 +503,7 @@ export default function FeaturesIntroScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, ONBOARDING_COLORS }) => StyleSheet.create({
   viewportBg: {
     flex: 1,
     backgroundColor: ONBOARDING_COLORS.canvas,
@@ -539,7 +543,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: ONBOARDING_COLORS.teal,
+    backgroundColor: COLORS.primaryFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -726,7 +730,7 @@ const styles = StyleSheet.create({
     flex: 1.6,
     minHeight: 48,
     borderRadius: 14,
-    backgroundColor: ONBOARDING_COLORS.teal,
+    backgroundColor: COLORS.primaryFill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -746,7 +750,7 @@ const styles = StyleSheet.create({
     width: '100%',
     minHeight: 52,
     borderRadius: 16,
-    backgroundColor: ONBOARDING_COLORS.teal,
+    backgroundColor: COLORS.primaryFill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -769,4 +773,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: ONBOARDING_COLORS.teal,
   },
-});
+}));

@@ -2,18 +2,21 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { AlarmClock, Check, Utensils, X } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { formatTime12h } from '../../utils/dateUtils';
 import StatusBadge from '../common/StatusBadge';
 
 export default function TimelineItem({
   dose,
   isLast = false,
+  highlighted = false,
   onMarkTaken,
   onMarkSkipped,
   onRemindLater,
   onPressMedicine,
 }) {
+  const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
   const isCompleted = dose.status === 'Taken' || dose.status === 'Skipped';
   const displayStatus = dose.status === 'Scheduled' ? 'Upcoming' : dose.status;
@@ -38,7 +41,7 @@ export default function TimelineItem({
               styles.node,
               {
                 backgroundColor:
-                  dose.status === 'Taken' ? COLORS.primary : COLORS.surface,
+                  dose.status === 'Taken' ? COLORS.primaryFill : COLORS.surface,
                 borderColor: nodeColor,
               },
             ]}
@@ -57,6 +60,7 @@ export default function TimelineItem({
           styles.card,
           depthEnabled && LAYER_STYLES.card,
           isCompleted && styles.cardCompleted,
+          highlighted && styles.highlight,
         ]}
       >
         <TouchableOpacity
@@ -67,7 +71,7 @@ export default function TimelineItem({
           style={styles.cardTop}
         >
           <View style={styles.titleWrap}>
-            <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
+            <Text style={TYPOGRAPHY.h3}>
               {dose.medicineName}
             </Text>
             <Text style={styles.dosageText}>{dose.dosage}</Text>
@@ -177,7 +181,7 @@ export default function TimelineItem({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS }) => StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'stretch',
@@ -188,7 +192,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   timeText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
     color: COLORS.textPrimary,
     fontVariant: ['tabular-nums'],
@@ -224,18 +228,20 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.md,
     ...SHADOWS.subtle,
   },
+  highlight: { borderColor: COLORS.primary, borderBottomColor: COLORS.primary, backgroundColor: COLORS.primarySoft },
   cardCompleted: {
     backgroundColor: COLORS.mintSoft,
     borderColor: COLORS.borderLight,
   },
   cardTop: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 8,
   },
   titleWrap: {
-    flex: 1,
+    flexGrow: 1, flexBasis: 120,
   },
   dosageText: {
     fontSize: 13,
@@ -249,6 +255,7 @@ const styles = StyleSheet.create({
     marginTop: SPACING.sm,
   },
   instructionText: {
+    flexShrink: 1,
     fontSize: 12,
     color: COLORS.textSecondary,
     fontWeight: '500',
@@ -260,30 +267,32 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   actionsRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     gap: 6,
     marginTop: SPACING.md,
   },
   actionBtn: {
-    minHeight: 40,
+    minHeight: 44,
+    minWidth: 102,
     borderRadius: RADIUS.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    paddingHorizontal: 10,
+    paddingHorizontal: 4,
     borderWidth: 1,
     flex: 1.35,
   },
   compactBtn: {
-    flex: 0.85,
+    flex: 0.85, minWidth: 68,
   },
   takenBtn: {
     backgroundColor: COLORS.primaryLight,
     borderColor: COLORS.mintBorder,
   },
   takenActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   skipBtn: {
@@ -295,7 +304,7 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.depthNeutralRim,
   },
   skipActive: {
-    backgroundColor: COLORS.neutral,
+    backgroundColor: COLORS.neutralFill,
     borderColor: COLORS.neutral,
   },
   laterBtn: {
@@ -303,7 +312,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.mintBorder,
   },
   actionText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
   },
-});
+}));

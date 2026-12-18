@@ -1,7 +1,7 @@
 import React from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, LAYER_STYLES, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { usePressMotion } from '../../utils/motion';
 
@@ -12,6 +12,8 @@ export default function Card({
   variant = 'default',
   padding = SPACING.lg,
 }) {
+  const { LAYER_STYLES } = useAppTheme();
+  const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
   const reduceMotion = useReducedMotion();
   const { animatedStyle, onPressIn, onPressOut } = usePressMotion({
@@ -52,7 +54,7 @@ export default function Card({
   return <View style={cardStyle}>{children}</View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS }) => StyleSheet.create({
   base: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
@@ -76,4 +78,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.95,
   },
-});
+}));

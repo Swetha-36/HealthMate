@@ -1,3 +1,4 @@
+import { useGuideHighlight } from '../hooks/useGuidedSections';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -25,15 +26,7 @@ import {
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../constants/featureFlags';
 import { getDemoAppointmentPreset } from '../constants/demoData';
-import {
-  COLORS,
-  ICON_SIZES,
-  LAYER_STYLES,
-  RADIUS,
-  SHADOWS,
-  SPACING,
-  TYPOGRAPHY,
-} from '../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { appointmentService } from '../services/appointmentService';
 import { doctorService } from '../services/doctorService';
@@ -69,8 +62,11 @@ const DEFAULT_FILTERS = {
 };
 
 export default function AppointmentsScreen({ route, navigation }) {
+  const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
+  const highlight = useGuideHighlight('Appointments');
   const { appointments, doctors: catalogDoctors, refreshAll } = useAppData();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const isWide = width >= 768;
 
   const [activeSection, setActiveSection] = useState(
@@ -131,7 +127,7 @@ export default function AppointmentsScreen({ route, navigation }) {
     setErrors({});
     setSelectedAppt(null);
     setFormVisible(true);
-  }, []);
+  }, [setForm, setErrors]);
 
   useEffect(() => {
     if (route?.params?.initialSection) {
@@ -414,7 +410,7 @@ export default function AppointmentsScreen({ route, navigation }) {
           {[
             { key: 'All', label: 'All Types', icon: Stethoscope },
             { key: 'In-Person', label: 'In-Person', icon: Building2 },
-            { key: 'Video', label: 'Video Consult', icon: Video },
+            { key: 'Video', label: 'Video', icon: Video },
           ].map((opt) => {
             const active = filters.consultationType === opt.key;
             const Icon = opt.icon;
@@ -428,6 +424,7 @@ export default function AppointmentsScreen({ route, navigation }) {
                 accessibilityState={{ selected: active }}
                 style={[
                   styles.modeCard,
+                  width / fontScale < 395 && { flexDirection: 'column', paddingHorizontal: 2 },
                   depthEnabled && LAYER_STYLES.cardSubtle,
                   active && styles.modeCardActive,
                   active && depthEnabled && LAYER_STYLES.btnPrimary,
@@ -442,7 +439,7 @@ export default function AppointmentsScreen({ route, navigation }) {
                     styles.modeCardText,
                     active && styles.modeCardTextActive,
                   ]}
-                  numberOfLines={1}
+                  numberOfLines={2}
                 >
                   {opt.label}
                 </Text>
@@ -499,8 +496,9 @@ export default function AppointmentsScreen({ route, navigation }) {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <AppHeader
+        surface="visits"
         title="Appointments"
-        subtitle="Find specialists & manage visits"
+        subtitle="Find care and manage visits"
         rightAction={
           <TouchableOpacity
             onPress={() => navigation.navigate('DoctorDashboard')}
@@ -523,6 +521,7 @@ export default function AppointmentsScreen({ route, navigation }) {
               styles.hubTab,
               activeSection === 'discover' && styles.hubTabActive,
               activeSection === 'discover' && depthEnabled && LAYER_STYLES.btnStructural,
+              highlight(0, false, 'discover'),
             ]}
           >
             <Search
@@ -549,6 +548,7 @@ export default function AppointmentsScreen({ route, navigation }) {
               styles.hubTab,
               activeSection === 'myAppointments' && styles.hubTabActive,
               activeSection === 'myAppointments' && depthEnabled && LAYER_STYLES.btnStructural,
+              highlight(0, false, 'myAppointments'),
             ]}
           >
             <Calendar
@@ -565,7 +565,7 @@ export default function AppointmentsScreen({ route, navigation }) {
                 activeSection === 'myAppointments' && styles.hubTabTextActive,
               ]}
             >
-              My Appointments ({upcomingCount})
+              My visits ({upcomingCount})
             </Text>
           </TouchableOpacity>
         </View>
@@ -934,10 +934,13 @@ export default function AppointmentsScreen({ route, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.surface,
+    width: '100%',
+    alignSelf: 'center',
+    maxWidth: 1060,
+    backgroundColor: COLORS.background,
   },
   container: {
     flex: 1,
@@ -949,6 +952,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   doctorPortalBtn: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
@@ -1016,6 +1020,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   modeCard: {
+    minHeight: 44,
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1029,7 +1034,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderLight,
   },
   modeCardActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   modeCardText: {
@@ -1131,7 +1136,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   segmentBtnActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   segmentText: {
     fontSize: 12,
@@ -1150,7 +1155,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   calToggleBtnActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   manualAddBtn: {
     width: 40,
@@ -1251,4 +1256,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.primary,
   },
-});
+}));

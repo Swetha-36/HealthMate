@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { formatDisplayDate, toLocalDateString } from '../../utils/dateUtils';
 import { useRegisterOverlayBlocker } from '../../utils/launcherVisibility';
 import Button from './Button';
@@ -54,6 +54,8 @@ export default function DateField({
   error,
   placeholder = 'Select date',
 }) {
+  const { COLORS } = useAppTheme();
+  const styles = useStyles();
   const today = useMemo(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -227,7 +229,7 @@ export default function DateField({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   wrapper: {
     marginBottom: SPACING.lg,
   },
@@ -311,7 +313,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surfaceMuted,
   },
   yearChipSelected: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   yearText: {
     fontSize: 13,
@@ -342,7 +344,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.full,
   },
   daySelected: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   dayText: {
     fontSize: 14,
@@ -364,4 +366,4 @@ const styles = StyleSheet.create({
   action: {
     minWidth: 110,
   },
-});
+}));

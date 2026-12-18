@@ -1,3 +1,4 @@
+import { useGuidedSections } from '../hooks/useGuidedSections';
 import React, { useState } from 'react';
 import {
   Alert,
@@ -13,16 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import { Clock, Paperclip, Plus, Sparkles, Trash2, X } from 'lucide-react-native';
 import { DEMO_MEDICINE_PRESETS } from '../constants/demoData';
-import {
-  COLORS,
-  FOOD_INSTRUCTIONS,
-  MEDICINE_CATEGORIES,
-  MEDICINE_FREQUENCIES,
-  MEDICINE_TYPES,
-  RADIUS,
-  SPACING,
-  TYPOGRAPHY,
-} from '../constants/theme';
+import { FOOD_INSTRUCTIONS, MEDICINE_CATEGORIES, MEDICINE_FREQUENCIES, MEDICINE_TYPES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { medicineService } from '../services/medicineService';
 import {
@@ -41,6 +33,9 @@ import Card from '../components/common/Card';
 const QUICK_TIMES = ['07:00', '08:00', '09:00', '13:00', '14:00', '20:00', '21:30'];
 
 export default function AddMedicineScreen({ navigation, route }) {
+  const { COLORS } = useAppTheme();
+  const styles = useStyles();
+  const { scroll: guideScroll, target: guideTarget } = useGuidedSections('AddMedicine');
   const { medicines, refreshAll } = useAppData();
   const editMedicineId = route?.params?.medicineId;
   const paramPatientId = route?.params?.patientId || null;
@@ -250,13 +245,13 @@ export default function AddMedicineScreen({ navigation, route }) {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView
+        <ScrollView ref={guideScroll}
           style={styles.container}
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.sectionTitle}>Medicine Information</Text>
+          <Text {...guideTarget(0, styles.sectionTitle)}>Medicine Information</Text>
           <Card style={styles.card}>
             <CustomInput
               label="Medicine Name"
@@ -295,7 +290,7 @@ export default function AddMedicineScreen({ navigation, route }) {
             />
           </Card>
 
-          <Text style={styles.sectionTitle}>Frequency & Custom Timings</Text>
+          <Text {...guideTarget(1, styles.sectionTitle)}>Frequency & Custom Timings</Text>
           <Card style={styles.card}>
             <ChipSelector
               label="Frequency"
@@ -395,7 +390,7 @@ export default function AddMedicineScreen({ navigation, route }) {
             </View>
           </Card>
 
-          <Text style={styles.sectionTitle}>Instructions & Prescription</Text>
+          <Text {...guideTarget(2, styles.sectionTitle)}>Instructions & Prescription</Text>
           <Card style={styles.card}>
             <ChipSelector
               label="Food Instructions"
@@ -435,18 +430,20 @@ export default function AddMedicineScreen({ navigation, route }) {
             )}
           </Card>
 
-          <PrimaryButton
-            title={isEditing ? 'Update Medicine' : 'Save Medicine'}
-            onPress={handleSave}
-            loading={saving}
-          />
+          <View {...guideTarget(3, null)}>
+            <PrimaryButton
+              title={isEditing ? 'Update Medicine' : 'Save Medicine'}
+              onPress={handleSave}
+              loading={saving}
+            />
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -510,7 +507,7 @@ const styles = StyleSheet.create({
     height: 50,
     paddingHorizontal: 14,
     borderRadius: RADIUS.md,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -596,4 +593,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.primary,
   },
-});
+}));

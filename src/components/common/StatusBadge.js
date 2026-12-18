@@ -1,9 +1,9 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, RADIUS } from '../../constants/theme';
+import { RADIUS, useAppTheme, createThemedStyles } from '../../constants/theme';
 
-const STATUS_MAP = {
+const useStatusMap = createThemedStyles(({ COLORS }) => ({
   Taken: { bg: COLORS.successBg, text: COLORS.successText, dot: COLORS.primary, rim: COLORS.depthMintRim },
   Active: { bg: COLORS.successBg, text: COLORS.successText, dot: COLORS.primary, rim: COLORS.depthMintRim },
   Confirmed: { bg: COLORS.successBg, text: COLORS.primary, dot: COLORS.primary, rim: COLORS.depthMintRim },
@@ -17,9 +17,11 @@ const STATUS_MAP = {
   Discontinued: { bg: COLORS.neutralBg, text: COLORS.neutralText, dot: COLORS.neutral, rim: COLORS.depthNeutralRim },
   Cancelled: { bg: COLORS.dangerBg, text: COLORS.dangerText, dot: COLORS.danger, rim: COLORS.depthPinkRim },
   Missed: { bg: COLORS.dangerBg, text: COLORS.dangerText, dot: COLORS.danger, rim: COLORS.depthPinkRim },
-};
+}));
 
 export default function StatusBadge({ label, tone, showDot = false, style }) {
+  const { COLORS } = useAppTheme();
+  const STATUS_MAP = useStatusMap();
   const depthEnabled = isVisualDepthEnabled();
   const palette =
     (tone === 'mint'

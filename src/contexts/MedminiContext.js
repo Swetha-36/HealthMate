@@ -1,3 +1,4 @@
+import { guides, patientTabs } from '../services/medminiGuides';
 import React, {
   createContext,
   useCallback,
@@ -14,10 +15,7 @@ import {
   resolveMedminiNavigationAction,
   selectAuthorizedSnapshot,
 } from '../services/medminiAssistantService';
-import {
-  getMedminiStatusLabel,
-  MEDMINI_STATES,
-} from '../services/medminiStateMachine';
+import { getMedminiStatusLabel, MEDMINI_STATES } from '../services/medminiStateMachine';
 import {
   getVoiceInputCapabilities,
   isTextToSpeechSupported,
@@ -41,15 +39,19 @@ function makeMessageId(prefix = 'msg') {
  *   children: any,
  *   readOnlyData: object,
  *   navigation: any,
- *   isTabShellFocused: boolean,
+ *   screen: string,
  * }} props
  */
-export function MedminiProvider({
-  children,
-  readOnlyData,
-  navigation,
-  isTabShellFocused,
-}) {
+export function MedminiProvider({ children, readOnlyData, navigation, screen }) {
+  const patientScreenActive = Object.hasOwn(guides, screen);
+  const [guide, setGuide] = useState(null);
+  const endGuide = useCallback(() => setGuide(null), []);
+  const [previousScreen, setPreviousScreen] = useState(screen);
+  if (previousScreen !== screen) {
+    setPreviousScreen(screen);
+    if (guide && guide.route !== screen) setGuide(null);
+  }
+
   const snapshot = useMemo(() => selectAuthorizedSnapshot(readOnlyData), [readOnlyData]);
   const userSessionKey = snapshot.authorized
     ? [
@@ -65,6 +67,7 @@ export function MedminiProvider({
   const [statusNote, setStatusNote] = useState(null);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
+
   const [busy, setBusy] = useState(false);
   const [readAloudEnabled, setReadAloudEnabled] = useState(false);
   const readAloudRef = useRef(false);
@@ -105,11 +108,13 @@ export function MedminiProvider({
       dictationRef.current = null;
     }
     stopSpokenReply();
-    setMessages((prev) => prev.some((m) => m.status === 'pending')
-      ? prev.map((m) => m.status === 'pending'
-        ? { ...m, status: 'cancelled', text: 'Response cancelled.' }
-        : m)
-      : prev);
+    setMessages((prev) =>
+      prev.some((m) => m.status === 'pending')
+        ? prev.map((m) =>
+            m.status === 'pending' ? { ...m, status: 'cancelled', text: 'Response cancelled.' } : m,
+          )
+        : prev,
+    );
     setBusy(false);
     setIsListening(false);
     setDisclosureVisible(false);
@@ -133,6 +138,7 @@ export function MedminiProvider({
       previousSessionKeyRef.current = userSessionKey;
       stopAllAudioAndWork();
       setChatOpen(false);
+      setGuide(null);
       setMessages([]);
       setDraft('');
       setFeedback('');
@@ -145,17 +151,18 @@ export function MedminiProvider({
     }
   }, [stopAllAudioAndWork, userSessionKey]);
 
-  // Leaving the tab shell cancels the session's active work, including pending replies.
+  // Leaving the patient workspace cancels the session's active work, including pending replies.
   useEffect(() => {
-    if (!isTabShellFocused) return;
+    if (!patientScreenActive) return;
     return () => {
       stopAllAudioAndWork();
       setChatOpen(false);
+      setGuide(null);
       setPose(MEDMINI_STATES.IDLE);
       setStatusNote(null);
       setFeedback('');
     };
-  }, [isTabShellFocused, stopAllAudioAndWork]);
+  }, [patientScreenActive, stopAllAudioAndWork]);
 
   // Stop listening/speaking and cancel timers on app backgrounding
   useEffect(() => {
@@ -190,11 +197,11 @@ export function MedminiProvider({
         },
       });
     },
-    [ttsSupported]
+    [ttsSupported],
   );
 
   const openChat = useCallback(() => {
-    if (chatOpen || !snapshot.authorized || !isTabShellFocused || hasBlockingOverlay) {
+    if (chatOpen || !snapshot.authorized || !patientScreenActive || hasBlockingOverlay) {
       return;
     }
     setChatOpen(true);
@@ -234,7 +241,7 @@ export function MedminiProvider({
     busy,
     chatOpen,
     hasBlockingOverlay,
-    isTabShellFocused,
+    patientScreenActive,
     messages.length,
     readOnlyData?.profile,
     snapshot.authorized,
@@ -251,6 +258,7 @@ export function MedminiProvider({
 
   const clearHistory = useCallback(() => {
     stopAllAudioAndWork();
+    setGuide(null);
     lastTopicRef.current = null;
     setFeedback('');
     setStatusNote(null);
@@ -268,26 +276,19 @@ export function MedminiProvider({
   }, [readOnlyData?.profile, stopAllAudioAndWork]);
 
   const handlePoseComplete = useCallback((completedPose) => {
-    setPose((current) =>
-      current === completedPose ? MEDMINI_STATES.IDLE : current
-    );
+    setPose((current) => (current === completedPose ? MEDMINI_STATES.IDLE : current));
   }, []);
 
   // Settle one-shot poses safely even when hero sprite playback is suppressed
   // (collapsed hero on small screens/keyboard/disclosure or reduced motion).
   useEffect(() => {
-    if (
-      pose !== MEDMINI_STATES.GREETING &&
-      pose !== MEDMINI_STATES.ACKNOWLEDGING
-    ) {
+    if (pose !== MEDMINI_STATES.GREETING && pose !== MEDMINI_STATES.ACKNOWLEDGING) {
       return undefined;
     }
     const timeoutMs = pose === MEDMINI_STATES.GREETING ? 2700 : 1900;
     const settledPose = pose;
     const timer = setTimeout(() => {
-      setPose((current) =>
-        current === settledPose ? MEDMINI_STATES.IDLE : current
-      );
+      setPose((current) => (current === settledPose ? MEDMINI_STATES.IDLE : current));
     }, timeoutMs);
     return () => clearTimeout(timer);
   }, [pose]);
@@ -315,8 +316,8 @@ export function MedminiProvider({
               status: 'cancelled',
               text: 'Response cancelled.',
             }
-          : m
-      )
+          : m,
+      ),
     );
   }, [busy]);
 
@@ -335,11 +336,7 @@ export function MedminiProvider({
       const userMsgId = makeMessageId('usr');
       const pendingMsgId = makeMessageId('med_pending');
 
-      if (rawText === draft) {
-        setDraft('');
-      } else if (draft.trim() === cleaned) {
-        setDraft('');
-      }
+      setDraft((current) => (current.trim() === cleaned ? '' : current));
 
       setMessages((prev) => [
         ...prev,
@@ -358,6 +355,7 @@ export function MedminiProvider({
       try {
         const result = await generateMedminiReply({
           query: cleaned,
+          screen,
           snapshot,
           lastTopic: lastTopicRef.current,
           signal: controller?.signal,
@@ -388,15 +386,15 @@ export function MedminiProvider({
           prev.map((m) =>
             m.id === pendingMsgId
               ? {
-                  id: makeMessageId('med'),
+                  id: pendingMsgId,
                   role: 'assistant',
                   text: result.text,
                   action: result.action || null,
                   source: result.source || 'local',
                   status: 'complete',
                 }
-              : m
-          )
+              : m,
+          ),
         );
         setBusy(false);
         abortControllerRef.current = null;
@@ -416,25 +414,18 @@ export function MedminiProvider({
           prev.map((m) =>
             m.id === pendingMsgId
               ? {
-                  id: makeMessageId('med_err'),
+                  id: pendingMsgId,
                   role: 'assistant',
                   text: 'Unable to check that right now. Please try again.',
                   status: 'error',
                   retryQuery: cleaned,
                 }
-              : m
-          )
+              : m,
+          ),
         );
       }
     },
-    [
-      busy,
-      draft,
-      isListening,
-      snapshot,
-      speakIfEnabled,
-      ttsSupported,
-    ]
+    [busy, screen, isListening, snapshot, speakIfEnabled, ttsSupported],
   );
 
   const retryMessage = useCallback(
@@ -443,7 +434,7 @@ export function MedminiProvider({
       setMessages((prev) => prev.filter((item) => item.id !== msg.id));
       sendMessage(msg.retryQuery);
     },
-    [busy, isListening, sendMessage]
+    [busy, isListening, sendMessage],
   );
 
   const toggleReadAloud = useCallback(() => {
@@ -463,12 +454,12 @@ export function MedminiProvider({
       return;
     }
     if (busy || isListening || disclosureVisible) return;
-    setFeedback(Platform.OS === 'ios'
-      ? 'No sound? Turn off Silent Mode and check the audio output.'
-      : '');
-    const latest = [...messages].reverse().find(
-      (m) => m.role === 'assistant' && (!m.status || m.status === 'complete')
+    setFeedback(
+      Platform.OS === 'ios' ? 'No sound? Turn off Silent Mode and check the audio output.' : '',
     );
+    const latest = [...messages]
+      .reverse()
+      .find((m) => m.role === 'assistant' && (!m.status || m.status === 'complete'));
     if (latest?.text) speakIfEnabled(latest.text);
   }, [busy, disclosureVisible, isListening, messages, speakIfEnabled, ttsSupported]);
 
@@ -548,8 +539,65 @@ export function MedminiProvider({
     setFeedback('Voice dictation cancelled.');
   }, []);
 
+  const startGuide = useCallback(
+    (id, index = 0) => {
+      if (
+        !snapshot.authorized ||
+        !patientScreenActive ||
+        hasBlockingOverlay ||
+        !navigation.isReady() ||
+        !Object.hasOwn(guides, id)
+      )
+        return;
+      const plan = guides[id];
+      if (!Number.isInteger(index) || index < 0 || index >= plan.steps.length) return;
+      const { route, section } = plan;
+      if (
+        ['DoctorProfile', 'MedicineDetails', 'FamilyMemberDetail', 'BookAppointment'].includes(
+          route,
+        ) &&
+        route !== screen
+      ) {
+        setFeedback('Open the matching profile or entry first, then ask for help here.');
+        return;
+      }
+      const editing =
+        route === screen &&
+        navigation.getCurrentRoute()?.params?.medicineId &&
+        route === 'AddMedicine';
+      const steps = editing
+        ? plan.steps.map((t) => t.replace('Save Medicine', 'Update Medicine'))
+        : plan.steps;
+      closeChat();
+      setGuide({ ...plan, steps, index });
+      if (patientTabs.includes(route)) {
+        if (route !== screen || section)
+          navigation.navigate('MainTabs', {
+            screen: route,
+            params: section ? { initialSection: section } : undefined,
+          });
+      } else if (route !== screen) navigation.navigate(route);
+    },
+    [snapshot.authorized, patientScreenActive, hasBlockingOverlay, navigation, screen, closeChat],
+  );
+  const moveGuide = useCallback(
+    (delta) =>
+      setGuide((current) => {
+        if (!current) return null;
+        const index = Math.max(0, current.index + delta);
+        return index >= current.steps.length ? null : { ...current, index };
+      }),
+    [],
+  );
+
   const handleActionTap = useCallback(
     (actionType) => {
+      if (!snapshot.authorized || !patientScreenActive || hasBlockingOverlay) return;
+      if (typeof actionType === 'string' && actionType.startsWith('guide:')) {
+        const [, id, step] = actionType.split(':');
+        startGuide(id, Number(step));
+        return;
+      }
       const resolution = resolveMedminiNavigationAction(actionType, {
         session: readOnlyData?.session,
         authSession: readOnlyData?.authSession,
@@ -573,7 +621,10 @@ export function MedminiProvider({
       closeChat();
       try {
         if (resolution.targetType === 'TAB' && navigation?.navigate) {
-          navigation.navigate(resolution.tabScreen, resolution.params);
+          navigation.navigate('MainTabs', {
+            screen: resolution.tabScreen,
+            params: resolution.params,
+          });
         } else if (resolution.targetType === 'STACK' && navigation?.navigate) {
           navigation.navigate(resolution.stackScreen, resolution.params);
         }
@@ -590,18 +641,44 @@ export function MedminiProvider({
         ]);
       }
     },
-    [closeChat, navigation, readOnlyData?.authSession, readOnlyData?.session]
+    [
+      closeChat,
+      navigation,
+      readOnlyData?.authSession,
+      readOnlyData?.session,
+      snapshot.authorized,
+      patientScreenActive,
+      hasBlockingOverlay,
+      startGuide,
+    ],
   );
 
   const launcherVisible = Boolean(
     snapshot.authorized &&
-      isTabShellFocused &&
-      !chatOpen &&
-      !hasBlockingOverlay &&
-      !keyboardVisible
+    patientScreenActive &&
+    !chatOpen &&
+    !hasBlockingOverlay &&
+    !keyboardVisible,
   );
 
   const value = {
+    guide,
+    screen,
+    startGuide,
+    moveGuide,
+    endGuide,
+    pinReply: () => {
+      const last = messages[messages.length - 1];
+      if (
+        !snapshot.authorized ||
+        !patientScreenActive ||
+        last?.role !== 'assistant' ||
+        last.status !== 'complete'
+      )
+        return;
+      closeChat();
+      setGuide({ pinned: true, route: screen, label: 'Medmini', steps: [last.text], index: 0 });
+    },
     chatOpen,
     launcherVisible,
     pose,
@@ -633,7 +710,11 @@ export function MedminiProvider({
     handleActionTap,
   };
 
-  return <MedminiContext.Provider value={value}>{children}</MedminiContext.Provider>;
+  return (
+    <MedminiContext.Provider value={value}>
+      <GuideContext.Provider value={guide}>{children}</GuideContext.Provider>
+    </MedminiContext.Provider>
+  );
 }
 
 export function useMedmini() {
@@ -643,3 +724,5 @@ export function useMedmini() {
   }
   return ctx;
 }
+
+export const GuideContext = createContext(null);
