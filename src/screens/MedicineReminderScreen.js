@@ -20,7 +20,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import {
@@ -39,6 +39,8 @@ function formatActiveDuration(seconds) {
 }
 
 export default function MedicineReminderScreen({ navigation, route }) {
+  const { COLORS } = useAppTheme();
+  const styles = useStyles();
   const {
     medicineId,
     scheduledTime: paramTime,
@@ -417,7 +419,7 @@ export default function MedicineReminderScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.primaryDark,
@@ -672,10 +674,11 @@ const styles = StyleSheet.create({
     minHeight: 68,
   },
   takenBtn: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.primaryFill,
+
   },
   skipBtn: {
-    backgroundColor: COLORS.danger,
+    backgroundColor: COLORS.dangerFill,
   },
   laterBtn: {
     backgroundColor: '#1565C0',
@@ -691,4 +694,4 @@ const styles = StyleSheet.create({
     color: COLORS.textInverse,
     letterSpacing: 0.5,
   },
-});
+}));

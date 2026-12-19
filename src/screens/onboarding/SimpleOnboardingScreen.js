@@ -10,21 +10,20 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BarChart3, BellRing, Pill } from 'lucide-react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { useAppData } from '../../hooks/useAppData';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { STORAGE_KEYS, storageService } from '../../services/storageService';
 import PrimaryButton from '../../components/common/PrimaryButton';
 
-const SLIDES = [
+const SLIDE_DEFINITIONS = [
   {
     key: 'schedule',
     title: 'Medicine & Schedule Management',
     description:
       'Easily add prescriptions, organize daily dosages, and manage before/after food instructions in one place.',
     Icon: Pill,
-    accentBg: COLORS.primaryLight,
-    accentColor: COLORS.primary,
+    tone: 'primary',
   },
   {
     key: 'reminders',
@@ -32,8 +31,7 @@ const SLIDES = [
     description:
       'Receive reliable on-device alerts at your scheduled times so you never miss a dose.',
     Icon: BellRing,
-    accentBg: COLORS.secondaryLight,
-    accentColor: COLORS.secondaryDark,
+    tone: 'secondary',
   },
   {
     key: 'adherence',
@@ -41,21 +39,32 @@ const SLIDES = [
     description:
       'Log taken or skipped doses, track your daily progress, and manage appointments and records.',
     Icon: BarChart3,
-    accentBg: COLORS.primaryLight,
-    accentColor: COLORS.primary,
+    tone: 'primary',
   },
 ];
 
 export default function SimpleOnboardingScreen({ navigation }) {
+  const { COLORS } = useAppTheme();
+  const styles = useStyles();
   const { session } = useAppData();
   const reduceMotion = useReducedMotion();
   const { width } = useWindowDimensions();
+
+  const slides = React.useMemo(
+    () =>
+      SLIDE_DEFINITIONS.map((slide) => ({
+        ...slide,
+        accentBg: slide.tone === 'secondary' ? COLORS.secondaryLight : COLORS.primaryLight,
+        accentColor: slide.tone === 'secondary' ? COLORS.secondaryDark : COLORS.primary,
+      })),
+    [COLORS]
+  );
 
   const listRef = useRef(null);
   const [scrollX] = useState(() => new Animated.Value(0));
   const [activeIndex, setActiveIndex] = useState(0);
 
-  const isLastSlide = activeIndex === SLIDES.length - 1;
+  const isLastSlide = activeIndex === slides.length - 1;
 
   const completeOnboarding = async () => {
     await storageService.setItem(STORAGE_KEYS.HAS_COMPLETED_ONBOARDING, true);
@@ -76,7 +85,7 @@ export default function SimpleOnboardingScreen({ navigation }) {
   const handleMomentumEnd = (event) => {
     const offsetX = event.nativeEvent.contentOffset.x;
     const nextIdx = Math.round(offsetX / Math.max(width, 1));
-    if (nextIdx >= 0 && nextIdx < SLIDES.length) {
+    if (nextIdx >= 0 && nextIdx < slides.length) {
       setActiveIndex(nextIdx);
     }
   };
@@ -154,7 +163,7 @@ export default function SimpleOnboardingScreen({ navigation }) {
       {/* 3-Swipe Horizontal Pager */}
       <FlatList
         ref={listRef}
-        data={SLIDES}
+        data={slides}
         keyExtractor={(item) => item.key}
         renderItem={renderSlide}
         horizontal
@@ -177,7 +186,7 @@ export default function SimpleOnboardingScreen({ navigation }) {
       {/* Bottom Pagination Dots & Primary Button */}
       <View style={styles.footer}>
         <View style={styles.dotsRow}>
-          {SLIDES.map((slide, idx) => {
+          {slides.map((slide, idx) => {
             const inputRange = [
               (idx - 1) * width,
               idx * width,
@@ -217,7 +226,7 @@ export default function SimpleOnboardingScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -298,4 +307,4 @@ const styles = StyleSheet.create({
   ctaBtn: {
     width: '100%',
   },
-});
+}));

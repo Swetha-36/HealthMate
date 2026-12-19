@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Activity, MapPin, Phone, Sparkles, User } from 'lucide-react-native';
-import { BLOOD_GROUPS, COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { BLOOD_GROUPS, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { DEMO_CREDENTIALS, DEMO_PROFILE_TEMPLATE } from '../../constants/demoData';
 import { useAppData } from '../../hooks/useAppData';
 import Button from '../../components/common/Button';
@@ -28,6 +28,7 @@ const GENDER_OPTIONS = ['Male', 'Female', 'Other', 'Prefer not to say'];
 const RELATIONSHIPS = ['Parent', 'Spouse', 'Child', 'Sibling', 'Friend', 'Guardian', 'Other'];
 
 function Unit({ label }) {
+  const styles = useStyles();
   return <Text style={styles.unit}>{label}</Text>;
 }
 
@@ -60,6 +61,8 @@ function buildDefaultPatientForm(routeFullName = '') {
 }
 
 export default function PatientDetailsScreen({ navigation, route }) {
+  const { COLORS } = useAppTheme();
+  const styles = useStyles();
   const { signIn } = useAppData();
   const [form, setForm] = useState(() => buildDefaultPatientForm(route.params?.fullName || ''));
   const [errors, setErrors] = useState({});
@@ -375,7 +378,7 @@ export default function PatientDetailsScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -440,7 +443,7 @@ const styles = StyleSheet.create({
   },
   fill: {
     height: '100%',
-    backgroundColor: COLORS.secondary,
+    backgroundColor: COLORS.secondaryFill,
     borderRadius: RADIUS.full,
   },
   bpLabel: {
@@ -464,7 +467,7 @@ const styles = StyleSheet.create({
   },
   contactLabel: {
     ...TYPOGRAPHY.bodyMedium,
-    color: COLORS.navyPrimary,
+    color: COLORS.textPrimary,
     marginBottom: SPACING.md,
   },
   footer: {
@@ -482,4 +485,4 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.sm,
     textAlign: 'center',
   },
-});
+}));

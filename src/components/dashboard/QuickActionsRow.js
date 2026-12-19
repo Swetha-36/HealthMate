@@ -2,12 +2,14 @@ import React from 'react';
 import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Calendar, FilePlus2, Pill, ShieldAlert } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { usePressMotion } from '../../utils/motion';
 
 /** @param {{ key?: string, item: any, depthEnabled: boolean, reduceMotion: boolean, width: number }} props */
 function QuickActionTile({ item, depthEnabled, reduceMotion, width }) {
+  const { LAYER_STYLES } = useAppTheme();
+  const styles = useStyles();
   const { animatedStyle, onPressIn, onPressOut } = usePressMotion({
     reduceMotion,
     pressScale: 0.96,
@@ -15,7 +17,7 @@ function QuickActionTile({ item, depthEnabled, reduceMotion, width }) {
   });
 
   return (
-    <Animated.View style={[styles.tileWrap, animatedStyle]}>
+    <Animated.View style={[styles.tileWrap, width < 368 && styles.half, animatedStyle]}>
       <Pressable
         onPress={item.onPress}
         onPressIn={onPressIn}
@@ -24,7 +26,7 @@ function QuickActionTile({ item, depthEnabled, reduceMotion, width }) {
         accessibilityLabel={item.title.replace('\n', ' ')}
         style={({ pressed }) => [
           styles.item,
-          width < 360 && styles.itemCompact,
+          width < 368 && styles.itemCompact,
           depthEnabled && LAYER_STYLES.cardSubtle,
           pressed && depthEnabled && styles.itemPressed,
         ]}
@@ -32,6 +34,7 @@ function QuickActionTile({ item, depthEnabled, reduceMotion, width }) {
         <View
           style={[
             styles.iconBox,
+            width < 368 && { marginBottom: 0 },
             { backgroundColor: item.bg },
             depthEnabled && (item.isDanger ? LAYER_STYLES.tileDanger : LAYER_STYLES.tileMint),
           ]}
@@ -41,7 +44,7 @@ function QuickActionTile({ item, depthEnabled, reduceMotion, width }) {
         <Text
           style={[
             styles.title,
-            width < 360 && styles.titleCompact,
+            width < 368 && styles.titleCompact,
             item.textColor && { color: item.textColor },
           ]}
           numberOfLines={2}
@@ -62,6 +65,8 @@ export default function QuickActionsRow({
   onViewAppointments,
   onEmergencyCard,
 }) {
+  const { COLORS } = useAppTheme();
+  const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
   const reduceMotion = useReducedMotion();
 
@@ -100,21 +105,21 @@ export default function QuickActionsRow({
   ];
 
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, width / fontScale < 368 && { flexWrap: 'wrap' }]}>
       {actions.map((item) => (
         <QuickActionTile
           key={item.title}
           item={item}
           depthEnabled={depthEnabled}
           reduceMotion={reduceMotion}
-          width={width}
+          width={width / fontScale}
         />
       ))}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS }) => StyleSheet.create({
   row: {
     flexDirection: 'row',
     gap: SPACING.sm,
@@ -137,11 +142,18 @@ const styles = StyleSheet.create({
   itemPressed: {
     opacity: 0.94,
   },
+  half: { flexBasis: '46%', flexGrow: 1 },
   itemCompact: {
-    paddingHorizontal: 3,
+    flexDirection: 'row',
+    minHeight: 62,
+    gap: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
   },
   titleCompact: {
-    fontSize: 10.5,
+    fontSize: 11,
+    flexShrink: 1,
+    textAlign: 'left',
     lineHeight: 13,
   },
   iconBox: {
@@ -159,4 +171,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 14,
   },
-});
+}));

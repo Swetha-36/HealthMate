@@ -25,7 +25,7 @@ import {
   Stethoscope,
   Video,
 } from 'lucide-react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { doctorService } from '../services/doctorService';
 import { addDays, formatDisplayDate, toLocalDateString } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
@@ -34,6 +34,8 @@ import PrimaryButton from '../components/common/PrimaryButton';
 import EmptyState from '../components/common/EmptyState';
 
 function ClinicLocationMapCard({ doctor, hospital }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const openExternalMaps = () => {
     const query = encodeURIComponent(
       `${doctor.hospitalName}, ${doctor.hospitalAddress || doctor.city || ''}`
@@ -107,6 +109,8 @@ function ClinicLocationMapCard({ doctor, hospital }) {
 }
 
 export default function DoctorProfileScreen({ navigation, route }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const { doctorId, preferredConsultationType = 'All' } = route.params || {};
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
@@ -253,7 +257,7 @@ export default function DoctorProfileScreen({ navigation, route }) {
                 name={doctor.fullName}
                 photoUrl={doctor.photoUrl}
                 size={92}
-                fallbackColor={doctor.avatarTone || COLORS.primary}
+                fallbackColor={doctor.avatarTone || COLORS.primaryFill}
                 borderColor={COLORS.mintBorder}
                 borderWidth={2}
               />
@@ -542,7 +546,7 @@ export default function DoctorProfileScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -864,7 +868,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.full,
   },
   modeSwitchBtnActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   modeSwitchText: {
     fontSize: 11,
@@ -889,7 +893,7 @@ const styles = StyleSheet.create({
     minWidth: 74,
   },
   datePillActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   datePillDay: {
@@ -1035,4 +1039,4 @@ const styles = StyleSheet.create({
     flex: 1,
     maxWidth: 260,
   },
-});
+}));

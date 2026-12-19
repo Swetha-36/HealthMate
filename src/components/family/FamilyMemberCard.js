@@ -1,12 +1,14 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ChevronRight, Droplet, Lock, Pill, ShieldCheck } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import Card from '../common/Card';
 import StatusBadge from '../common/StatusBadge';
 import ProfileAvatar from '../profile/ProfileAvatar';
 
 export default function FamilyMemberCard({ item, onPress }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const {
     profile,
     relationship,
@@ -107,7 +109,7 @@ export default function FamilyMemberCard({ item, onPress }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   card: {
     marginBottom: SPACING.md,
     padding: SPACING.lg,
@@ -219,4 +221,4 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: COLORS.textMuted,
   },
-});
+}));

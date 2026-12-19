@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import Button from '../common/Button';
 
 export default function GoogleAuthButton() {
+  const { TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const [visible, setVisible] = useState(false);
 
   return (
@@ -42,7 +44,7 @@ export default function GoogleAuthButton() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   button: {
     minHeight: 48,
     borderRadius: RADIUS.md,
@@ -58,13 +60,13 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: '#E8F0FE',
+    backgroundColor: COLORS.providerFill,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: SPACING.sm,
   },
   badgeText: {
-    color: '#1A73E8',
+    color: COLORS.providerInk,
     fontWeight: '800',
     fontSize: 16,
   },
@@ -89,4 +91,4 @@ const styles = StyleSheet.create({
     marginTop: SPACING.sm,
     marginBottom: SPACING.xl,
   },
-});
+}));

@@ -1,3 +1,4 @@
+import { useGuideHighlight } from '../hooks/useGuidedSections';
 import React, { useMemo, useState } from 'react';
 import {
   FlatList,
@@ -21,7 +22,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { notificationService } from '../services/notificationService';
 import { formatTimestamp } from '../utils/dateUtils';
@@ -39,7 +40,7 @@ const CATEGORIES = [
   'Important alerts',
 ];
 
-function getNotificationVisual(type) {
+const useGetNotificationVisual = createThemedStyles(({ COLORS }) => function getNotificationVisual(type) {
   switch (type) {
     case 'MISSED_DOSE':
       return {
@@ -72,9 +73,13 @@ function getNotificationVisual(type) {
         tag: 'Medicine',
       };
   }
-}
+});
 
 export default function NotificationsScreen({ navigation }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const getNotificationVisual = useGetNotificationVisual();
+  const styles = useStyles();
+  const highlight = useGuideHighlight('Notifications');
   const {
     notifications,
     preferences,
@@ -150,7 +155,7 @@ export default function NotificationsScreen({ navigation }) {
             ) : null}
             <TouchableOpacity
               onPress={() => setPrefsVisible(true)}
-              style={styles.prefsBtn}
+              style={[styles.prefsBtn, highlight(0)]}
               accessibilityRole="button"
               accessibilityLabel="Notification preferences"
             >
@@ -338,7 +343,7 @@ export default function NotificationsScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -422,7 +427,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   tabChipActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   tabText: {
@@ -549,4 +554,4 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     marginTop: 2,
   },
-});
+}));

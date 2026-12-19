@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, ImagePlus, ShieldCheck, Trash2 } from 'lucide-react-native';
-import { BLOOD_GROUPS, COLORS, GENDERS, RADIUS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { BLOOD_GROUPS, GENDERS, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import {
   FAMILY_RELATIONSHIPS,
@@ -30,6 +30,8 @@ import ProfileAvatar from '../components/profile/ProfileAvatar';
 import FamilyPermissionRow from '../components/family/FamilyPermissionRow';
 
 export default function AddFamilyMemberScreen({ navigation, route }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const { familySnapshot, refreshAll } = useAppData();
   const editMemberId = route?.params?.memberId || null;
   const existingMember = useMemo(
@@ -449,7 +451,7 @@ export default function AddFamilyMemberScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -532,4 +534,4 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     marginBottom: SPACING.sm,
   },
-});
+}));

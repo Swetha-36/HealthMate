@@ -1,9 +1,11 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { COLORS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import Card from '../common/Card';
 
 export default function FormSection({ icon, title, subtitle, children }) {
+  const { TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   return (
     <Card style={styles.card}>
       <View style={styles.header}>
@@ -18,7 +20,7 @@ export default function FormSection({ icon, title, subtitle, children }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   card: {
     marginBottom: SPACING.lg,
   },
@@ -43,4 +45,4 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.caption,
     marginTop: 2,
   },
-});
+}));

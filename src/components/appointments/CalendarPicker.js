@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SPACING } from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { pad2, parseLocalDate, toLocalDateString } from '../../utils/dateUtils';
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -19,6 +19,8 @@ export default function CalendarPicker({
   disabledDates = [],
   style,
 }) {
+  const { COLORS, LAYER_STYLES } = useAppTheme();
+  const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
   const initialDate = parseLocalDate(selectedDate) || new Date();
   const [cursorYear, setCursorYear] = useState(initialDate.getFullYear());
@@ -169,7 +171,7 @@ export default function CalendarPicker({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
   container: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
@@ -225,7 +227,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primarySoft,
   },
   selectedCell: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   disabledCell: {
     opacity: 0.35,
@@ -251,10 +253,10 @@ const styles = StyleSheet.create({
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     marginTop: 2,
   },
   markerDotSelected: {
     backgroundColor: COLORS.textInverse,
   },
-});
+}));

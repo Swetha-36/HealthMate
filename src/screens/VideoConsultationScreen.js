@@ -27,7 +27,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { appointmentService } from '../services/appointmentService';
 import { videoConsultationService } from '../services/videoConsultationService';
@@ -44,7 +44,7 @@ function formatElapsed(seconds) {
   return `${mins}:${secs}`;
 }
 
-function getStatusMeta(status, providerConfigured) {
+const useGetStatusMeta = createThemedStyles(({ COLORS }) => function getStatusMeta(status, providerConfigured) {
   switch (status) {
     case 'connected_live':
       return { label: 'Connected (Encrypted)', bg: COLORS.successBg, text: COLORS.primary };
@@ -68,9 +68,12 @@ function getStatusMeta(status, providerConfigured) {
     default:
       return { label: 'Secure Waiting Room', bg: COLORS.primaryLight, text: COLORS.primary };
   }
-}
+});
 
 export default function VideoConsultationScreen({ navigation, route }) {
+  const { COLORS } = useAppTheme();
+  const getStatusMeta = useGetStatusMeta();
+  const styles = useStyles();
   const { appointmentId, role = 'patient' } = route.params || {};
   const { appointments, refreshAll } = useAppData();
   const { width } = useWindowDimensions();
@@ -577,7 +580,7 @@ export default function VideoConsultationScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -753,7 +756,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -772,7 +775,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: RADIUS.full,
@@ -830,7 +833,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
   },
   endCallBtn: {
-    backgroundColor: COLORS.danger,
+    backgroundColor: COLORS.dangerFill,
   },
   endCallLabel: {
     fontSize: 11,
@@ -878,4 +881,4 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     marginTop: 2,
   },
-});
+}));

@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { AlarmClock, AlertTriangle, Check, Clock, Lock } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import Card from '../common/Card';
 import StatusBadge from '../common/StatusBadge';
 
@@ -11,6 +11,8 @@ export default function FamilyAlertCard({
   onSnooze,
   onPressMember,
 }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const isCritical = alert.severity === 'critical';
   const isWarning = alert.severity === 'warning';
 
@@ -95,7 +97,7 @@ export default function FamilyAlertCard({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   card: {
     marginBottom: SPACING.md,
     padding: SPACING.md + 2,
@@ -157,7 +159,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: RADIUS.sm,
@@ -196,4 +198,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.primary,
   },
-});
+}));

@@ -7,7 +7,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { COLORS, RADIUS, SHADOWS } from '../../constants/theme';
+import { RADIUS, createThemedStyles } from '../../constants/theme';
 import { useMedmini } from '../../contexts/MedminiContext';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { usePressMotion } from '../../utils/motion';
@@ -15,6 +15,7 @@ import MedminiSprite from './MedminiSprite';
 
 /** Keep the floating character beside the navigation surface, clear of scrollable actions. */
 export default function MedminiLauncher() {
+  const styles = useStyles();
   const { launcherVisible, openChat, pose } = useMedmini();
   const { width } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
@@ -52,7 +53,7 @@ export default function MedminiLauncher() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS }) => StyleSheet.create({
   anchor: {
     alignSelf: 'center',
     minWidth: 48,
@@ -78,7 +79,7 @@ const styles = StyleSheet.create({
     ...SHADOWS.cardLayered,
   },
   labelPill: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     paddingHorizontal: 4,
     paddingVertical: 1,
     borderRadius: RADIUS.full,
@@ -91,4 +92,4 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
   },
-});
+}));

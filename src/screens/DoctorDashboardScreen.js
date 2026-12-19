@@ -22,7 +22,7 @@ import {
   UserCheck,
   Video,
 } from 'lucide-react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { authSessionService } from '../services/authSessionService';
 import { appointmentService } from '../services/appointmentService';
@@ -43,6 +43,8 @@ const TABS = [
 ];
 
 export default function DoctorDashboardScreen({ navigation }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const { doctors, profile, refreshAll } = useAppData();
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
@@ -194,7 +196,7 @@ export default function DoctorDashboardScreen({ navigation }) {
                     name={doc.fullName}
                     photoUrl={doc.photoUrl}
                     size={22}
-                    fallbackColor={doc.avatarTone || COLORS.primary}
+                    fallbackColor={doc.avatarTone || COLORS.primaryFill}
                     borderWidth={1}
                   />
                   <Text
@@ -247,7 +249,7 @@ export default function DoctorDashboardScreen({ navigation }) {
                   name={selectedDoctor.fullName}
                   photoUrl={selectedDoctor.photoUrl}
                   size={44}
-                  fallbackColor={selectedDoctor.avatarTone || COLORS.primary}
+                  fallbackColor={selectedDoctor.avatarTone || COLORS.primaryFill}
                 />
                 <View style={styles.availHeaderMeta}>
                   <Text style={TYPOGRAPHY.h2}>{selectedDoctor.fullName}</Text>
@@ -395,7 +397,7 @@ export default function DoctorDashboardScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -454,7 +456,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderLight,
   },
   docChipActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   docChipText: {
@@ -482,7 +484,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tabBtnActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   tabText: {
     fontSize: 11,
@@ -633,4 +635,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.primary,
   },
-});
+}));

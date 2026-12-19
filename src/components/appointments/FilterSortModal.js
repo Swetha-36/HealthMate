@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { X } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { useRegisterOverlayBlocker } from '../../utils/launcherVisibility';
 import PrimaryButton from '../common/PrimaryButton';
 import SecondaryButton from '../common/SecondaryButton';
@@ -66,6 +66,8 @@ function FilterSortSheet({
   onApply,
   onReset,
 }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const [draft, setDraft] = useState(filters);
   const specOptions = ['All', ...specializations];
 
@@ -165,7 +167,7 @@ function FilterSortSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS }) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: COLORS.overlayNavy,
@@ -215,4 +217,4 @@ const styles = StyleSheet.create({
   footerBtnWide: {
     flex: 1.5,
   },
-});
+}));

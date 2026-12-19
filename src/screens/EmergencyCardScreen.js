@@ -26,7 +26,7 @@ import {
   Share2,
   ShieldCheck,
 } from 'lucide-react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { profileService } from '../services/profileService';
 import AppHeader from '../components/common/AppHeader';
@@ -36,6 +36,8 @@ import SecondaryButton from '../components/common/SecondaryButton';
 import ProfileAvatar from '../components/profile/ProfileAvatar';
 
 export default function EmergencyCardScreen({ navigation }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const { profile, emergencySettings, refreshAll } = useAppData();
   const cardCaptureRef = useRef(null);
   const [busyAction, setBusyAction] = useState(null);
@@ -261,8 +263,8 @@ export default function EmergencyCardScreen({ navigation }) {
                   <QRCode
                     value={qrPayload}
                     size={128}
-                    color={COLORS.textPrimary}
-                    backgroundColor={COLORS.surface}
+                    color={COLORS.qrInk}
+                    backgroundColor={COLORS.qrPaper}
                   />
                   <Text style={styles.qrCaption}>
                     Scoped Token: {settings.accessToken}
@@ -372,7 +374,7 @@ export default function EmergencyCardScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -559,4 +561,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.primary,
   },
-});
+}));

@@ -1,8 +1,9 @@
+import CareSurface from './CareSurface';
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { ArrowLeft } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 
 export default function AppHeader({
   title,
@@ -10,12 +11,18 @@ export default function AppHeader({
   onBack,
   rightAction,
   overline,
+  surface = '',
 }) {
+  const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
 
+  const { width, fontScale } = useWindowDimensions();
+  const compact = Boolean(rightAction) && width / fontScale < 375;
   return (
-    <View style={styles.container}>
-      <View style={styles.leftRow}>
+    <View style={[styles.container, !!surface && styles.surface, compact && styles.compact]}>
+      {surface ? <CareSurface variant={surface} radius={19} /> : null}
+      <View style={[styles.leftRow, compact && styles.full]}>
         {onBack ? (
           <TouchableOpacity
             onPress={onBack}
@@ -29,22 +36,22 @@ export default function AppHeader({
         ) : null}
         <View style={styles.textWrap}>
           {overline ? <Text style={styles.overline}>{overline}</Text> : null}
-          <Text style={TYPOGRAPHY.h1} numberOfLines={1}>
+          <Text style={[TYPOGRAPHY.h1, !!surface && styles.title]} accessibilityRole="header">
             {title}
           </Text>
           {subtitle ? (
-            <Text style={styles.subtitle} numberOfLines={1}>
+            <Text style={[styles.subtitle, !!surface && styles.light]}>
               {subtitle}
             </Text>
           ) : null}
         </View>
       </View>
-      {rightAction ? <View style={styles.rightWrap}>{rightAction}</View> : null}
+      {rightAction ? <View style={compact ? styles.rightBelow : styles.rightWrap}>{rightAction}</View> : null}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -55,6 +62,17 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.borderLight,
   },
+  surface: {
+    marginHorizontal: SPACING.lg, marginTop: SPACING.md, marginBottom: 6,
+    backgroundColor: COLORS.navyPrimary, borderRadius: 19,
+    borderBottomColor: COLORS.overviewPlateTeal, borderBottomWidth: 3,
+    paddingVertical: 16,
+  },
+  compact: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
+  full: { flex: 0, flexBasis: 'auto', width: '100%' },
+  rightBelow: { alignSelf: 'flex-end' },
+  title: { color: COLORS.textOnDark, letterSpacing: -.6, fontSize: 22, lineHeight: 27 },
+  light: { color: COLORS.textMutedOnDark, fontSize: 13, lineHeight: 18 },
   leftRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -89,4 +107,4 @@ const styles = StyleSheet.create({
   rightWrap: {
     marginLeft: SPACING.md,
   },
-});
+}));

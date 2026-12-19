@@ -1,3 +1,4 @@
+import { useGuideHighlight } from '../hooks/useGuidedSections';
 import React, { useMemo, useState } from 'react';
 import {
   FlatList,
@@ -10,14 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BarChart3, BellRing, Pill, Plus } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../constants/featureFlags';
-import {
-  COLORS,
-  ICON_SIZES,
-  LAYER_STYLES,
-  MEDICINE_CATEGORIES,
-  RADIUS,
-  SPACING,
-} from '../constants/theme';
+import { ICON_SIZES, MEDICINE_CATEGORIES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import AppHeader from '../components/common/AppHeader';
 import SearchBar from '../components/common/SearchBar';
@@ -29,6 +23,9 @@ const STATUS_TABS = ['Active', 'Discontinued', 'All'];
 const CATEGORY_FILTERS = ['All', ...MEDICINE_CATEGORIES];
 
 export default function MedicinesScreen({ navigation }) {
+  const { COLORS, LAYER_STYLES } = useAppTheme();
+  const styles = useStyles();
+  const highlight = useGuideHighlight('Medicines');
   const { medicines, notificationPermission, requestNotificationAccess } = useAppData();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('Active');
@@ -55,13 +52,14 @@ export default function MedicinesScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <AppHeader
+        surface="medicines"
         title="Medicines"
-        subtitle={`${activeCount} active • ${discontinuedCount} discontinued`}
+        subtitle={`${activeCount} active · ${discontinuedCount} discontinued`}
         rightAction={
           <View style={styles.headerActions}>
             <TouchableOpacity
               onPress={() => navigation.navigate('MedicineReminderSettings')}
-              style={[styles.historyBtn, depthEnabled && LAYER_STYLES.tileMint]}
+              style={[styles.historyBtn, depthEnabled && LAYER_STYLES.tileMint, highlight(1, true)]}
               accessibilityRole="button"
               accessibilityLabel="Medicine reminder settings"
             >
@@ -77,12 +75,12 @@ export default function MedicinesScreen({ navigation }) {
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => navigation.navigate('AddMedicine')}
-              style={[styles.addBtn, depthEnabled && LAYER_STYLES.btnStructural]}
+              style={[styles.addBtn, depthEnabled && LAYER_STYLES.btnSoftMint, { backgroundColor: COLORS.primaryLight }]}
               accessibilityRole="button"
               accessibilityLabel="Add medicine"
             >
-              <Plus size={ICON_SIZES.sm + 1} color={COLORS.textInverse} />
-              <Text style={styles.addBtnText}>Add</Text>
+              <Plus size={ICON_SIZES.sm + 1} color={COLORS.primary} />
+              <Text style={[styles.addBtnText, { color: COLORS.primary }]}>Add</Text>
             </TouchableOpacity>
           </View>
         }
@@ -94,12 +92,14 @@ export default function MedicinesScreen({ navigation }) {
             <PermissionBanner onRequestPermission={requestNotificationAccess} />
           ) : null}
 
-          <View style={[styles.segmentWrap, depthEnabled && LAYER_STYLES.cardSubtle]}>
+          <View style={[styles.segmentWrap, depthEnabled && LAYER_STYLES.cardSubtle, highlight(0)]}>
             {STATUS_TABS.map((tab) => {
               const active = tab === statusFilter;
               return (
                 <TouchableOpacity
                   key={tab}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
                   onPress={() => setStatusFilter(tab)}
                   style={[
                     styles.segmentBtn,
@@ -123,7 +123,7 @@ export default function MedicinesScreen({ navigation }) {
           <SearchBar
             value={search}
             onChangeText={setSearch}
-            placeholder="Search by medicine name or dosage..."
+            placeholder="Search name or dosage"
           />
 
           <ScrollView
@@ -200,10 +200,13 @@ export default function MedicinesScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.surface,
+    width: '100%',
+    alignSelf: 'center',
+    maxWidth: 820,
+    backgroundColor: COLORS.background,
   },
   container: {
     flex: 1,
@@ -215,8 +218,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   historyBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    minHeight: 44,
     borderRadius: RADIUS.full,
     backgroundColor: COLORS.primaryLight,
     alignItems: 'center',
@@ -227,7 +230,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: COLORS.navyPrimary,
     paddingHorizontal: 14,
-    height: 40,
+    minHeight: 44,
     borderRadius: RADIUS.full,
     gap: 4,
   },
@@ -256,7 +259,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   segmentBtnActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   segmentText: {
     fontSize: 13,
@@ -295,4 +298,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.lg,
     paddingBottom: SPACING.xxxl,
   },
-});
+}));

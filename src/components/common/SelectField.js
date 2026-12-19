@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Check, ChevronDown } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { useRegisterOverlayBlocker } from '../../utils/launcherVisibility';
 
 export default function SelectField({
@@ -20,6 +20,8 @@ export default function SelectField({
   onSelect,
   error,
 }) {
+  const { COLORS } = useAppTheme();
+  const styles = useStyles();
   const [open, setOpen] = useState(false);
   useRegisterOverlayBlocker(open, 'select_field_modal');
 
@@ -85,7 +87,7 @@ export default function SelectField({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   wrapper: {
     marginBottom: SPACING.lg,
   },
@@ -179,4 +181,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.textSecondary,
   },
-});
+}));

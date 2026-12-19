@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, LAYER_STYLES, RADIUS, SHADOWS, SPACING } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { usePressMotion } from '../../utils/motion';
 
@@ -17,6 +17,8 @@ export default function PrimaryButton({
   style,
   textStyle,
 }) {
+  const { COLORS, LAYER_STYLES } = useAppTheme();
+  const styles = useStyles();
   const reduceMotion = useReducedMotion();
   const depthEnabled = isVisualDepthEnabled();
   const isDisabled = disabled || loading;
@@ -87,7 +89,7 @@ export default function PrimaryButton({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS }) => StyleSheet.create({
   base: {
     borderRadius: RADIUS.md,
     alignItems: 'center',
@@ -104,7 +106,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
   },
   primary: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   primaryPressed: {
     backgroundColor: COLORS.primaryPressed,
@@ -116,7 +118,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.navyDark,
   },
   danger: {
-    backgroundColor: COLORS.danger,
+    backgroundColor: COLORS.dangerFill,
   },
   dangerPressed: {
     backgroundColor: COLORS.pinkPressed,
@@ -153,4 +155,4 @@ const styles = StyleSheet.create({
   labelSm: {
     fontSize: 13,
   },
-});
+}));

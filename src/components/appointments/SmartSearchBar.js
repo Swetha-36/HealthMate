@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 
 const QUICK_TOPICS = [
   'Diabetes',
@@ -44,6 +44,8 @@ export default function SmartSearchBar({
   activeFilterCount = 0,
   onOpenFilters,
 }) {
+  const { COLORS, LAYER_STYLES } = useAppTheme();
+  const styles = useStyles();
   const [focused, setFocused] = useState(false);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const depthEnabled = isVisualDepthEnabled();
@@ -317,7 +319,7 @@ export default function SmartSearchBar({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   wrapper: {
     zIndex: 20,
   },
@@ -362,7 +364,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   filterBtnActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   filterBadge: {
     position: 'absolute',
@@ -371,7 +373,7 @@ const styles = StyleSheet.create({
     minWidth: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: COLORS.danger,
+    backgroundColor: COLORS.dangerFill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,
@@ -398,7 +400,7 @@ const styles = StyleSheet.create({
     maxWidth: 135,
   },
   locationPillActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   locationPillText: {
     fontSize: 12,
@@ -469,7 +471,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderLight,
   },
   locOptionActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   locOptionText: {
@@ -578,4 +580,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.textSecondary,
   },
-});
+}));

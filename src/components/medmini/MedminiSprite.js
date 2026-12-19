@@ -10,7 +10,7 @@ import {
 } from '../../services/medminiStateMachine';
 import { MOTION } from '../../utils/motion';
 
-const STATIC_PORTRAIT = require('../../../assets/medmini/medmini.png');
+export const STATIC_PORTRAIT = require('../../../assets/medmini/medmini.png');
 
 const SHEET_SOURCES = {
   [MEDMINI_STATES.GREETING]: require('../../../assets/medmini/greeting.png'),
@@ -33,7 +33,7 @@ const SHEET_SOURCES = {
  *   accessibilityLabel?: string,
  * }} props
  */
-export default function MedminiSprite({
+function MedminiSprite({
   pose = MEDMINI_STATES.IDLE,
   width = 144,
   active = true,
@@ -45,66 +45,13 @@ export default function MedminiSprite({
   const sheetSpec = spriteManifest?.states?.[normalizedPose] || null;
   const sheetSource = SHEET_SOURCES[normalizedPose] || null;
 
-  const [frameIndex, setFrameIndex] = useState(0);
-  const [decodeFailed, setDecodeFailed] = useState(false);
-
   const [floatY] = useState(() => new Animated.Value(0));
   const onPoseCompleteRef = useRef(onPoseComplete);
-  useEffect(() => { onPoseCompleteRef.current = onPoseComplete; }, [onPoseComplete]);
-
-  const columns = Number(spriteManifest?.columns) || 6;
-  const frameW = Number(spriteManifest?.frameWidth) || 288;
-  const frameH = Number(spriteManifest?.frameHeight) || 320;
-  const fps = Number(spriteManifest?.framesPerSecond) || 12;
-  const cellHeight = Math.round((width * frameH) / frameW);
-
-  const shouldAnimateSheet = Boolean(
-    active &&
-      !reduceMotion &&
-      !decodeFailed &&
-      sheetSpec &&
-      sheetSource &&
-      normalizedPose !== MEDMINI_STATES.IDLE &&
-      normalizedPose !== MEDMINI_STATES.ERROR
-  );
-
-  // Never display the previous sheet's frame index on a pose change.
-  const playbackKey = active ? normalizedPose : 'inactive';
-  const [previousKey, setPreviousKey] = useState(playbackKey);
-  if (previousKey !== playbackKey) {
-    setPreviousKey(playbackKey);
-    setFrameIndex(0);
-    setDecodeFailed(false);
-  }
-
-  // Sprite frame playback timer (cleaned up on blur, background, unmount, or pose switch)
   useEffect(() => {
-    if (!shouldAnimateSheet || !sheetSpec) {
-      return undefined;
-    }
+    onPoseCompleteRef.current = onPoseComplete;
+  }, [onPoseComplete]);
 
-    const totalFrames = Math.max(1, Number(sheetSpec.frameCount) || 1);
-    const intervalMs = Math.max(40, Math.round(1000 / fps));
-    let current = 0;
-
-    const timer = setInterval(() => {
-      current += 1;
-      if (current >= totalFrames) {
-        if (isOneShotMedminiState(normalizedPose)) {
-          clearInterval(timer);
-          onPoseCompleteRef.current?.(normalizedPose);
-          return;
-        }
-        current = 0;
-      }
-      setFrameIndex(current);
-    }, intervalMs);
-
-    return () => {
-      clearInterval(timer);
-    };
-  }, [fps, normalizedPose, sheetSpec, shouldAnimateSheet]);
-
+  const cellHeight = Math.round((width * spriteManifest.frameHeight) / spriteManifest.frameWidth);
   const floatEnabled = active && !reduceMotion && normalizedPose !== MEDMINI_STATES.ERROR;
 
   // Gentle 2-3 dp idle float (~2.8s loop) only when active and reduced motion is off
@@ -128,7 +75,7 @@ export default function MedminiSprite({
           easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
-      ])
+      ]),
     );
     loop.start();
 
@@ -137,47 +84,29 @@ export default function MedminiSprite({
     };
   }, [floatEnabled, floatY]);
 
-  const frameStyle = useMemo(() => {
-    if (!shouldAnimateSheet || !sheetSpec) return null;
-    const rows = Math.max(1, Number(sheetSpec.rows) || 1);
-    const pos = getSpriteFramePosition(frameIndex, {
-      columns,
-      frameCount: sheetSpec.frameCount,
-    });
-    return {
-      width: width * columns,
-      height: cellHeight * rows,
-      transform: [
-        { translateX: -pos.col * width },
-        { translateY: -pos.row * cellHeight },
-      ],
-    };
-  }, [cellHeight, columns, frameIndex, sheetSpec, shouldAnimateSheet, width]);
-
   const motionStyle = reduceMotion
     ? undefined
     : /** @type {any} */ ({ transform: [{ translateY: floatY }] });
 
   return (
     <Animated.View
-      style={[
-        styles.viewport,
-        { width, height: cellHeight },
-        motionStyle,
-      ]}
+      style={[styles.viewport, { width, height: cellHeight }, motionStyle]}
       accessible={Boolean(accessibilityLabel)}
       accessibilityLabel={accessibilityLabel}
       importantForAccessibility={accessibilityLabel ? 'yes' : 'no-hide-descendants'}
       pointerEvents="none"
     >
-      {shouldAnimateSheet && frameStyle && sheetSource ? (
-        <Image
-          source={sheetSource}
-          style={[styles.sheetImage, frameStyle]}
-          resizeMode="stretch"
-          fadeDuration={0}
-          onError={() => setDecodeFailed(true)}
-        />
+      {active && !reduceMotion && sheetSpec && sheetSource ? (
+        <React.Fragment key={normalizedPose}>
+          <Sheet
+            normalizedPose={normalizedPose}
+            sheetSource={sheetSource}
+            sheetSpec={sheetSpec}
+            width={width}
+            cellHeight={cellHeight}
+            onPoseCompleteRef={onPoseCompleteRef}
+          />
+        </React.Fragment>
       ) : (
         <Image
           source={STATIC_PORTRAIT}
@@ -190,6 +119,102 @@ export default function MedminiSprite({
   );
 }
 
+function Sheet({ normalizedPose, sheetSource, sheetSpec, width, cellHeight, onPoseCompleteRef }) {
+  const [clock] = useState(() => new Animated.Value(0));
+  const [readyMask, setReadyMask] = useState(0);
+  const loaded = readyMask === 3;
+  const [decodeFailed, setDecodeFailed] = useState(false);
+
+  const columns = spriteManifest.columns;
+  const fps = spriteManifest.framesPerSecond;
+  const shouldAnimateSheet = !decodeFailed && sheetSpec.frameCount > 1;
+  // Alternate two sheets. Move a layer to its next cell only while fully transparent.
+  // Reverse at the end of speech so the tilted last pose never snaps back to upright.
+  const speaking = normalizedPose === MEDMINI_STATES.SPEAKING;
+  const count = sheetSpec.frameCount;
+  const length = speaking ? (count - 1) * 2 : count;
+  useEffect(() => {
+    if (!loaded || !shouldAnimateSheet) return;
+    const once = isOneShotMedminiState(normalizedPose);
+    clock.setValue(0);
+    const cycle = Animated.timing(clock, {
+      toValue: 1,
+      duration: Math.round((1000 * length) / fps),
+      easing: Easing.linear,
+      useNativeDriver: true,
+      isInteraction: false,
+    });
+    const playback = once ? cycle : Animated.loop(cycle);
+    playback.start(({ finished }) => {
+      if (finished && once) onPoseCompleteRef.current?.(normalizedPose);
+    });
+    return () => playback.stop();
+  }, [clock, loaded, fps, normalizedPose, length, shouldAnimateSheet, onPoseCompleteRef]);
+
+  const layers = useMemo(() => {
+    if (!shouldAnimateSheet) return [];
+    const frame = (i) => (speaking && i >= count ? length - i : Math.min(i, count - 1));
+    return [0, 1].map((parity) => {
+      const times = [],
+        x = [],
+        y = [],
+        alpha = [];
+      function sample(i, cell, opacity) {
+        const pos = getSpriteFramePosition(frame(cell), { columns, frameCount: count });
+        times.push(i / length);
+        x.push(-pos.col * width);
+        y.push(-pos.row * cellHeight);
+        alpha.push(opacity);
+      }
+      for (let i = 0; i <= length; i++) {
+        if (i % 2 === parity) {
+          // Keep the base opaque through the blend so brightness does not pulse.
+          if (parity === 0 && i > 0) sample(i - 0.96, i, 1);
+          sample(i, i, 1);
+          if (parity === 0 && i < length) sample(i + 0.96, i, 1);
+        } else if (i === 0) sample(i, 1, 0);
+        else if (i === length) sample(i, i - 1, 0);
+        else {
+          sample(i - 0.01, i - 1, 0);
+          sample(i + 0.01, i + 1, 0);
+        }
+      }
+      const interpolate = (outputRange) => clock.interpolate({ inputRange: times, outputRange });
+      return {
+        width: width * columns,
+        height: cellHeight * sheetSpec.rows,
+        opacity: interpolate(alpha),
+        transform: [{ translateX: interpolate(x) }, { translateY: interpolate(y) }],
+      };
+    });
+  }, [cellHeight, columns, clock, sheetSpec, shouldAnimateSheet, width, speaking, count, length]);
+
+  return (
+    <>
+      {(!loaded || !shouldAnimateSheet) && (
+        <Image
+          source={STATIC_PORTRAIT}
+          style={{ width, height: cellHeight }}
+          resizeMode="contain"
+          fadeDuration={0}
+        />
+      )}
+      {layers.map((layer, i) => (
+        <React.Fragment key={i}>
+          <Animated.Image
+            source={sheetSource}
+            style={[styles.sheetImage, layer, !loaded && styles.hidden]}
+            resizeMode="stretch"
+            fadeDuration={0}
+            onLoad={() => setReadyMask((mask) => mask | (1 << i))}
+            onError={() => setDecodeFailed(true)}
+          />
+        </React.Fragment>
+      ))}
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
   viewport: {
     overflow: 'hidden',
@@ -197,9 +222,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  hidden: { opacity: 0 },
   sheetImage: {
     position: 'absolute',
     top: 0,
     left: 0,
   },
 });
+
+export default React.memo(MedminiSprite);

@@ -1,3 +1,4 @@
+import { useGuideHighlight } from '../hooks/useGuidedSections';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -28,16 +29,7 @@ import {
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../constants/featureFlags';
 import { DEMO_RECORD_PRESET } from '../constants/demoData';
-import {
-  COLORS,
-  DOCUMENT_CATEGORIES,
-  ICON_SIZES,
-  LAYER_STYLES,
-  RADIUS,
-  SHADOWS,
-  SPACING,
-  TYPOGRAPHY,
-} from '../constants/theme';
+import { DOCUMENT_CATEGORIES, ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { documentService } from '../services/documentService';
 import { formatTimestamp } from '../utils/dateUtils';
@@ -56,6 +48,9 @@ import StatusBadge from '../components/common/StatusBadge';
 const CATEGORY_FILTERS = ['All', ...DOCUMENT_CATEGORIES];
 
 export default function HealthRecordsScreen({ route, navigation }) {
+  const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
+  const highlight = useGuideHighlight('HealthRecords');
   const { documents, refreshAll } = useAppData();
 
   const [search, setSearch] = useState('');
@@ -228,16 +223,17 @@ export default function HealthRecordsScreen({ route, navigation }) {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <AppHeader
+        surface="records"
         title="Health Records"
-        subtitle={`${documents.length} medical document(s)`}
+        subtitle={`${documents.length} medical document${documents.length === 1 ? '' : 's'}`}
         rightAction={
           <TouchableOpacity
             onPress={() => setUploadVisible(true)}
-            style={[styles.uploadHeaderBtn, depthEnabled && LAYER_STYLES.btnPrimary]}
+            style={[styles.uploadHeaderBtn, depthEnabled && LAYER_STYLES.btnSoftMint, { backgroundColor: COLORS.primaryLight, minHeight: 44 }, highlight(0, true)]}
             accessibilityRole="button"
           >
-            <Plus size={ICON_SIZES.sm + 1} color={COLORS.textInverse} />
-            <Text style={styles.uploadHeaderText}>Upload</Text>
+            <Plus size={ICON_SIZES.sm + 1} color={COLORS.primary} />
+            <Text style={[styles.uploadHeaderText, { color: COLORS.primary }]}>Upload</Text>
           </TouchableOpacity>
         }
       />
@@ -247,7 +243,7 @@ export default function HealthRecordsScreen({ route, navigation }) {
           <View style={styles.storageNotice}>
             <Info size={15} color={COLORS.primary} />
             <Text style={styles.storageNoticeText}>
-              Documents stay stored locally on your device. Sample items are labeled Demo.
+              Stored on this device. Samples are marked Demo.
             </Text>
           </View>
 
@@ -534,10 +530,13 @@ export default function HealthRecordsScreen({ route, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.surface,
+    width: '100%',
+    alignSelf: 'center',
+    maxWidth: 820,
+    backgroundColor: COLORS.background,
   },
   container: {
     flex: 1,
@@ -546,7 +545,7 @@ const styles = StyleSheet.create({
   uploadHeaderBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     paddingHorizontal: 14,
     height: 40,
     borderRadius: RADIUS.full,
@@ -611,7 +610,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   filterChipActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   filterText: {
@@ -757,4 +756,4 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.body,
     marginBottom: SPACING.lg,
   },
-});
+}));

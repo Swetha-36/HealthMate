@@ -20,7 +20,7 @@ import {
   Power,
   Utensils,
 } from 'lucide-react-native';
-import { COLORS, ICON_SIZES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { medicineService } from '../services/medicineService';
 import { formatDisplayDate, formatTime12h, toLocalDateString } from '../utils/dateUtils';
@@ -34,6 +34,8 @@ import TimelineItem from '../components/dashboard/TimelineItem';
 import SnoozeModal from '../components/medicines/SnoozeModal';
 
 export default function MedicineDetailsScreen({ navigation, route }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const { medicines, todaySchedule, refreshAll } = useAppData();
   const medicineId = route?.params?.medicineId;
   const primaryMed = medicines.find((m) => m.id === medicineId);
@@ -387,7 +389,7 @@ export default function MedicineDetailsScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -573,4 +575,4 @@ const styles = StyleSheet.create({
   actionsWrap: {
     marginTop: SPACING.xs,
   },
-});
+}));

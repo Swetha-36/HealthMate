@@ -22,7 +22,7 @@ import {
   Stethoscope,
   Video,
 } from 'lucide-react-native';
-import { COLORS, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { doctorService } from '../services/doctorService';
 import { appointmentService } from '../services/appointmentService';
@@ -45,6 +45,8 @@ const STEPS = [
 ];
 
 export default function BookAppointmentScreen({ navigation, route }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const {
     doctorId,
     preferredConsultationType = 'In-Person',
@@ -429,7 +431,7 @@ export default function BookAppointmentScreen({ navigation, route }) {
             name={doctor.fullName}
             photoUrl={doctor.photoUrl}
             size={48}
-            fallbackColor={doctor.avatarTone || COLORS.primary}
+            fallbackColor={doctor.avatarTone || COLORS.primaryFill}
           />
           <View style={styles.doctorBannerMeta}>
             <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
@@ -862,6 +864,7 @@ export default function BookAppointmentScreen({ navigation, route }) {
 }
 
 function SummaryRow({ label, value }) {
+  const styles = useStyles();
   return (
     <View style={styles.summaryRow}>
       <Text style={styles.summaryLabel}>{label}</Text>
@@ -870,7 +873,7 @@ function SummaryRow({ label, value }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -936,7 +939,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   stepCircleActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   stepCircleDone: {
     backgroundColor: COLORS.secondaryDark,
@@ -1044,7 +1047,7 @@ const styles = StyleSheet.create({
     width: 11,
     height: 11,
     borderRadius: 5.5,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   selectedDateBar: {
     flexDirection: 'row',
@@ -1075,7 +1078,7 @@ const styles = StyleSheet.create({
     minWidth: 94,
   },
   slotChipSelected: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   slotChipDisabled: {
@@ -1194,7 +1197,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   methodChipActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   methodChipText: {
@@ -1303,4 +1306,4 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
     marginTop: SPACING.lg,
   },
-});
+}));

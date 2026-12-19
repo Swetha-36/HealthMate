@@ -11,7 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Eye, EyeOff, KeyRound, Lock, Mail, Sparkles } from 'lucide-react-native';
 import { DEMO_CREDENTIALS } from '../../constants/demoData';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import Button from '../../components/common/Button';
 import InputField from '../../components/common/InputField';
 import Card from '../../components/common/Card';
@@ -20,6 +20,8 @@ import { validateLogin } from '../../utils/onboardingValidation';
 import { useAppData } from '../../hooks/useAppData';
 
 export default function LoginScreen({ navigation }) {
+  const { COLORS } = useAppTheme();
+  const styles = useStyles();
   const { signIn } = useAppData();
   // Pre-filled with demo credentials so user does not have to re-type every launch
   const [email, setEmail] = useState(DEMO_CREDENTIALS.email);
@@ -204,7 +206,7 @@ export default function LoginScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -220,7 +222,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 16,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: SPACING.lg,
@@ -322,4 +324,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 14,
   },
-});
+}));

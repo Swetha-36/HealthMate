@@ -1,18 +1,20 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { COLORS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 
 export default function SectionHeader({
   title,
-  subtitle,
-  actionLabel,
-  onActionPress,
-  style,
+  subtitle = undefined,
+  actionLabel = undefined,
+  onActionPress = undefined,
+  style = undefined,
 }) {
+  const { TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   return (
     <View style={[styles.row, style]}>
       <View style={styles.titleWrap}>
-        <Text style={TYPOGRAPHY.h2}>{title}</Text>
+        <Text accessibilityRole="header" style={[TYPOGRAPHY.h2, styles.title]}>{title}</Text>
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       </View>
       {actionLabel && onActionPress ? (
@@ -28,7 +30,8 @@ export default function SectionHeader({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
+  title: { fontSize: 18, lineHeight: 24, letterSpacing: -.4 },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -48,4 +51,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.primary,
   },
-});
+}));

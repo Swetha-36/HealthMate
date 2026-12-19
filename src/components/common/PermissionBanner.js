@@ -2,9 +2,11 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { BellOff } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SPACING } from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 
 export default function PermissionBanner({ onRequestPermission }) {
+  const { COLORS, LAYER_STYLES } = useAppTheme();
+  const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
 
   return (
@@ -13,9 +15,9 @@ export default function PermissionBanner({ onRequestPermission }) {
         <BellOff size={ICON_SIZES.sm + 1} color={COLORS.warningText} />
       </View>
       <View style={styles.textWrap}>
-        <Text style={styles.title}>Reminders paused at device level</Text>
+        <Text style={styles.title}>Reminders paused</Text>
         <Text style={styles.body}>
-          Allow notifications to receive timely medicine and appointment alerts.
+          Enable dose and visit alerts.
         </Text>
       </View>
       <TouchableOpacity
@@ -29,7 +31,7 @@ export default function PermissionBanner({ onRequestPermission }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -37,7 +39,8 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: COLORS.warningBorder,
-    padding: SPACING.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 6,
     marginBottom: SPACING.lg,
   },
   iconBox: {
@@ -63,7 +66,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   btn: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: RADIUS.sm,
@@ -74,4 +79,4 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-});
+}));

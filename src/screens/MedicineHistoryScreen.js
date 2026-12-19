@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertCircle, CheckCircle2, Clock, History, XCircle } from 'lucide-react-native';
-import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { medicineService } from '../services/medicineService';
 import { useAppData } from '../hooks/useAppData';
 import { formatDisplayDate, formatTime12h } from '../utils/dateUtils';
@@ -26,6 +26,8 @@ const PERIODS = [
 ];
 
 export default function MedicineHistoryScreen({ navigation, route }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const { medicines, todaySchedule } = useAppData();
   const patientId = route?.params?.patientId || 'patient_primary';
   const patientName = route?.params?.patientName || null;
@@ -171,7 +173,7 @@ export default function MedicineHistoryScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.surface,
@@ -197,7 +199,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   segmentBtnActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   segmentText: {
     fontSize: 13,
@@ -261,4 +263,4 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     marginTop: 4,
   },
-});
+}));

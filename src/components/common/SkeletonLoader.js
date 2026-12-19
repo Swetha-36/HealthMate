@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
-import { COLORS, RADIUS, SPACING } from '../../constants/theme';
+import { RADIUS, SPACING, createThemedStyles } from '../../constants/theme';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 export default function SkeletonLoader({ rows = 3 }) {
+  const styles = useStyles();
   const reduceMotion = useReducedMotion();
   const [opacity] = useState(() => new Animated.Value(0.5));
 
@@ -40,7 +41,7 @@ export default function SkeletonLoader({ rows = 3 }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
   container: {
     gap: SPACING.md,
     width: '100%',
@@ -71,4 +72,4 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.xs,
     backgroundColor: COLORS.surfaceMuted,
   },
-});
+}));

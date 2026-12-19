@@ -10,15 +10,7 @@ import {
   XCircle,
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import {
-  COLORS,
-  ICON_SIZES,
-  LAYER_STYLES,
-  RADIUS,
-  SHADOWS,
-  SPACING,
-  TYPOGRAPHY,
-} from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { appointmentService } from '../../services/appointmentService';
 import { formatTime12h, parseLocalDate } from '../../utils/dateUtils';
 import StatusBadge from '../common/StatusBadge';
@@ -31,6 +23,8 @@ export default function AppointmentCard({
   onReschedule,
   onCancel,
 }) {
+  const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
   const dateObj = parseLocalDate(appointment.date);
 
@@ -250,7 +244,7 @@ export default function AppointmentCard({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   card: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
@@ -400,7 +394,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: RADIUS.full,
@@ -446,4 +440,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.danger,
   },
-});
+}));

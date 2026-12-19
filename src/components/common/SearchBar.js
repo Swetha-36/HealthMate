@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { Search, X } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SPACING } from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 
 export default function SearchBar({
   value,
@@ -10,6 +10,8 @@ export default function SearchBar({
   placeholder = 'Search...',
   style,
 }) {
+  const { COLORS } = useAppTheme();
+  const styles = useStyles();
   const [focused, setFocused] = useState(false);
   const depthEnabled = isVisualDepthEnabled();
 
@@ -49,7 +51,7 @@ export default function SearchBar({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, LAYER_STYLES }) => StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -77,4 +79,4 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     paddingVertical: 10,
   },
-});
+}));

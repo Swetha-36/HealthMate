@@ -6,10 +6,10 @@ import { Animated, Easing } from 'react-native';
  * Only GPU-composited properties (transform and opacity) are animated.
  */
 export const MOTION = {
-  pressInMs: 95,
-  pressOutMs: 165,
+  pressInMs: 78,
+  pressOutMs: 155,
   selectionMs: 200,
-  chatEntryMs: 280,
+  chatEntryMs: 230,
   floatHalfCycleMs: 1400,
 };
 
@@ -57,6 +57,7 @@ export function usePressMotion(options = {}) {
       duration: MOTION.pressInMs,
       easing: Easing.out(Easing.quad),
       useNativeDriver: true,
+      isInteraction: false,
     });
     activeAnimRef.current.start();
   }, [disabled, progress, reduceMotion, stopActive]);
@@ -72,6 +73,7 @@ export function usePressMotion(options = {}) {
       duration: MOTION.pressOutMs,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
+      isInteraction: false,
     });
     activeAnimRef.current.start();
   }, [progress, reduceMotion, stopActive]);

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { useRegisterOverlayBlocker } from '../../utils/launcherVisibility';
 import PrimaryButton from './PrimaryButton';
 import SecondaryButton from './SecondaryButton';
@@ -17,6 +17,8 @@ export default function ConfirmationDialog({
   onCancel,
   loading = false,
 }) {
+  const { LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
+  const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
   useRegisterOverlayBlocker(Boolean(visible), 'confirmation_dialog');
 
@@ -58,7 +60,7 @@ export default function ConfirmationDialog({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: COLORS.overlayNavy,
@@ -88,4 +90,4 @@ const styles = StyleSheet.create({
   actionBtn: {
     flex: 1,
   },
-});
+}));

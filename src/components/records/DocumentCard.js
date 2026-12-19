@@ -10,7 +10,7 @@ import {
   Trash2,
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, ICON_SIZES, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { formatTimestamp } from '../../utils/dateUtils';
 import StatusBadge from '../common/StatusBadge';
 
@@ -21,7 +21,7 @@ function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function getFileVisual(doc) {
+const useGetFileVisual = createThemedStyles(({ COLORS }) => function getFileVisual(doc) {
   const isImage = doc.mimeType && doc.mimeType.startsWith('image/');
   const isPdf = doc.mimeType === 'application/pdf' || (doc.fileName || '').toLowerCase().endsWith('.pdf');
 
@@ -50,9 +50,12 @@ function getFileVisual(doc) {
     accent: COLORS.primary,
     Icon: FileSpreadsheet,
   };
-}
+});
 
 export default function DocumentCard({ document, onView, onDelete }) {
+  const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
+  const getFileVisual = useGetFileVisual();
+  const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
   const visual = getFileVisual(document);
   const IconComp = visual.Icon;
@@ -147,7 +150,7 @@ export default function DocumentCard({ document, onView, onDelete }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS }) => StyleSheet.create({
   card: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
@@ -265,4 +268,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { COLORS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 
 /**
  * Compact editorial metric cell used inside the Daily Health Overview strip.
@@ -8,11 +8,16 @@ import { COLORS, SPACING, TYPOGRAPHY } from '../../constants/theme';
 export default function HealthMetric({
   label,
   value,
-  accentColor = COLORS.textPrimary,
-  labelColor = COLORS.textMuted,
-  dividerColor = COLORS.borderLight,
+  accentColor: accentColorOverride = undefined,
+  labelColor: labelColorOverride = undefined,
+  dividerColor: dividerColorOverride = undefined,
   showDivider = false,
 }) {
+  const { COLORS, TYPOGRAPHY } = useAppTheme();
+  const accentColor = accentColorOverride ?? COLORS.textPrimary;
+  const labelColor = labelColorOverride ?? COLORS.textMuted;
+  const dividerColor = dividerColorOverride ?? COLORS.borderLight;
+  const styles = useStyles();
   return (
     <View style={[styles.cell, showDivider && [styles.divider, { borderRightColor: dividerColor }]]}>
       <Text style={[TYPOGRAPHY.metricValue, { color: accentColor }]}>{value}</Text>
@@ -23,7 +28,7 @@ export default function HealthMetric({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
   cell: {
     flex: 1,
     alignItems: 'center',
@@ -42,4 +47,4 @@ const styles = StyleSheet.create({
     marginTop: 4,
     lineHeight: 14,
   },
-});
+}));

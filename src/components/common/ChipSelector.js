@@ -1,7 +1,7 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, LAYER_STYLES, RADIUS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 
 export default function ChipSelector({
   label,
@@ -13,6 +13,8 @@ export default function ChipSelector({
   horizontal = false,
   style,
 }) {
+  const { LAYER_STYLES } = useAppTheme();
+  const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
 
   const content = options.map((opt) => {
@@ -72,7 +74,7 @@ export default function ChipSelector({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
   wrapper: {
     marginBottom: SPACING.lg,
   },
@@ -109,7 +111,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   chipSelected: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   chipText: {
@@ -128,4 +130,4 @@ const styles = StyleSheet.create({
     color: COLORS.danger,
     fontWeight: '500',
   },
-});
+}));

@@ -9,7 +9,7 @@ import {
   Video,
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
-import { COLORS, LAYER_STYLES, RADIUS, SHADOWS, SPACING, TYPOGRAPHY } from '../../constants/theme';
+import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import PrimaryButton from '../common/PrimaryButton';
 import SecondaryButton from '../common/SecondaryButton';
 import DoctorAvatar from './DoctorAvatar';
@@ -21,6 +21,8 @@ export default function DoctorCard({
   onBookAppointment,
   style,
 }) {
+  const { COLORS, LAYER_STYLES } = useAppTheme();
+  const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
   const supportsVideo = doctor.consultationTypes?.includes('Video');
   const supportsInPerson = doctor.consultationTypes?.includes('In-Person');
@@ -47,7 +49,7 @@ export default function DoctorCard({
           name={doctor.fullName}
           photoUrl={doctor.photoUrl}
           size={58}
-          fallbackColor={doctor.avatarTone || COLORS.primary}
+          fallbackColor={doctor.avatarTone || COLORS.primaryFill}
         />
 
         <View style={styles.identityCol}>
@@ -173,7 +175,7 @@ export default function DoctorCard({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleSheet.create({
   card: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
@@ -350,4 +352,4 @@ const styles = StyleSheet.create({
   actionBtn: {
     flex: 1,
   },
-});
+}));
