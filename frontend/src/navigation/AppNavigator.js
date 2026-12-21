@@ -1,0 +1,201 @@
+
+import MedminiHost from '../components/medmini/MedminiHost';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { DefaultTheme, DarkTheme, NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+
+import { SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
+import { useAppData } from '../hooks/useAppData';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { STORAGE_KEYS, storageService } from '../services/storageService';
+
+import TabNavigator from './TabNavigator';
+
+import AddMedicineScreen from '../screens/AddMedicineScreen';
+import MedicineDetailsScreen from '../screens/MedicineDetailsScreen';
+import MedicineHistoryScreen from '../screens/MedicineHistoryScreen';
+import EditProfileScreen from '../screens/EditProfileScreen';
+import EmergencyCardScreen from '../screens/EmergencyCardScreen';
+import NotificationsScreen from '../screens/NotificationsScreen';
+import FamilyHubScreen from '../screens/FamilyHubScreen';
+import FamilyMemberDetailScreen from '../screens/FamilyMemberDetailScreen';
+import AddFamilyMemberScreen from '../screens/AddFamilyMemberScreen';
+import DoctorProfileScreen from '../screens/DoctorProfileScreen';
+import NearbyHospitalsScreen from '../screens/NearbyHospitalsScreen';
+import HospitalDetailsScreen from '../screens/HospitalDetailsScreen';
+import EmergencySosScreen from '../screens/EmergencySosScreen';
+import StaffPortalAuthScreen from '../screens/StaffPortalAuthScreen';
+import HospitalDashboardScreen from '../screens/HospitalDashboardScreen';
+import AmbulanceDashboardScreen from '../screens/AmbulanceDashboardScreen';
+import BookAppointmentScreen from '../screens/BookAppointmentScreen';
+import VideoConsultationScreen from '../screens/VideoConsultationScreen';
+import DoctorDashboardScreen from '../screens/DoctorDashboardScreen';
+import MedicineReminderScreen from '../screens/MedicineReminderScreen';
+import MedicineReminderSettingsScreen from '../screens/MedicineReminderSettingsScreen';
+import MedicineReminderController from '../components/medicines/MedicineReminderController';
+
+import PrimaryButton from '../components/common/PrimaryButton';
+import SkeletonLoader from '../components/common/SkeletonLoader';
+
+import SimpleOnboardingScreen from '../screens/onboarding/SimpleOnboardingScreen';
+import FeaturesIntroScreen from '../screens/onboarding/FeaturesIntroScreen';
+import LoginScreen from '../screens/onboarding/LoginScreen';
+import SignUpScreen from '../screens/onboarding/SignUpScreen';
+import ForgotPasswordScreen from '../screens/onboarding/ForgotPasswordScreen';
+import PatientDetailsScreen from '../screens/onboarding/PatientDetailsScreen';
+import OnboardingHomeScreen from '../screens/onboarding/OnboardingHomeScreen';
+
+const Stack = createNativeStackNavigator();
+
+export default function AppNavigator() {
+  const { COLORS, TYPOGRAPHY, dark } = useAppTheme();
+  const styles = useStyles();
+  const { loading, error, session, refreshAll } = useAppData();
+  const reduceMotion = useReducedMotion();
+  const navigationTheme=React.useMemo(()=>{
+    const base=dark?DarkTheme:DefaultTheme;
+    return {...base,colors:{...base.colors,background:COLORS.background,card:COLORS.surface,text:COLORS.textPrimary,border:COLORS.border,primary:COLORS.primary,notification:COLORS.danger}};
+  },[COLORS,dark]);
+  const navigationRef = useNavigationContainerRef();
+  const [navReady, setNavReady] = useState(false);
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(null);
+  const [screen, setScreen] = useState('');
+  const trackScreen = () =>
+    setScreen(/** @type {{name:string}|undefined} */ (navigationRef.getCurrentRoute())?.name || '');
+
+
+  useEffect(() => {
+    let active = true;
+    storageService
+      .getItem(STORAGE_KEYS.HAS_COMPLETED_ONBOARDING, false)
+      .then((val) => {
+        if (active) setHasCompletedOnboarding(Boolean(val));
+      })
+      .catch(() => {
+        if (active) setHasCompletedOnboarding(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (loading || hasCompletedOnboarding === null) {
+    return (
+      <View style={styles.loadingWrap}>
+        <Text style={styles.loadingTitle}>MediConnect</Text>
+        <Text style={styles.loadingSub}>Preparing your care summary...</Text>
+        <SkeletonLoader rows={3} />
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={styles.center}>
+        <Text style={TYPOGRAPHY.h2}>Unable to Load Health Data</Text>
+        <Text style={styles.errorText}>{error}</Text>
+        <PrimaryButton title="Try Again" onPress={refreshAll} />
+      </View>
+    );
+  }
+
+  const initialRoute = !hasCompletedOnboarding
+    ? 'SimpleOnboarding'
+    : session?.signedIn
+      ? 'MainTabs'
+      : 'FeaturesIntro';
+
+  return (
+    <NavigationContainer theme={navigationTheme}
+      ref={navigationRef}
+      onStateChange={trackScreen}
+      onReady={() => {
+        setNavReady(true);
+        trackScreen();
+      }}
+    >
+      <MedicineReminderController navigationRef={navigationRef} ready={navReady} />
+      <MedminiHost navigation={navigationRef} screen={screen}>
+        <Stack.Navigator
+        initialRouteName={initialRoute}
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: COLORS.background },
+          animation: reduceMotion ? 'none' : 'slide_from_right',
+        }}
+      >
+        <Stack.Screen name="SimpleOnboarding" component={SimpleOnboardingScreen} />
+        <Stack.Screen name="FeaturesIntro" component={FeaturesIntroScreen} />
+        <Stack.Screen name="Login" component={LoginScreen} />
+        <Stack.Screen name="SignUp" component={SignUpScreen} />
+        <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+        <Stack.Screen name="PatientDetails" component={PatientDetailsScreen} />
+        <Stack.Screen name="OnboardingHome" component={OnboardingHomeScreen} />
+          <Stack.Screen name="MainTabs" component={TabNavigator} />
+
+          <Stack.Screen name="AddMedicine" component={AddMedicineScreen} />
+          <Stack.Screen name="MedicineDetails" component={MedicineDetailsScreen} />
+          <Stack.Screen name="MedicineHistory" component={MedicineHistoryScreen} />
+          <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+          <Stack.Screen name="EmergencyCard" component={EmergencyCardScreen} />
+          <Stack.Screen name="Notifications" component={NotificationsScreen} />
+          <Stack.Screen name="FamilyHub" component={FamilyHubScreen} />
+          <Stack.Screen name="FamilyMemberDetail" component={FamilyMemberDetailScreen} />
+          <Stack.Screen name="AddFamilyMember" component={AddFamilyMemberScreen} />
+          <Stack.Screen name="DoctorProfile" component={DoctorProfileScreen} />
+          <Stack.Screen name="NearbyHospitals" component={NearbyHospitalsScreen} />
+          <Stack.Screen name="HospitalDetails" component={HospitalDetailsScreen} />
+          <Stack.Screen name="EmergencySos" component={EmergencySosScreen} />
+          <Stack.Screen name="StaffPortalAuth" component={StaffPortalAuthScreen} />
+          <Stack.Screen name="HospitalDashboard" component={HospitalDashboardScreen} />
+          <Stack.Screen name="AmbulanceDashboard" component={AmbulanceDashboardScreen} />
+          <Stack.Screen name="BookAppointment" component={BookAppointmentScreen} />
+          <Stack.Screen name="VideoConsultation" component={VideoConsultationScreen} />
+          <Stack.Screen name="DoctorDashboard" component={DoctorDashboardScreen} />
+          <Stack.Screen
+            name="MedicineReminder"
+            component={MedicineReminderScreen}
+            options={{ presentation: 'fullScreenModal' }}
+          />
+          <Stack.Screen
+            name="MedicineReminderSettings"
+            component={MedicineReminderSettingsScreen}
+          />
+        </Stack.Navigator>
+      </MedminiHost>
+    </NavigationContainer>
+  );
+}
+
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
+  loadingWrap: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    justifyContent: 'center',
+    padding: SPACING.xl,
+  },
+  loadingTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: COLORS.primary,
+    marginBottom: 4,
+  },
+  loadingSub: {
+    ...TYPOGRAPHY.body,
+    marginBottom: SPACING.xl,
+  },
+  center: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACING.xl,
+  },
+  errorText: {
+    ...TYPOGRAPHY.body,
+    textAlign: 'center',
+    marginTop: 8,
+    marginBottom: 16,
+  },
+}));
