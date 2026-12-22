@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "MediConnect",
+    "slug": "mediconnect",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.mediconnect.patient",
+      "adaptiveIcon": {
+        "backgroundColor": "#F3F7F8",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "color": "#087F73"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "MediConnect uses your photo library to update your patient profile photo or attach prescriptions.",
+          "cameraPermission": "MediConnect uses your camera to take a profile photo or capture paper prescriptions."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "MediConnect saves your Emergency Medical Card image to your device photos.",
+          "savePhotosPermission": "MediConnect saves your Emergency Medical Card image to your device photos."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "MediConnect uses your location to discover nearby hospitals, dispatch emergency SOS requests, and share authorized ambulance arrival updates.",
+          "locationWhenInUsePermission": "MediConnect uses your location to find nearby hospitals and attach GPS coordinates when you trigger an Emergency SOS."
+        }
+      ]
+    ]
+  }
+}

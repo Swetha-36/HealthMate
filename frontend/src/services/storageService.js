@@ -1,0 +1,82 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+export const STORAGE_KEYS = {
+  INITIALIZED: '@mediconnect/initialized_v1',
+  DOCTORS_SEEDED: '@mediconnect/doctors_seeded_v1',
+  PROFILE: '@mediconnect/profile_v1',
+  MEDICINES: '@mediconnect/medicines_v1',
+  INTAKES: '@mediconnect/intakes_v1',
+  DOCUMENTS: '@mediconnect/documents_v1',
+  APPOINTMENTS: '@mediconnect/appointments_v1',
+  DOCTORS: '@mediconnect/doctors_v1',
+  HOSPITALS: '@mediconnect/hospitals_v1',
+  RECENT_SEARCHES: '@mediconnect/recent_searches_v1',
+  VIDEO_SESSIONS: '@mediconnect/video_sessions_v1',
+  PAYMENTS: '@mediconnect/payments_v1',
+  AUTH_SESSION: '@mediconnect/auth_session_v1',
+  NOTIFICATIONS: '@mediconnect/notifications_v1',
+  EMERGENCY_CARD: '@mediconnect/emergency_card_v1',
+  PREFERENCES: '@mediconnect/preferences_v1',
+  SESSION: '@mediconnect/session_v1',
+  MEDICINE_REMINDERS: '@mediconnect/medicine_reminders_v1',
+  MEDICINE_REMINDER_SETTINGS: '@mediconnect/medicine_reminder_settings_v1',
+  FAMILY: '@mediconnect/family_v1',
+  FAMILY_MEMBERS: '@mediconnect/family_members_v1',
+  PATIENT_PROFILES: '@mediconnect/patient_profiles_v1',
+  FAMILY_PERMISSIONS: '@mediconnect/family_permissions_v1',
+  HAS_COMPLETED_ONBOARDING: '@mediconnect/has_completed_onboarding_v1',
+  EMERGENCY_REQUESTS: '@mediconnect/emergency_requests_v1',
+  AMBULANCES: '@mediconnect/ambulances_v1',
+  AMBULANCE_ASSIGNMENTS: '@mediconnect/ambulance_assignments_v1',
+  LAST_KNOWN_LOCATION: '@mediconnect/last_known_location_v1',
+  BACKEND_AUTH_TOKEN: '@mediconnect/backend_auth_token_v1',
+};
+
+export const storageService = {
+  async getItem(key, fallback = null) {
+    try {
+      const raw = await AsyncStorage.getItem(key);
+      if (raw === null || raw === undefined) return fallback;
+      return JSON.parse(raw);
+    } catch (error) {
+      console.warn(`Storage read error for ${key}:`, error);
+      return fallback;
+    }
+  },
+
+  async setItem(key, value) {
+    try {
+      await AsyncStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (error) {
+      console.error(`Storage write error for ${key}:`, error);
+      throw error;
+    }
+  },
+
+  async removeItem(key) {
+    try {
+      await AsyncStorage.removeItem(key);
+      return true;
+    } catch (error) {
+      console.error(`Storage remove error for ${key}:`, error);
+      throw error;
+    }
+  },
+
+  async clearAll() {
+    try {
+      const keys = Object.values(STORAGE_KEYS);
+      await AsyncStorage.multiRemove(keys);
+      return true;
+    } catch (error) {
+      console.error('Storage clear error:', error);
+      throw error;
+    }
+  },
+};
+
+export function createEntityId(prefix = 'mc') {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now()}_${rand}`;
+}

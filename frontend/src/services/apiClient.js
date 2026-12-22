@@ -1,0 +1,245 @@
+/**
+ * Backend REST API adapter layer & external service integration status.
+ *
+ * Currently DATA_SOURCE_MODE is set to 'LOCAL' so all services persist to AsyncStorage
+ * and local device storage. When the backend REST API (Spring Boot / Node / etc.) and
+ * WebRTC video signaling server are ready, set API_BASE_URL, configure VIDEO_PROVIDER_CONFIG,
+ * and switch DATA_SOURCE_MODE to 'REMOTE' without changing UI screen components.
+ */
+
+export const DATA_SOURCE_MODE =
+  typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_DATA_SOURCE_MODE === 'REMOTE'
+    ? 'REMOTE'
+    : 'LOCAL'; // 'LOCAL' | 'REMOTE'
+export const API_BASE_URL =
+  (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_BASE_URL) ||
+  'http://localhost:8000/api/v1';
+
+let runtimeApiBaseUrl = API_BASE_URL;
+let runtimeRemoteMode = DATA_SOURCE_MODE === 'REMOTE';
+
+export const VIDEO_PROVIDER_CONFIG = {
+  configured: false,
+  providerName: null, // e.g. 'LiveKit' | 'Daily' | 'Twilio' | 'WebRTC-SFU'
+  signalingUrl: null,
+  iceServersConfigured: false,
+};
+
+export const PAYMENT_GATEWAY_CONFIG = {
+  configured: false,
+  providerName: null, // e.g. 'Stripe' | 'Razorpay'
+};
+
+export const API_ENDPOINTS = {
+  PROFILE: '/patients/me',
+  MEDICINES: '/medicines',
+  MEDICINE_DETAIL: (id) => `/medicines/${id}`,
+  MEDICINE_DISCONTINUE: (id) => `/medicines/${id}/discontinue`,
+  MEDICINE_DOSES: (id) => `/medicines/${id}/doses`,
+  MEDICINE_ADHERENCE: '/medicines/adherence',
+  MEDICINE_INTAKES: '/medicines/adherence',
+  DOCUMENTS: '/medical-documents',
+  DOCUMENT_UPLOAD: '/medical-documents/upload',
+  DOCUMENT_DETAIL: (id) => `/medical-documents/${id}`,
+  DOCUMENT_DOWNLOAD: (id) => `/medical-documents/${id}/download`,
+  APPOINTMENTS: '/appointments',
+  APPOINTMENT_RESCHEDULE: (id) => `/appointments/${id}/reschedule`,
+  APPOINTMENT_CANCEL: (id) => `/appointments/${id}/cancel`,
+  APPOINTMENT_COMPLETE: (id) => `/appointments/${id}/complete`,
+  DOCTORS: '/doctors',
+  DOCTOR_SEARCH: '/doctors/search',
+  DOCTOR_DETAIL: (id) => `/doctors/${id}`,
+  DOCTOR_AVAILABILITY: (id) => `/doctors/${id}/availability`,
+  HOSPITALS: '/hospitals',
+  SPECIALIZATIONS: '/specializations',
+  PAYMENTS: '/payments',
+  VIDEO_SESSIONS: '/video-consultations',
+  VIDEO_SESSION_END: (id) => `/video-consultations/${id}/end`,
+  VIDEO_SESSION_BY_APPT: (appointmentId) => `/video-consultations/appointment/${appointmentId}`,
+  DOCTOR_PORTAL_APPOINTMENTS: (doctorId) => `/doctor-portal/${doctorId}/appointments`,
+  DOCTOR_PORTAL_PATIENT: (doctorId, patientId) => `/doctor-portal/${doctorId}/patients/${patientId}`,
+  AUTH_SESSION: '/auth/session',
+  NOTIFICATIONS: '/notifications',
+  NOTIFICATIONS_READ: (id) => `/notifications/${id}/read`,
+  NOTIFICATIONS_READ_ALL: '/notifications/read-all',
+  NOTIFICATIONS_PREFERENCES: '/notifications/preferences',
+  EMERGENCY_CONSENT: '/patients/me/emergency-consent',
+  FAMILY: '/family',
+  FAMILY_MEMBERS: '/family/members',
+  FAMILY_MEMBER_DETAIL: (id) => `/family/members/${id}`,
+  FAMILY_PERMISSIONS: (id) => `/family/permissions/${id}`,
+  FAMILY_ALERTS: '/family/alerts',
+  PATIENT_PROFILES: '/patients',
+  PATIENT_PROFILE_BY_ID: (id) => `/patients/${id}`,
+  PATIENT_ACCESS_PERMISSIONS: (patientId) => `/patients/${patientId}/access-permissions`,
+  HEALTH: '/health',
+  EVENTS: '/events',
+  AUTH_LOGIN: '/auth/login',
+  AUTH_REGISTER: '/auth/register',
+  AUTH_ME: '/auth/me',
+  AUTH_LOGOUT: '/auth/logout',
+  AUTH_PASSWORD_RESET_REQUEST: '/auth/password-reset/request',
+  AUTH_PASSWORD_RESET_CONFIRM: '/auth/password-reset/confirm',
+  HOSPITALS_NEARBY: '/hospitals/nearby',
+  HOSPITAL_DETAIL: (id) => `/hospitals/${id}`,
+  HOSPITAL_PHOTOS: (id) => `/hospitals/${id}/photos`,
+  HOSPITAL_PHOTO_DELETE: (id, photoId) => `/hospitals/${id}/photos/${photoId}`,
+  HOSPITAL_FACILITIES: (id) => `/hospitals/${id}/facilities`,
+  HOSPITAL_EQUIPMENT: (id) => `/hospitals/${id}/equipment`,
+  HOSPITAL_EQUIPMENT_DETAIL: (id, eqId) => `/hospitals/${id}/equipment/${eqId}`,
+  HOSPITAL_BEDS: (id) => `/hospitals/${id}/beds`,
+  HOSPITAL_DOCTORS: (id) => `/hospitals/${id}/doctors`,
+  HOSPITAL_DOCTOR_DETAIL: (id, doctorId) => `/hospitals/${id}/doctors/${doctorId}`,
+  DOCTOR_PORTAL_EMERGENCY_NOTIFICATIONS: (doctorId) =>
+    `/doctor-portal/${doctorId}/emergency-notifications`,
+  EMERGENCY_REQUESTS: '/emergency',
+  EMERGENCY_REQUEST_BY_ID: (id) => `/emergency/${id}`,
+  EMERGENCY_REQUEST_ACCEPT: (id) => `/emergency/${id}/accept`,
+  EMERGENCY_REQUEST_REJECT: (id) => `/emergency/${id}/reject`,
+  EMERGENCY_REQUEST_ESCALATE: (id) => `/emergency/${id}/escalate`,
+  EMERGENCY_REQUEST_READINESS: (id) => `/emergency/${id}/readiness`,
+  EMERGENCY_REQUEST_QR_ACCESS: (id) => `/emergency/${id}/qr-access`,
+  EMERGENCY_REQUEST_TRACKING: (id) => `/emergency/${id}/tracking`,
+  EMERGENCY_REQUEST_CANCEL: (id) => `/emergency/${id}/cancel`,
+  EMERGENCY_REQUEST_AUDIT: (id) => `/emergency/${id}/audit`,
+  AMBULANCES: '/ambulances',
+  AMBULANCE_BY_ID: (id) => `/ambulances/${id}`,
+  AMBULANCE_LOCATION: (id) => `/ambulances/${id}/location`,
+  AMBULANCE_ASSIGNMENTS: '/ambulances/assignments',
+  AMBULANCE_ASSIGNMENT_ACTION: (id, action) => `/ambulances/assignments/${id}/${action}`,
+  MAPS_STATUS: '/maps/status',
+  MAPS_NEARBY_PLACES: '/maps/nearby-places',
+  MAPS_PLACE_DETAILS: (placeId) => `/maps/place-details/${encodeURIComponent(placeId)}`,
+  MAPS_COMPUTE_ROUTE: '/maps/compute-route',
+  MAPS_GEOCODE: '/maps/geocode',
+  MAPS_RESOLVE_HOSPITAL: '/maps/resolve-hospital',
+};
+
+let authToken = null;
+let onUnauthorizedCallback = null;
+
+export function setAuthToken(token) {
+  authToken = token;
+}
+
+export function setUnauthorizedHandler(handler) {
+  onUnauthorizedCallback = typeof handler === 'function' ? handler : null;
+}
+
+export function getAuthToken() {
+  return authToken;
+}
+
+export function setRuntimeBackendConfig({ baseUrl, enabled } = {}) {
+  if (typeof baseUrl === 'string' && baseUrl.trim()) {
+    runtimeApiBaseUrl = baseUrl.trim().replace(/\/+$/, '');
+  }
+  if (typeof enabled === 'boolean') {
+    runtimeRemoteMode = enabled;
+  }
+}
+
+export function getEffectiveApiBaseUrl() {
+  return runtimeApiBaseUrl || API_BASE_URL;
+}
+
+export function getWebSocketUrl(wsPath) {
+  const base = getEffectiveApiBaseUrl().replace(/\/api\/v1\/?$/, '');
+  const wsBase = base.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
+  const cleanPath = wsPath.startsWith('/') ? wsPath : `/${wsPath}`;
+  const query = authToken ? `?token=${encodeURIComponent(authToken)}` : '';
+  return `${wsBase}${cleanPath}${query}`;
+}
+
+export function isRemoteEnabled() {
+  return runtimeRemoteMode;
+}
+
+export function getBackendIntegrationStatus() {
+  return {
+    dataSourceMode: isRemoteEnabled() ? 'REMOTE' : 'LOCAL',
+    apiBaseUrl: getEffectiveApiBaseUrl(),
+    backendApiConfigured: isRemoteEnabled(),
+    videoCallingConfigured: Boolean(
+      VIDEO_PROVIDER_CONFIG.configured && VIDEO_PROVIDER_CONFIG.signalingUrl
+    ),
+    paymentGatewayConfigured: Boolean(PAYMENT_GATEWAY_CONFIG.configured),
+    authConfigured: isRemoteEnabled() && Boolean(authToken),
+    missingIntegrations: [
+      !isRemoteEnabled() ? 'REST API / Database backend (DATA_SOURCE_MODE is LOCAL)' : null,
+      !VIDEO_PROVIDER_CONFIG.configured
+        ? 'Real-time WebRTC / Video SDK provider (LiveKit, Daily, or Twilio token endpoint)'
+        : null,
+      !PAYMENT_GATEWAY_CONFIG.configured
+        ? 'Payment gateway checkout & webhook verification (Stripe / Razorpay)'
+        : null,
+    ].filter(Boolean),
+  };
+}
+
+async function performJsonFetch(url, options = {}, timeoutMs = 8000) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const headers = {
+      'Content-Type': 'application/json',
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      ...(options.headers || {}),
+    };
+
+    const response = await fetch(url, {
+      ...options,
+      headers,
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => '');
+      let parsedMsg = errorText;
+      try {
+        const parsed = JSON.parse(errorText);
+        if (parsed?.error) {
+          parsedMsg = parsed.error;
+        } else if (parsed?.detail) {
+          parsedMsg = typeof parsed.detail === 'string' ? parsed.detail : JSON.stringify(parsed.detail);
+        }
+      } catch {
+        // plain text error
+      }
+      if (response.status === 401 && authToken) {
+        authToken = null;
+        if (onUnauthorizedCallback) {
+          Promise.resolve().then(() => onUnauthorizedCallback()).catch(() => {});
+        }
+      }
+      const err = new Error(parsedMsg || `API ${response.status}: ${response.statusText}`);
+      err.statusCode = response.status;
+      throw err;
+    }
+
+    if (response.status === 204) return null;
+    return response.json();
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export async function checkBackendHealth(baseUrl = getEffectiveApiBaseUrl()) {
+  try {
+    const res = await performJsonFetch(`${baseUrl}${API_ENDPOINTS.HEALTH}`, { method: 'GET' }, 3500);
+    return { reachable: Boolean(res?.status === 'ok'), info: res };
+  } catch (err) {
+    return { reachable: false, error: err.message || 'Backend unreachable' };
+  }
+}
+
+export async function backendRequest(endpoint, options = {}) {
+  return performJsonFetch(`${getEffectiveApiBaseUrl()}${endpoint}`, options, options.timeoutMs || 8000);
+}
+
+export async function apiRequest(endpoint, options = {}) {
+  if (!isRemoteEnabled()) {
+    throw new Error('Remote API mode is disabled; using local storage service.');
+  }
+  return performJsonFetch(`${getEffectiveApiBaseUrl()}${endpoint}`, options, options.timeoutMs || 8000);
+}
