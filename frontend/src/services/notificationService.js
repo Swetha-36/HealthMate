@@ -1,5 +1,11 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import {
+  API_ENDPOINTS,
+  apiRequest,
+  getAuthToken,
+  isRemoteEnabled,
+} from './apiClient';
 import { createEntityId, STORAGE_KEYS, storageService } from './storageService';
 import {
   addDays,
@@ -404,6 +410,10 @@ export const notificationService = {
   // --- In-app Notification Center storage ---
 
   async getNotifications() {
+    if (isRemoteEnabled() && getAuthToken()) {
+      const res = await apiRequest(API_ENDPOINTS.NOTIFICATIONS);
+      return Array.isArray(res) ? res : res?.notifications || [];
+    }
     const list = await storageService.getItem(STORAGE_KEYS.NOTIFICATIONS, []);
     return Array.isArray(list)
       ? [...list].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
@@ -434,6 +444,10 @@ export const notificationService = {
   },
 
   async markAsRead(notificationId) {
+    if (isRemoteEnabled() && getAuthToken()) {
+      await apiRequest(API_ENDPOINTS.NOTIFICATIONS_READ(notificationId), { method: 'PUT' });
+      return this.getNotifications();
+    }
     const list = await this.getNotifications();
     const updated = list.map((n) => (n.id === notificationId ? { ...n, read: true } : n));
     await storageService.setItem(STORAGE_KEYS.NOTIFICATIONS, updated);
@@ -441,6 +455,10 @@ export const notificationService = {
   },
 
   async markAllAsRead() {
+    if (isRemoteEnabled() && getAuthToken()) {
+      await apiRequest(API_ENDPOINTS.NOTIFICATIONS_READ_ALL, { method: 'POST' });
+      return this.getNotifications();
+    }
     const list = await this.getNotifications();
     const updated = list.map((n) => ({ ...n, read: true }));
     await storageService.setItem(STORAGE_KEYS.NOTIFICATIONS, updated);

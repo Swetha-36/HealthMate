@@ -1,7 +1,7 @@
 """Emergency SOS management, hospital dispatch, escalation, and scoped QR access."""
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -93,7 +93,12 @@ async def trigger_sos_compat(
 
 @router.get("/emergency")
 @router.get("/emergency-requests")
-def list_emergency_requests(user: AuthPrincipal = Depends(get_current_user), db: Session = Depends(get_db)):
+def list_emergency_requests(
+    limit: int = Query(default=30, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    user: AuthPrincipal = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     query = db.query(EmergencyRequest)
     if user.role == UserRole.PATIENT:
         query = query.filter(EmergencyRequest.patient_id == (user.linked_patient_id or user.sub))
@@ -102,11 +107,13 @@ def list_emergency_requests(user: AuthPrincipal = Depends(get_current_user), db:
     elif user.role == UserRole.AMBULANCE_STAFF and user.linked_ambulance_id:
         query = query.filter(EmergencyRequest.assigned_ambulance_id == user.linked_ambulance_id)
 
-    rows = query.order_by(EmergencyRequest.created_at.desc()).limit(30).all()
+    total = query.count()
+    rows = query.order_by(EmergencyRequest.created_at.desc()).offset(offset).limit(limit).all()
     return {
         "emergencyRequests": [
             sanitize_emergency_for_role(db, r, user, include_decrypted_medical=True) for r in rows
-        ]
+        ],
+        "pagination": {"limit": limit, "offset": offset, "total": total},
     }
 
 
@@ -199,6 +206,16 @@ async def accept_emergency_request(
         amb = db.get(Ambulance, payload.ambulanceId)
         if not amb:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Selected ambulance not found.")
+        if amb.hospital_id and sos.assigned_hospital_id and amb.hospital_id != sos.assigned_hospital_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Forbidden: Ambulance belongs to a different hospital.",
+            )
+        if amb.availability_status in {"Dispatched", "On Trip"} and sos.assigned_ambulance_id != amb.id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Selected ambulance is already active on another dispatch.",
+            )
         sos.assigned_ambulance_id = amb.id
         next_status = "AMBULANCE_ASSIGNED"
         amb.availability_status = "Dispatched"

@@ -13,7 +13,7 @@ export const DATA_SOURCE_MODE =
     : 'LOCAL'; // 'LOCAL' | 'REMOTE'
 export const API_BASE_URL =
   (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_BASE_URL) ||
-  'http://localhost:4000/api/v1';
+  'http://localhost:8000/api/v1';
 
 let runtimeApiBaseUrl = API_BASE_URL;
 let runtimeRemoteMode = DATA_SOURCE_MODE === 'REMOTE';
@@ -33,11 +33,19 @@ export const PAYMENT_GATEWAY_CONFIG = {
 export const API_ENDPOINTS = {
   PROFILE: '/patients/me',
   MEDICINES: '/medicines',
-  MEDICINE_INTAKES: '/medicine-intakes',
+  MEDICINE_DETAIL: (id) => `/medicines/${id}`,
+  MEDICINE_DISCONTINUE: (id) => `/medicines/${id}/discontinue`,
+  MEDICINE_DOSES: (id) => `/medicines/${id}/doses`,
+  MEDICINE_ADHERENCE: '/medicines/adherence',
+  MEDICINE_INTAKES: '/medicines/adherence',
   DOCUMENTS: '/medical-documents',
+  DOCUMENT_UPLOAD: '/medical-documents/upload',
+  DOCUMENT_DETAIL: (id) => `/medical-documents/${id}`,
+  DOCUMENT_DOWNLOAD: (id) => `/medical-documents/${id}/download`,
   APPOINTMENTS: '/appointments',
   APPOINTMENT_RESCHEDULE: (id) => `/appointments/${id}/reschedule`,
   APPOINTMENT_CANCEL: (id) => `/appointments/${id}/cancel`,
+  APPOINTMENT_COMPLETE: (id) => `/appointments/${id}/complete`,
   DOCTORS: '/doctors',
   DOCTOR_SEARCH: '/doctors/search',
   DOCTOR_DETAIL: (id) => `/doctors/${id}`,
@@ -46,15 +54,21 @@ export const API_ENDPOINTS = {
   SPECIALIZATIONS: '/specializations',
   PAYMENTS: '/payments',
   VIDEO_SESSIONS: '/video-consultations',
+  VIDEO_SESSION_END: (id) => `/video-consultations/${id}/end`,
   VIDEO_SESSION_BY_APPT: (appointmentId) => `/video-consultations/appointment/${appointmentId}`,
   DOCTOR_PORTAL_APPOINTMENTS: (doctorId) => `/doctor-portal/${doctorId}/appointments`,
+  DOCTOR_PORTAL_PATIENT: (doctorId, patientId) => `/doctor-portal/${doctorId}/patients/${patientId}`,
   AUTH_SESSION: '/auth/session',
   NOTIFICATIONS: '/notifications',
+  NOTIFICATIONS_READ: (id) => `/notifications/${id}/read`,
   NOTIFICATIONS_READ_ALL: '/notifications/read-all',
+  NOTIFICATIONS_PREFERENCES: '/notifications/preferences',
   EMERGENCY_CONSENT: '/patients/me/emergency-consent',
   FAMILY: '/family',
   FAMILY_MEMBERS: '/family/members',
   FAMILY_MEMBER_DETAIL: (id) => `/family/members/${id}`,
+  FAMILY_PERMISSIONS: (id) => `/family/permissions/${id}`,
+  FAMILY_ALERTS: '/family/alerts',
   PATIENT_PROFILES: '/patients',
   PATIENT_PROFILE_BY_ID: (id) => `/patients/${id}`,
   PATIENT_ACCESS_PERMISSIONS: (patientId) => `/patients/${patientId}/access-permissions`,
@@ -63,6 +77,9 @@ export const API_ENDPOINTS = {
   AUTH_LOGIN: '/auth/login',
   AUTH_REGISTER: '/auth/register',
   AUTH_ME: '/auth/me',
+  AUTH_LOGOUT: '/auth/logout',
+  AUTH_PASSWORD_RESET_REQUEST: '/auth/password-reset/request',
+  AUTH_PASSWORD_RESET_CONFIRM: '/auth/password-reset/confirm',
   HOSPITALS_NEARBY: '/hospitals/nearby',
   HOSPITAL_DETAIL: (id) => `/hospitals/${id}`,
   HOSPITAL_PHOTOS: (id) => `/hospitals/${id}/photos`,
@@ -99,9 +116,14 @@ export const API_ENDPOINTS = {
 };
 
 let authToken = null;
+let onUnauthorizedCallback = null;
 
 export function setAuthToken(token) {
   authToken = token;
+}
+
+export function setUnauthorizedHandler(handler) {
+  onUnauthorizedCallback = typeof handler === 'function' ? handler : null;
 }
 
 export function getAuthToken() {
@@ -183,6 +205,12 @@ async function performJsonFetch(url, options = {}, timeoutMs = 8000) {
         }
       } catch {
         // plain text error
+      }
+      if (response.status === 401 && authToken) {
+        authToken = null;
+        if (onUnauthorizedCallback) {
+          Promise.resolve().then(() => onUnauthorizedCallback()).catch(() => {});
+        }
       }
       const err = new Error(parsedMsg || `API ${response.status}: ${response.statusText}`);
       err.statusCode = response.status;

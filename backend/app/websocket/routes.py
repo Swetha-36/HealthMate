@@ -19,7 +19,7 @@ async def ws_emergency_tracking(
     db: Session = Depends(get_db),
 ):
     try:
-        user = authenticate_websocket(websocket)
+        user = authenticate_websocket(websocket, db=db)
     except PermissionError:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
@@ -66,7 +66,7 @@ async def ws_ambulance_telemetry(
     db: Session = Depends(get_db),
 ):
     try:
-        user = authenticate_websocket(websocket)
+        user = authenticate_websocket(websocket, db=db)
     except PermissionError:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
@@ -114,9 +114,10 @@ async def ws_ambulance_telemetry(
 async def ws_hospital_dispatch(
     websocket: WebSocket,
     hospital_id: str,
+    db: Session = Depends(get_db),
 ):
     try:
-        user = authenticate_websocket(websocket, allowed_roles=[UserRole.HOSPITAL_ADMIN])
+        user = authenticate_websocket(websocket, allowed_roles=[UserRole.HOSPITAL_ADMIN], db=db)
     except PermissionError:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return

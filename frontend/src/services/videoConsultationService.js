@@ -2,6 +2,7 @@ import {
   API_ENDPOINTS,
   VIDEO_PROVIDER_CONFIG,
   apiRequest,
+  getAuthToken,
   isRemoteEnabled,
 } from './apiClient';
 import { STORAGE_KEYS, createEntityId, storageService } from './storageService';
@@ -33,8 +34,9 @@ export const videoConsultationService = {
   },
 
   async getAllSessions() {
-    if (isRemoteEnabled()) {
-      return apiRequest(API_ENDPOINTS.VIDEO_SESSIONS);
+    if (isRemoteEnabled() && getAuthToken()) {
+      const res = await apiRequest(API_ENDPOINTS.VIDEO_SESSIONS);
+      return Array.isArray(res) ? res : res?.sessions || [];
     }
     const list = await storageService.getItem(STORAGE_KEYS.VIDEO_SESSIONS, []);
     return Array.isArray(list) ? list : [];
@@ -50,10 +52,12 @@ export const videoConsultationService = {
       throw new Error('Unauthorized access to this video consultation session.');
     }
 
-    if (isRemoteEnabled()) {
-      return apiRequest(API_ENDPOINTS.VIDEO_SESSION_BY_APPT(appointment.id), {
+    if (isRemoteEnabled() && getAuthToken()) {
+      const res = await apiRequest(API_ENDPOINTS.VIDEO_SESSIONS, {
         method: 'POST',
+        body: JSON.stringify({ appointmentId: appointment.id }),
       });
+      return res?.session || res;
     }
 
     const sessions = await this.getAllSessions();
@@ -135,6 +139,13 @@ export const videoConsultationService = {
   },
 
   async endSession(sessionId) {
+    if (isRemoteEnabled() && getAuthToken()) {
+      const res = await apiRequest(API_ENDPOINTS.VIDEO_SESSION_END(sessionId), {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      return res?.session || res;
+    }
     return this.updateSession(sessionId, {
       connectionStatus: 'ended',
       endedAt: new Date().toISOString(),

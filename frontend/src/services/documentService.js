@@ -1,5 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system';
-import { API_ENDPOINTS, apiRequest, isRemoteEnabled } from './apiClient';
+import { API_ENDPOINTS, apiRequest, getAuthToken, isRemoteEnabled } from './apiClient';
 import { createEntityId, STORAGE_KEYS, storageService } from './storageService';
 import { notificationService } from './notificationService';
 
@@ -26,8 +26,9 @@ function sanitizeFileName(name) {
 
 export const documentService = {
   async getDocuments() {
-    if (isRemoteEnabled()) {
-      return apiRequest(API_ENDPOINTS.DOCUMENTS);
+    if (isRemoteEnabled() && getAuthToken()) {
+      const res = await apiRequest(API_ENDPOINTS.DOCUMENTS);
+      return Array.isArray(res) ? res : res?.documents || [];
     }
     const list = await storageService.getItem(STORAGE_KEYS.DOCUMENTS, []);
     return Array.isArray(list)
@@ -65,6 +66,23 @@ export const documentService = {
       console.warn('Using picked URI directly because local copy failed:', copyError);
     }
 
+    if (isRemoteEnabled() && getAuthToken()) {
+      const res = await apiRequest(API_ENDPOINTS.DOCUMENTS, {
+        method: 'POST',
+        body: JSON.stringify({
+          title: title.trim(),
+          category: category || 'Other Documents',
+          notes: notes.trim(),
+          hospitalOrDoctor: [doctorName.trim(), hospitalName.trim()].filter(Boolean).join(' • '),
+          fileName: originalName,
+          mimeType: fileAsset.mimeType || 'application/octet-stream',
+          sizeBytes: Number(fileAsset.size || 0),
+          fileUri: storedUri,
+        }),
+      });
+      return res?.document || res;
+    }
+
     const doc = {
       id: createEntityId('doc'),
       title: title.trim(),
@@ -96,6 +114,10 @@ export const documentService = {
   },
 
   async deleteDocument(id) {
+    if (isRemoteEnabled() && getAuthToken()) {
+      await apiRequest(API_ENDPOINTS.DOCUMENT_DETAIL(id), { method: 'DELETE' });
+      return this.getDocuments();
+    }
     const existing = await this.getDocuments();
     const target = existing.find((d) => d.id === id);
     if (!target) return existing;

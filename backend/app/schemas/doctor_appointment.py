@@ -33,3 +33,12 @@ class AppointmentReschedule(BaseModel):
 
 class AppointmentCancel(BaseModel):
     reason: str = ""
+
+
+class VideoSessionCreate(BaseModel):
+    appointmentId: str = Field(min_length=1)
+    notes: Optional[str] = Field(default=None, max_length=1000)
+
+
+class VideoSessionEnd(BaseModel):
+    notes: Optional[str] = Field(default=None, max_length=1000)

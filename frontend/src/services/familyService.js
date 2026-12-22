@@ -1,4 +1,4 @@
-import { API_ENDPOINTS, apiRequest, isRemoteEnabled } from './apiClient';
+import { API_ENDPOINTS, apiRequest, getAuthToken, isRemoteEnabled } from './apiClient';
 import { createEntityId, STORAGE_KEYS, storageService } from './storageService';
 import { medicineService } from './medicineService';
 import { notificationService } from './notificationService';
@@ -506,9 +506,25 @@ export const familyService = {
   },
 
   async getPermissionsMap() {
-    if (isRemoteEnabled()) {
-      const list = await apiRequest(API_ENDPOINTS.FAMILY);
-      return list?.permissions || {};
+    if (isRemoteEnabled() && getAuthToken()) {
+      const res = await apiRequest(API_ENDPOINTS.FAMILY_MEMBERS);
+      const list = Array.isArray(res) ? res : res?.members || [];
+      const map = {};
+      list.forEach((m) => {
+        if (m?.patientId) {
+          map[m.patientId] = {
+            ...m,
+            consentGranted: m.invitationStatus === 'Active',
+            viewProfile: Boolean(m.canViewProfile),
+            viewEmergencyCard: Boolean(m.canViewProfile),
+            viewMedicines: Boolean(m.canViewMedicines),
+            manageMedicines: Boolean(m.canManageMedicines),
+            viewAlerts: Boolean(m.canReceiveMissedDoseAlerts),
+            viewMedicalRecords: Boolean(m.canViewRecords),
+          };
+        }
+      });
+      return map;
     }
     await seedFamilyIfNeeded();
     const list = await storageService.getItem(STORAGE_KEYS.FAMILY_PERMISSIONS, []);
@@ -753,6 +769,31 @@ export const familyService = {
       throw err;
     }
 
+    if (isRemoteEnabled() && getAuthToken()) {
+      const roleUpper = String(input.role || 'CAREGIVER').toUpperCase();
+      const roleLabel = ['ADMIN', 'CAREGIVER', 'MEMBER'].includes(roleUpper) ? roleUpper : 'CAREGIVER';
+      const res = await apiRequest(API_ENDPOINTS.FAMILY_MEMBERS, {
+        method: 'POST',
+        body: JSON.stringify({
+          memberName: input.fullName.trim(),
+          relationship: input.relationship.trim(),
+          phone: input.phone || '',
+          email: input.email || undefined,
+          dateOfBirth: input.dateOfBirth || undefined,
+          bloodGroup: input.bloodGroup || undefined,
+          emergencyContact: input.emergencyContactPhone || undefined,
+          roleLabel,
+          canViewProfile: initialPermissions.viewProfile !== undefined ? Boolean(initialPermissions.viewProfile) : true,
+          canViewMedicines: Boolean(initialPermissions.viewMedicines),
+          canManageMedicines: Boolean(initialPermissions.manageMedicines),
+          canViewRecords: Boolean(initialPermissions.viewMedicalRecords),
+          canManageAppointments: Boolean(initialPermissions.manageMedicines),
+          canReceiveMissedDoseAlerts: Boolean(initialPermissions.viewAlerts),
+        }),
+      });
+      return { member: res?.member || res };
+    }
+
     await seedFamilyIfNeeded();
 
     const profiles = await storageService.getItem(STORAGE_KEYS.PATIENT_PROFILES, []);
@@ -857,6 +898,24 @@ export const familyService = {
   },
 
   async updateMemberPermissions(patientId, patch) {
+    if (isRemoteEnabled() && getAuthToken()) {
+      const map = await this.getPermissionsMap();
+      const current = map[patientId];
+      if (!current?.id) {
+        throw new Error('Family permission record not found.');
+      }
+      const res = await apiRequest(API_ENDPOINTS.FAMILY_PERMISSIONS(current.id), {
+        method: 'PUT',
+        body: JSON.stringify({
+          canViewProfile: patch.viewProfile,
+          canViewMedicines: patch.viewMedicines,
+          canManageMedicines: patch.manageMedicines,
+          canViewRecords: patch.viewMedicalRecords,
+          canReceiveMissedDoseAlerts: patch.viewAlerts,
+        }),
+      });
+      return res?.member || res;
+    }
     await seedFamilyIfNeeded();
     const perms = await storageService.getItem(STORAGE_KEYS.FAMILY_PERMISSIONS, []);
     const existing = perms.find((p) => p.patientId === patientId);
@@ -890,6 +949,10 @@ export const familyService = {
   },
 
   async removeFamilyMember(memberId) {
+    if (isRemoteEnabled() && getAuthToken()) {
+      await apiRequest(API_ENDPOINTS.FAMILY_MEMBER_DETAIL(memberId), { method: 'DELETE' });
+      return true;
+    }
     await seedFamilyIfNeeded();
     const members = await storageService.getItem(STORAGE_KEYS.FAMILY_MEMBERS, []);
     const target = members.find((m) => m.id === memberId);

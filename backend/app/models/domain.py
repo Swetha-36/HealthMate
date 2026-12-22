@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -39,6 +40,7 @@ class User(Base):
     linked_hospital_id: Mapped[Optional[str]] = mapped_column(String(64))
     linked_ambulance_id: Mapped[Optional[str]] = mapped_column(String(64))
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -76,6 +78,7 @@ class Patient(Base):
     qr_include_emergency_contact: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     qr_include_instructions: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     qr_access_token: Mapped[Optional[str]] = mapped_column(String(120))
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -98,6 +101,7 @@ class Hospital(Base):
     email: Mapped[Optional[str]] = mapped_column(String(191))
     description: Mapped[Optional[str]] = mapped_column(Text)
     operating_hours: Mapped[str] = mapped_column(String(191), default="Open 24 Hours", nullable=False)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     is_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
     emergency_available: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
     verified_badge: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -203,6 +207,7 @@ class Doctor(Base):
     about: Mapped[Optional[str]] = mapped_column(Text)
     languages: Mapped[list] = mapped_column(JSON, default=lambda: ["English"], nullable=False)
     emergency_available: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -409,8 +414,183 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
+class RevokedToken(Base):
+    __tablename__ = "revoked_tokens"
+
+    jti: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class Medicine(Base):
+    __tablename__ = "medicines"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    patient_id: Mapped[str] = mapped_column(ForeignKey("patients.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(191), nullable=False, index=True)
+    category: Mapped[str] = mapped_column(String(80), default="General", nullable=False)
+    dosage: Mapped[str] = mapped_column(String(80), nullable=False)
+    medicine_type: Mapped[str] = mapped_column(String(40), default="Tablet", nullable=False)
+    frequency: Mapped[str] = mapped_column(String(64), default="Once daily", nullable=False)
+    scheduled_timings: Mapped[list] = mapped_column(JSON, default=lambda: ["08:00"], nullable=False)
+    start_date: Mapped[Optional[str]] = mapped_column(String(24))
+    end_date: Mapped[Optional[str]] = mapped_column(String(24))
+    food_instruction: Mapped[str] = mapped_column(String(40), default="After food", nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+    prescription_document_id: Mapped[Optional[str]] = mapped_column(String(64))
+    prescription_attachment: Mapped[Optional[dict]] = mapped_column(JSON)
+    photo_uri: Mapped[Optional[str]] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(24), default="Active", nullable=False, index=True)
+    discontinued_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("status IN ('Active', 'Discontinued')", name="medicine_valid_status"),
+    )
+
+
+class MedicineDoseLog(Base):
+    __tablename__ = "medicine_dose_logs"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    medicine_id: Mapped[str] = mapped_column(ForeignKey("medicines.id", ondelete="CASCADE"), nullable=False, index=True)
+    patient_id: Mapped[str] = mapped_column(ForeignKey("patients.id", ondelete="CASCADE"), nullable=False, index=True)
+    scheduled_date: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    scheduled_time: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    acted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    snooze_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("status IN ('Upcoming', 'Pending', 'Taken', 'Skipped', 'Snoozed', 'Missed')", name="dose_valid_status"),
+        UniqueConstraint("medicine_id", "scheduled_date", "scheduled_time", name="uq_dose_log_slot"),
+    )
+
+
+class MedicalDocument(Base):
+    __tablename__ = "medical_documents"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    patient_id: Mapped[str] = mapped_column(ForeignKey("patients.id", ondelete="CASCADE"), nullable=False, index=True)
+    appointment_id: Mapped[Optional[str]] = mapped_column(ForeignKey("appointments.id", ondelete="SET NULL"))
+    hospital_id: Mapped[Optional[str]] = mapped_column(ForeignKey("hospitals.id", ondelete="SET NULL"))
+    uploaded_by_user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    title: Mapped[str] = mapped_column(String(191), nullable=False)
+    category: Mapped[str] = mapped_column(String(64), default="Other Documents", nullable=False, index=True)
+    document_date: Mapped[Optional[str]] = mapped_column(String(24))
+    hospital_or_doctor: Mapped[Optional[str]] = mapped_column(String(191))
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(120), default="application/octet-stream", nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    storage_key: Mapped[Optional[str]] = mapped_column(String(255))
+    file_uri: Mapped[Optional[str]] = mapped_column(Text)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class FamilyAccessPermission(Base):
+    __tablename__ = "family_access_permissions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    family_group_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    patient_id: Mapped[str] = mapped_column(ForeignKey("patients.id", ondelete="CASCADE"), nullable=False, index=True)
+    caregiver_user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    member_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    relationship: Mapped[str] = mapped_column(String(64), default="Family", nullable=False)
+    phone: Mapped[Optional[str]] = mapped_column(String(40))
+    email: Mapped[Optional[str]] = mapped_column(String(191), index=True)
+    date_of_birth: Mapped[Optional[str]] = mapped_column(String(24))
+    blood_group: Mapped[Optional[str]] = mapped_column(String(16))
+    emergency_contact: Mapped[Optional[str]] = mapped_column(String(191))
+    role_label: Mapped[str] = mapped_column(String(32), default="CAREGIVER", nullable=False)
+    invitation_status: Mapped[str] = mapped_column(String(24), default="Active", nullable=False)
+    can_view_profile: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    can_view_medicines: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    can_manage_medicines: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    can_view_records: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    can_manage_appointments: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    can_receive_missed_dose_alerts: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    granted_by_user_id: Mapped[Optional[str]] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("invitation_status IN ('Pending', 'Active', 'Revoked')", name="family_valid_status"),
+    )
+
+
+class NotificationPreference(Base):
+    __tablename__ = "notification_preferences"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    sound_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    tone: Mapped[str] = mapped_column(String(40), default="gentle_chime", nullable=False)
+    vibration_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    vibration_pattern: Mapped[str] = mapped_column(String(40), default="standard", nullable=False)
+    snooze_minutes: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    missed_dose_alerts: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    appointment_reminders: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    emergency_alerts: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    quiet_hours_start: Mapped[Optional[str]] = mapped_column(String(16))
+    quiet_hours_end: Mapped[Optional[str]] = mapped_column(String(16))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class VideoConsultationSession(Base):
+    __tablename__ = "video_consultation_sessions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    appointment_id: Mapped[str] = mapped_column(ForeignKey("appointments.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
+    doctor_id: Mapped[str] = mapped_column(ForeignKey("doctors.id", ondelete="CASCADE"), nullable=False, index=True)
+    patient_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    provider: Mapped[str] = mapped_column(String(64), default="unconfigured", nullable=False)
+    room_reference: Mapped[str] = mapped_column(String(120), nullable=False)
+    provider_configured: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="ProviderUnconfigured", nullable=False)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('Scheduled', 'Ready', 'Active', 'Ended', 'ProviderUnconfigured')",
+            name="video_valid_status",
+        ),
+    )
+
+
 Index("ix_amb_locations_amb_time", AmbulanceLocation.ambulance_id, AmbulanceLocation.recorded_at)
 Index("ix_appointments_doc_date_time", Appointment.doctor_id, Appointment.appointment_date, Appointment.appointment_time)
+Index(
+    "uq_appointments_active_doctor_slot",
+    Appointment.doctor_id,
+    Appointment.appointment_date,
+    Appointment.appointment_time,
+    unique=True,
+    sqlite_where=text("status != 'Cancelled'"),
+    postgresql_where=text("status != 'Cancelled'"),
+)
 Index("ix_hospitals_location_gist", Hospital.location, postgresql_using="gist")
 Index("ix_ambulances_location_gist", Ambulance.current_location, postgresql_using="gist")
 Index("ix_emergency_requests_location_gist", EmergencyRequest.location, postgresql_using="gist")

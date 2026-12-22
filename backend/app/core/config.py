@@ -1,7 +1,7 @@
 """Environment-driven application configuration."""
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     app_name: str = Field(default="HealthMate API", alias="APP_NAME")
     api_v1_prefix: str = Field(default="/api/v1", alias="API_V1_PREFIX")
     port: int = Field(default=8000, alias="PORT")
+    cors_origins: str = Field(
+        default="http://localhost:8081,http://127.0.0.1:8081,http://localhost:19006,http://127.0.0.1:19006",
+        alias="CORS_ORIGINS",
+    )
 
     database_url: str = Field(
         default="postgresql+psycopg://healthmate_user:healthmate_dev_pass@localhost:5432/healthmate",
@@ -36,6 +40,10 @@ class Settings(BaseSettings):
         default="dev-only-ephemeral-healthmate-aes256-key",
         alias="ENCRYPTION_KEY",
     )
+
+    upload_dir: str = Field(default="uploads/medical_documents", alias="UPLOAD_DIR")
+    max_upload_bytes: int = Field(default=10 * 1024 * 1024, alias="MAX_UPLOAD_BYTES")
+    default_page_limit: int = Field(default=50, alias="DEFAULT_PAGE_LIMIT")
 
     google_maps_api_key: str = Field(default="", alias="GOOGLE_MAPS_API_KEY")
     google_places_base_url: str = Field(
@@ -60,10 +68,40 @@ class Settings(BaseSettings):
     rate_limit_sos: str = Field(default="15/minute", alias="RATE_LIMIT_SOS")
     dev_seed_password: str = Field(default="DemoCare@2026", alias="HEALTHMATE_DEV_SEED_PASSWORD")
 
+    # Optional outbound email (SMTP), push (Firebase FCM), and AI assistant (Gemini)
+    smtp_host: str = Field(default="", alias="SMTP_HOST")
+    smtp_port: int = Field(default=587, alias="SMTP_PORT")
+    smtp_user: str = Field(default="", alias="SMTP_USER")
+    smtp_password: str = Field(default="", alias="SMTP_PASSWORD")
+    smtp_from_email: str = Field(default="", alias="SMTP_FROM_EMAIL")
+    smtp_use_tls: bool = Field(default=True, alias="SMTP_USE_TLS")
+
+    firebase_project_id: str = Field(default="", alias="FIREBASE_PROJECT_ID")
+    firebase_credentials_json: str = Field(default="", alias="FIREBASE_CREDENTIALS_JSON")
+
+    gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
+    gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
+
     @field_validator("environment")
     @classmethod
     def validate_prod_secrets(cls, value: str) -> str:
         return value.strip().lower()
+
+    def cors_origin_list(self) -> List[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    def integration_status(self) -> dict[str, bool]:
+        redis_ok = bool((self.redis_url or "").strip())
+        return {
+            "googleMapsConfigured": bool((self.google_maps_api_key or "").strip()),
+            "redisConfigured": redis_ok,
+            "celeryEnabled": bool(self.celery_enabled and redis_ok),
+            "smtpConfigured": bool((self.smtp_host or "").strip() and (self.smtp_from_email or "").strip()),
+            "firebaseConfigured": bool(
+                (self.firebase_project_id or "").strip() and (self.firebase_credentials_json or "").strip()
+            ),
+            "geminiConfigured": bool((self.gemini_api_key or "").strip()),
+        }
 
     def assert_production_ready(self) -> None:
         if self.environment == "production":
@@ -71,6 +109,8 @@ class Settings(BaseSettings):
                 raise RuntimeError("JWT_SECRET_KEY must be set (>= 32 chars) in production.")
             if "dev-only" in self.encryption_key or "change-me" in self.encryption_key or len(self.encryption_key) < 24:
                 raise RuntimeError("ENCRYPTION_KEY must be securely configured in production.")
+            if "*" in self.cors_origin_list():
+                raise RuntimeError("Wildcard CORS_ORIGINS is not permitted in production.")
 
 
 @lru_cache

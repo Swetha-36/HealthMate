@@ -13,6 +13,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Check, Eye, EyeOff, Lock, Mail, Sparkles, User } from 'lucide-react-native';
 import { DEMO_CREDENTIALS } from '../../constants/demoData';
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
+import { isRemoteEnabled } from '../../services/apiClient';
+import { authSessionService } from '../../services/authSessionService';
 import Button from '../../components/common/Button';
 import InputField from '../../components/common/InputField';
 import Card from '../../components/common/Card';
@@ -58,7 +60,7 @@ export default function SignUpScreen({ navigation }) {
     setErrors((current) => ({ ...current, [key]: undefined }));
   };
 
-  const onCreate = () => {
+  const onCreate = async () => {
     const result = validateSignUp({
       fullName,
       email,
@@ -70,6 +72,23 @@ export default function SignUpScreen({ navigation }) {
     if (!result.isValid) return;
 
     setSubmitting(true);
+    if (isRemoteEnabled()) {
+      try {
+        await authSessionService.registerWithBackend({
+          fullName: fullName.trim(),
+          email: email.trim(),
+          password,
+          role: 'PATIENT',
+        });
+        setSubmitting(false);
+        navigation.navigate('PatientDetails', { fullName: fullName.trim(), email: email.trim() });
+      } catch (err) {
+        setSubmitting(false);
+        setErrors((prev) => ({ ...prev, email: err.message || 'Registration failed.' }));
+      }
+      return;
+    }
+
     submitTimer.current = setTimeout(() => {
       setSubmitting(false);
       navigation.navigate('PatientDetails', { fullName: fullName.trim() });

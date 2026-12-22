@@ -1,8 +1,14 @@
-import { API_ENDPOINTS, apiRequest, isRemoteEnabled } from './apiClient';
+import {
+  API_ENDPOINTS,
+  apiRequest,
+  getAuthToken,
+  isRemoteEnabled,
+} from './apiClient';
 import { STORAGE_KEYS, storageService } from './storageService';
 import { calculateAge } from '../utils/dateUtils';
 import { validateProfileForm } from '../utils/validators';
 import { notificationService } from './notificationService';
+import { authSessionService } from './authSessionService';
 import { DEMO_CREDENTIALS } from '../constants/demoData';
 
 export const profileService = {
@@ -86,11 +92,24 @@ export const profileService = {
 
   async updateEmergencyCardSettings(patch) {
     const current = await this.getEmergencyCardSettings();
-    const next = {
+    let next = {
       ...current,
       ...patch,
       consentUpdatedAt: new Date().toISOString(),
     };
+    if (isRemoteEnabled() && getAuthToken()) {
+      const remote = await apiRequest(API_ENDPOINTS.EMERGENCY_CONSENT, {
+        method: 'PUT',
+        body: JSON.stringify({
+          consentGranted: next.consentGranted,
+          includeAllergiesAndConditions: next.includeAllergiesAndConditions,
+          includeEmergencyContact: next.includeEmergencyContact,
+          includeInstructions: next.includeInstructions,
+          rotateToken: Boolean(patch?.rotateToken),
+        }),
+      });
+      next = { ...next, ...(remote || {}) };
+    }
     await storageService.setItem(STORAGE_KEYS.EMERGENCY_CARD, next);
     return next;
   },
@@ -142,6 +161,24 @@ export const profileService = {
       throw new Error('Please enter both email and password.');
     }
 
+    if (isRemoteEnabled()) {
+      const remoteSession = await authSessionService.loginWithBackend({
+        email: normalizedEmail,
+        password: trimmedPass,
+      });
+      const session = {
+        signedIn: true,
+        isDemo: false,
+        email: normalizedEmail,
+        rememberMe,
+        role: remoteSession.role,
+        userId: remoteSession.userId,
+        signedInAt: new Date().toISOString(),
+      };
+      await storageService.setItem(STORAGE_KEYS.SESSION, session);
+      return session;
+    }
+
     const isDemoMatch =
       normalizedEmail === DEMO_CREDENTIALS.email.toLowerCase() &&
       trimmedPass === DEMO_CREDENTIALS.password;
@@ -164,9 +201,12 @@ export const profileService = {
   },
 
   async signOut() {
+    if (isRemoteEnabled()) {
+      await authSessionService.logoutFromBackend();
+    }
     const next = {
       signedIn: false,
-      isDemo: true,
+      isDemo: !isRemoteEnabled(),
       email: DEMO_CREDENTIALS.email,
       rememberMe: true,
       signedOutAt: new Date().toISOString(),
