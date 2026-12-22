@@ -20,7 +20,16 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     bind = op.get_bind()
     if bind.dialect.name == "postgresql":
-        op.execute("CREATE EXTENSION IF NOT EXISTS postgis")
+        op.execute(
+            "DO $$ BEGIN "
+            "IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'extensions') THEN "
+            "  CREATE EXTENSION IF NOT EXISTS postgis WITH SCHEMA extensions; "
+            "ELSE "
+            "  CREATE EXTENSION IF NOT EXISTS postgis; "
+            "END IF; "
+            "END $$;"
+        )
+        op.execute("SET search_path TO public, extensions")
     Base.metadata.create_all(bind=bind)
 
 
