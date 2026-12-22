@@ -1,4 +1,4 @@
-import { API_ENDPOINTS, apiRequest, isRemoteEnabled } from './apiClient';
+import { API_ENDPOINTS, apiRequest, getAuthToken, isRemoteEnabled } from './apiClient';
 import { createEntityId, STORAGE_KEYS, storageService } from './storageService';
 import { notificationService } from './notificationService';
 import { medicineReminderService } from './medicineReminderService';
@@ -37,8 +37,9 @@ function timeToMinutes(timeStr) {
 
 export const medicineService = {
   async getAllMedicines() {
-    if (isRemoteEnabled()) {
-      return apiRequest(API_ENDPOINTS.MEDICINES);
+    if (isRemoteEnabled() && getAuthToken()) {
+      const res = await apiRequest(API_ENDPOINTS.MEDICINES);
+      return Array.isArray(res) ? res : res?.medicines || [];
     }
     const list = await storageService.getItem(STORAGE_KEYS.MEDICINES, []);
     if (!Array.isArray(list)) return [];
@@ -90,6 +91,29 @@ export const medicineService = {
       throw err;
     }
 
+    if (isRemoteEnabled() && getAuthToken()) {
+      const res = await apiRequest(API_ENDPOINTS.MEDICINES, {
+        method: 'POST',
+        body: JSON.stringify({
+          patientId: input.patientId && input.patientId !== 'patient_primary' ? input.patientId : undefined,
+          name: input.name.trim(),
+          category: input.category || 'Other',
+          dosage: input.dosage.trim(),
+          type: input.type,
+          frequency: input.frequency || 'Once daily',
+          timings: normalizeTimings(input.timings),
+          startDate: input.startDate.trim(),
+          endDate: input.endDate ? input.endDate.trim() : '',
+          foodInstruction: input.foodInstruction || 'No instruction',
+          instructions: (input.instructions || '').trim(),
+          prescriptionAttachment: input.prescriptionAttachment || null,
+        }),
+      });
+      const created = res?.medicine || res;
+      const scheduling = await notificationService.scheduleMedicineRemindersDetailed(created);
+      return { ...created, _schedulingResult: scheduling };
+    }
+
     const now = new Date().toISOString();
     const medicine = {
       id: createEntityId('med'),
@@ -131,6 +155,35 @@ export const medicineService = {
     const existingAll = await this.getAllMedicines();
     const current = existingAll.find((m) => m.id === id);
     if (!current) throw new Error('Medicine not found');
+
+    if (isRemoteEnabled() && getAuthToken()) {
+      await notificationService.cancelMedicineNotifications(id, current.notificationIds);
+      const res = await apiRequest(API_ENDPOINTS.MEDICINE_DETAIL(id), {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: input.name.trim(),
+          category: input.category || current.category,
+          dosage: input.dosage.trim(),
+          type: input.type,
+          frequency: input.frequency || current.frequency,
+          timings: normalizeTimings(input.timings),
+          startDate: input.startDate.trim(),
+          endDate: input.endDate ? input.endDate.trim() : '',
+          foodInstruction: input.foodInstruction || 'No instruction',
+          instructions: (input.instructions || '').trim(),
+          prescriptionAttachment:
+            input.prescriptionAttachment !== undefined
+              ? input.prescriptionAttachment
+              : current.prescriptionAttachment,
+        }),
+      });
+      const updatedRemote = res?.medicine || res;
+      const scheduling =
+        updatedRemote.status === 'Active'
+          ? await notificationService.scheduleMedicineRemindersDetailed(updatedRemote)
+          : { notificationIds: [], scheduledCount: 0, permissionGranted: true, reason: 'Discontinued' };
+      return { ...updatedRemote, _schedulingResult: scheduling };
+    }
 
     const targetPatientId = input.patientId || current.patientId || 'patient_primary';
     const normalizedName = input.name.trim().toLowerCase();
@@ -196,6 +249,12 @@ export const medicineService = {
   },
 
   async discontinueMedicine(id) {
+    if (isRemoteEnabled() && getAuthToken()) {
+      await notificationService.cancelMedicineNotifications(id);
+      await medicineReminderService.removePendingRemindersForMedicine(id);
+      const res = await apiRequest(API_ENDPOINTS.MEDICINE_DISCONTINUE(id), { method: 'POST' });
+      return res?.medicine || res;
+    }
     const existing = await this.getAllMedicines();
     const current = existing.find((m) => m.id === id);
     if (!current) throw new Error('Medicine not found');
@@ -239,6 +298,12 @@ export const medicineService = {
   },
 
   async deleteMedicine(id) {
+    if (isRemoteEnabled() && getAuthToken()) {
+      await notificationService.cancelMedicineNotifications(id);
+      await medicineReminderService.removePendingRemindersForMedicine(id);
+      await apiRequest(API_ENDPOINTS.MEDICINE_DETAIL(id), { method: 'DELETE' });
+      return this.getAllMedicines();
+    }
     const existing = await this.getAllMedicines();
     const current = existing.find((m) => m.id === id);
     if (!current) throw new Error('Medicine not found');
@@ -254,8 +319,10 @@ export const medicineService = {
   // --- Intake History & Scheduling ---
 
   async getIntakeRecords({ patientId = null } = {}) {
-    if (isRemoteEnabled()) {
-      return apiRequest(API_ENDPOINTS.MEDICINE_INTAKES);
+    if (isRemoteEnabled() && getAuthToken()) {
+      const qs = patientId && patientId !== 'patient_primary' && patientId !== 'ALL' ? `?patientId=${encodeURIComponent(patientId)}` : '';
+      const res = await apiRequest(`${API_ENDPOINTS.MEDICINE_ADHERENCE}${qs}`);
+      return Array.isArray(res) ? res : res?.logs || [];
     }
     const list = await storageService.getItem(STORAGE_KEYS.INTAKES, []);
     const normalized = Array.isArray(list)
@@ -357,6 +424,20 @@ export const medicineService = {
     const validStatuses = ['Scheduled', 'Taken', 'Skipped', 'Missed', 'Unconfirmed'];
     if (!validStatuses.includes(status)) {
       throw new Error(`Invalid intake status: ${status}`);
+    }
+
+    if (isRemoteEnabled() && getAuthToken()) {
+      const apiStatus = status === 'Scheduled' ? 'Upcoming' : status === 'Unconfirmed' ? 'Pending' : status;
+      const res = await apiRequest(API_ENDPOINTS.MEDICINE_DOSES(medicineId), {
+        method: 'POST',
+        body: JSON.stringify({
+          date,
+          scheduledTime,
+          status: apiStatus,
+          notes: note,
+        }),
+      });
+      return res?.dose || res;
     }
 
     const med = patientId ? null : await this.getMedicineById(medicineId);

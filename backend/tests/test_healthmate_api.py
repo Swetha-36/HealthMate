@@ -60,8 +60,15 @@ def test_health_docs_and_idempotent_seeding(client):
     tc, SessionMaker = client
     res = tc.get("/api/v1/health")
     assert res.status_code == 200
-    assert res.json()["status"] == "ok"
-    assert res.json()["backend"] == "python-fastapi"
+    hjson = res.json()
+    assert hjson["status"] == "ok"
+    assert hjson["backend"] == "python-fastapi"
+    assert "integrations" in hjson
+    assert hjson["integrations"]["googleMapsConfigured"] is False
+    assert hjson["integrations"]["redisConfigured"] is False
+    assert hjson["integrations"]["smtpConfigured"] is False
+    assert hjson["integrations"]["firebaseConfigured"] is False
+    assert hjson["integrations"]["geminiConfigured"] is False
 
     docs = tc.get("/openapi.json")
     assert docs.status_code == 200
@@ -492,3 +499,245 @@ def test_sos_encryption_qr_escalation_and_websocket_tracking(client):
     assert esc.status_code == 200
     assert esc.json()["emergencyRequest"]["assignedHospitalId"] == "hosp_vitalis"
     assert esc.json()["emergencyRequest"]["status"] == "HOSPITAL_NOTIFIED"
+
+
+def test_auth_logout_password_reset_and_doctor_patient_rbac(client: tuple[TestClient, sessionmaker]):
+    tc, _SessionMaker = client
+    seed_pw = get_settings().dev_seed_password
+
+    # Register new patient & test logout revocation
+    reg = tc.post(
+        "/api/v1/auth/register",
+        json={"email": "reset.patient@mediconnect.local", "password": "InitialPass123", "fullName": "Reset Tester", "role": "PATIENT"},
+    )
+    assert reg.status_code == 201
+    token1 = reg.json()["token"]
+    assert tc.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token1}"}).status_code == 200
+
+    out = tc.post("/api/v1/auth/logout", headers={"Authorization": f"Bearer {token1}"})
+    assert out.status_code == 200
+    # Revoked token is immediately rejected
+    assert tc.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token1}"}).status_code == 401
+
+    # Password reset flow
+    rst_req = tc.post("/api/v1/auth/password-reset/request", json={"email": "reset.patient@mediconnect.local"})
+    assert rst_req.status_code == 200
+    raw_token = rst_req.json().get("resetToken")
+    assert raw_token
+
+    rst_conf = tc.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={"email": "reset.patient@mediconnect.local", "resetToken": raw_token, "newPassword": "UpdatedPass456"},
+    )
+    assert rst_conf.status_code == 200
+    # Old password fails, new password works, token cannot be reused
+    assert tc.post("/api/v1/auth/login", json={"email": "reset.patient@mediconnect.local", "password": "InitialPass123"}).status_code == 401
+    new_login = tc.post("/api/v1/auth/login", json={"email": "reset.patient@mediconnect.local", "password": "UpdatedPass456"})
+    assert new_login.status_code == 200
+    pat_token = new_login.json()["token"]
+    pat_id = new_login.json()["user"]["linkedPatientId"]
+    assert tc.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={"email": "reset.patient@mediconnect.local", "resetToken": raw_token, "newPassword": "ReusedFail789"},
+    ).status_code == 400
+
+    # Doctor registration auto-provisions linked_doctor_id
+    doc_reg = tc.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "new.doc@mediconnect.local",
+            "password": seed_pw,
+            "fullName": "Dr. Priya Nair",
+            "role": "DOCTOR",
+            "specialization": "Neurology",
+        },
+    )
+    assert doc_reg.status_code == 201
+    doc_token = doc_reg.json()["token"]
+    doc_id = doc_reg.json()["user"]["linkedDoctorId"]
+    assert doc_id
+
+    # Doctor cannot view unrelated patient clinical summary
+    denied_summary = tc.get(
+        f"/api/v1/doctor-portal/{doc_id}/patients/{pat_id}",
+        headers={"Authorization": f"Bearer {doc_token}"},
+    )
+    assert denied_summary.status_code == 403
+
+    # Patient books appointment -> doctor now gains scoped clinical read access
+    booked = tc.post(
+        "/api/v1/appointments",
+        headers={"Authorization": f"Bearer {pat_token}"},
+        json={"doctorId": doc_id, "date": "2027-03-15", "time": "10:30", "consultationType": "Video"},
+    )
+    assert booked.status_code == 201
+    allowed_summary = tc.get(
+        f"/api/v1/doctor-portal/{doc_id}/patients/{pat_id}",
+        headers={"Authorization": f"Bearer {doc_token}"},
+    )
+    assert allowed_summary.status_code == 200
+    assert allowed_summary.json()["patient"]["id"] == pat_id
+
+
+def test_medicines_documents_family_permissions_and_preferences(client: tuple[TestClient, sessionmaker], tmp_path: Path):
+    tc, _SessionMaker = client
+    seed_pw = get_settings().dev_seed_password
+    eleanor_login = tc.post("/api/v1/auth/login", json={"email": "eleanor.vance@mediconnect.demo", "password": seed_pw})
+    token = eleanor_login.json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Medicines CRUD + duplicate check + dose logging
+    med_res = tc.post(
+        "/api/v1/medicines",
+        headers=headers,
+        json={"name": "Metformin", "dosage": "500 mg", "type": "Tablet", "timings": ["08:00", "20:00"]},
+    )
+    assert med_res.status_code == 201
+    med_id = med_res.json()["medicine"]["id"]
+    assert "X-Request-ID" in med_res.headers
+
+    dup = tc.post(
+        "/api/v1/medicines",
+        headers=headers,
+        json={"name": "metformin", "dosage": "500 MG", "type": "Tablet"},
+    )
+    assert dup.status_code == 409
+
+    dose_taken = tc.post(
+        f"/api/v1/medicines/{med_id}/doses",
+        headers=headers,
+        json={"date": "2026-12-22", "scheduledTime": "08:00", "status": "Taken"},
+    )
+    assert dose_taken.status_code == 201
+    dose_skipped = tc.post(
+        f"/api/v1/medicines/{med_id}/doses",
+        headers=headers,
+        json={"date": "2026-12-22", "scheduledTime": "20:00", "status": "Skipped"},
+    )
+    assert dose_skipped.status_code == 201
+
+    adh = tc.get("/api/v1/medicines/adherence", headers=headers)
+    assert adh.status_code == 200
+    assert adh.json()["summary"]["taken"] == 1
+    assert adh.json()["summary"]["skipped"] == 1
+    assert adh.json()["summary"]["adherencePercent"] == 50.0
+
+    # Discontinue medicine
+    assert tc.post(f"/api/v1/medicines/{med_id}/discontinue", headers=headers).json()["medicine"]["status"] == "Discontinued"
+
+    # Medical document upload & download (with bad extension rejected)
+    bad_upload = tc.post(
+        "/api/v1/medical-documents/upload",
+        headers=headers,
+        data={"title": "Bad Script", "category": "Other Documents"},
+        files={"file": ("malware.exe", b"MZ...", "application/octet-stream")},
+    )
+    assert bad_upload.status_code == 400
+
+    get_settings().upload_dir = str(tmp_path / "uploads")
+    good_upload = tc.post(
+        "/api/v1/medical-documents/upload",
+        headers=headers,
+        data={"title": "Lipid Panel Lab Report", "category": "Blood Tests"},
+        files={"file": ("lipid_panel.pdf", b"%PDF-1.4 sample bytes", "application/pdf")},
+    )
+    assert good_upload.status_code == 201
+    doc_id = good_upload.json()["document"]["id"]
+    dl = tc.get(f"/api/v1/medical-documents/{doc_id}/download", headers=headers)
+    assert dl.status_code == 200
+    assert b"%PDF-1.4" in dl.content
+
+    # Family non-transitive explicit permissions enforcement
+    fam_add = tc.post(
+        "/api/v1/family/members",
+        headers=headers,
+        json={
+            "memberName": "Arthur Vance",
+            "relationship": "Spouse",
+            "roleLabel": "ADMIN",
+            "canViewProfile": True,
+            "canViewMedicines": False,
+            "canViewRecords": False,
+        },
+    )
+    assert fam_add.status_code == 201
+    fam_member = fam_add.json()["member"]
+    member_patient_id = fam_member["patientId"]
+
+    # Blocked from reading member medicines without explicit flag
+    assert tc.get(f"/api/v1/medicines?patientId={member_patient_id}", headers=headers).status_code == 403
+    # Grant canViewMedicines explicitly -> succeeds
+    upd_perm = tc.put(
+        f"/api/v1/family/permissions/{fam_member['id']}",
+        headers=headers,
+        json={"canViewMedicines": True},
+    )
+    assert upd_perm.status_code == 200
+    assert tc.get(f"/api/v1/medicines?patientId={member_patient_id}", headers=headers).status_code == 200
+
+    # Notification preferences persistence
+    prefs = tc.put(
+        "/api/v1/notifications/preferences",
+        headers=headers,
+        json={"snoozeMinutes": 30, "tone": "clinical_bell"},
+    )
+    assert prefs.status_code == 200
+    assert prefs.json()["preferences"]["snoozeMinutes"] == 30
+
+
+def test_doctor_search_availability_slot_concurrency_and_video(client: tuple[TestClient, sessionmaker]):
+    tc, _SessionMaker = client
+    seed_pw = get_settings().dev_seed_password
+    pat_token = tc.post(
+        "/api/v1/auth/login",
+        json={"email": "eleanor.vance@mediconnect.demo", "password": seed_pw},
+    ).json()["token"]
+    headers = {"Authorization": f"Bearer {pat_token}"}
+
+    # Doctor search & availability endpoints
+    search_res = tc.get("/api/v1/doctors/search?q=Helena&sortBy=rating")
+    assert search_res.status_code == 200
+    assert len(search_res.json()["doctors"]) >= 1
+    assert "pagination" in search_res.json()
+
+    avail_before = tc.get("/api/v1/doctors/doc_helena_carter/availability?date=2027-04-20&consultationType=Video")
+    assert avail_before.status_code == 200
+    assert "09:30" in avail_before.json()["availableSlots"]
+
+    # Past booking rejected cleanly
+    past_res = tc.post(
+        "/api/v1/appointments",
+        headers=headers,
+        json={"doctorId": "doc_helena_carter", "date": "2020-01-01", "time": "09:30", "consultationType": "Video"},
+    )
+    assert past_res.status_code == 400
+
+    # Double booking rejected with 409 and booked slot removed from availability
+    b1 = tc.post(
+        "/api/v1/appointments",
+        headers=headers,
+        json={"doctorId": "doc_helena_carter", "date": "2027-04-20", "time": "09:30", "consultationType": "Video"},
+    )
+    assert b1.status_code == 201
+    appt_id = b1.json()["appointment"]["id"]
+
+    b2 = tc.post(
+        "/api/v1/appointments",
+        headers=headers,
+        json={"doctorId": "doc_helena_carter", "date": "2027-04-20", "time": "09:30", "consultationType": "Video"},
+    )
+    assert b2.status_code == 409
+
+    avail_after = tc.get("/api/v1/doctors/doc_helena_carter/availability?date=2027-04-20&consultationType=Video")
+    assert "09:30" not in avail_after.json()["availableSlots"]
+
+    # Video consultation metadata endpoint honestly marks ProviderUnconfigured
+    vid = tc.post("/api/v1/video-consultations", headers=headers, json={"appointmentId": appt_id})
+    assert vid.status_code == 201
+    assert vid.json()["providerConfigured"] is False
+    vid_id = vid.json()["session"]["id"]
+
+    vid_end = tc.post(f"/api/v1/video-consultations/{vid_id}/end", headers=headers, json={"notes": "Completed check-in"})
+    assert vid_end.status_code == 200
+    assert vid_end.json()["session"]["status"] == "Ended"
+

@@ -55,8 +55,10 @@ export const authSessionService = {
             updatedAt: new Date().toISOString(),
           };
         }
-      } catch {
-        // Fallback to stored local session metadata if backend check fails
+      } catch (err) {
+        if (err?.statusCode === 401) {
+          await this.clearBackendToken();
+        }
       }
     }
     const existing = await storageService.getItem(STORAGE_KEYS.AUTH_SESSION, null);
@@ -118,6 +120,32 @@ export const authSessionService = {
   async clearBackendToken() {
     setAuthToken(null);
     await storageService.removeItem(STORAGE_KEYS.BACKEND_AUTH_TOKEN);
+  },
+
+  async logoutFromBackend() {
+    if (isRemoteEnabled() && getAuthToken()) {
+      try {
+        await backendRequest(API_ENDPOINTS.AUTH_LOGOUT, { method: 'POST' });
+      } catch {
+        // Proceed with local cleanup even if token already expired
+      }
+    }
+    await this.clearBackendToken();
+    await storageService.removeItem(STORAGE_KEYS.AUTH_SESSION);
+  },
+
+  async requestPasswordReset(email) {
+    return backendRequest(API_ENDPOINTS.AUTH_PASSWORD_RESET_REQUEST, {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  async confirmPasswordReset({ email, resetToken, newPassword }) {
+    return backendRequest(API_ENDPOINTS.AUTH_PASSWORD_RESET_CONFIRM, {
+      method: 'POST',
+      body: JSON.stringify({ email, resetToken, newPassword }),
+    });
   },
 
   async setPatientSession({ userId = 'patient_primary', displayName = 'Patient', token = null } = {}) {

@@ -26,7 +26,7 @@ const hooks = registerHooks({
         'export const setNotificationHandler = () => {}; export const getPermissionsAsync = async () => ({ status: "denied", canAskAgain: true }); export const requestPermissionsAsync = async () => ({ status: "denied", canAskAgain: false }); export const setNotificationChannelAsync = async () => {}; export const scheduleNotificationAsync = async () => "n1"; export const cancelScheduledNotificationAsync = async () => {};',
       'expo-location':
         'export const getForegroundPermissionsAsync = async () => ({ status: "denied" }); export const requestForegroundPermissionsAsync = async () => ({ status: "denied" }); export const getCurrentPositionAsync = async () => { throw new Error("GPS unavailable"); };',
-      'expo-file-system': 'export const documentDirectory = "/tmp/"; export const getInfoAsync = async () => ({ exists: false });',
+      'expo-file-system': 'export const documentDirectory = "/tmp/"; export const getInfoAsync = async () => ({ exists: false }); export const Paths = { document: "/tmp" }; export class Directory { constructor(...p) { this.uri = p.join("/"); this.exists = true; } create() {} } export class File { constructor(...p) { this.uri = p.join("/"); this.exists = false; } copy() {} delete() {} }',
       'expo-document-picker': 'export const getDocumentAsync = async () => ({ canceled: true });',
       'expo-image-picker': 'export const launchImageLibraryAsync = async () => ({ canceled: true });',
     };
@@ -70,6 +70,10 @@ const { ambulanceService } = await import(
   '../src/services/ambulanceService.js'
 );
 const { profileService } = await import('../src/services/profileService.js');
+const { medicineService } = await import('../src/services/medicineService.js');
+const { documentService } = await import('../src/services/documentService.js');
+const { familyService } = await import('../src/services/familyService.js');
+const { videoConsultationService } = await import('../src/services/videoConsultationService.js');
 
 hooks.deregister();
 
@@ -214,6 +218,79 @@ test('Frontend connects to Python FastAPI backend in REMOTE mode end-to-end', as
     reason: 'Cardiac review',
   });
   assert.equal(booked.status, 'Upcoming');
+
+  // Verify doctor profile unwrap, search, slots, medicine CRUD/doses, docs, family permissions & video metadata
+  const docDetail = await doctorService.getDoctorById('doc_helena_carter');
+  assert.equal(docDetail.id, 'doc_helena_carter');
+  const searchedDocs = await doctorService.searchDoctors({ query: 'Helena' });
+  assert.ok(searchedDocs.some((d) => d.id === 'doc_helena_carter'));
+  const slots = await doctorService.getAvailableSlotsForDoctor('doc_helena_carter', '2027-02-10', 'Video');
+  assert.ok(Array.isArray(slots));
+
+  const addedMed = await medicineService.addMedicine({
+    name: 'Atorvastatin',
+    category: 'Cholesterol',
+    dosage: '20 mg',
+    type: 'Tablet',
+    frequency: 'Once daily',
+    timings: ['21:00'],
+    startDate: '2026-12-22',
+    foodInstruction: 'After food',
+  });
+  assert.equal(addedMed.name, 'Atorvastatin');
+  await medicineService.recordDoseStatus({
+    medicineId: addedMed.id,
+    medicineName: addedMed.name,
+    dosage: addedMed.dosage,
+    date: '2026-12-22',
+    scheduledTime: '21:00',
+    status: 'Taken',
+  });
+  const remoteIntakes = await medicineService.getIntakeRecords();
+  assert.ok(remoteIntakes.some((r) => r.medicineId === addedMed.id && r.status === 'Taken'));
+
+  const addedDoc = await documentService.addDocument({
+    title: 'ECG Report',
+    category: 'Scan Reports',
+    fileAsset: { uri: 'file:///tmp/ecg.pdf', name: 'ecg.pdf', mimeType: 'application/pdf', size: 1024 },
+  });
+  assert.equal(addedDoc.title, 'ECG Report');
+  const remoteDocs = await documentService.getDocuments();
+  assert.ok(remoteDocs.some((d) => d.id === addedDoc.id));
+
+  const famAdded = await familyService.addFamilyMember(
+    {
+      fullName: 'Grace Vance',
+      relationship: 'Mother',
+      role: 'Caregiver',
+      dateOfBirth: '1954-04-12',
+      gender: 'Female',
+      phone: '+1 (555) 111-2233',
+      bloodGroup: 'A+',
+      emergencyContactName: 'Eleanor Vance',
+      emergencyContactPhone: '+1 (555) 392-4812',
+    },
+    { viewProfile: true, viewMedicines: true }
+  );
+  assert.equal(famAdded.member.memberName, 'Grace Vance');
+  const permMap = await familyService.getPermissionsMap();
+  assert.equal(permMap[famAdded.member.patientId].viewMedicines, true);
+
+  const vidSess = await videoConsultationService.getOrCreateSession({
+    ...booked,
+    patientId: patSession.userId,
+  });
+  assert.equal(vidSess.providerConfigured, false);
+  const endedVid = await videoConsultationService.endSession(vidSess.id);
+  assert.equal(endedVid.status, 'Ended');
+
+  const rescheduled = await appointmentService.rescheduleAppointment(booked.id, {
+    date: '2027-02-11',
+    time: '13:00',
+  });
+  assert.equal(rescheduled.date, '2027-02-11');
+  const cancelled = await appointmentService.cancelAppointment(booked.id, 'Testing remote cancel');
+  assert.equal(cancelled.status, 'Cancelled');
 
   // 2. Patient triggers SOS against FastAPI backend
   const profile = await profileService.getProfile();

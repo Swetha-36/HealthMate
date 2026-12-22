@@ -54,7 +54,7 @@ def _search_hospitals_impl(
     facility: str,
     specialization: str,
 ) -> list[dict]:
-    query = db.query(Hospital)
+    query = db.query(Hospital).filter(Hospital.deleted_at.is_(None))
     if emergency_only:
         query = query.filter(Hospital.emergency_available.is_(True))
     if open_only:
@@ -122,12 +122,15 @@ def list_hospitals(
     minBeds: int = Query(default=0, ge=0),
     facility: str = Query(default=""),
     specialization: str = Query(default=""),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
     results = _search_hospitals_impl(
         db, lat, lng, q, cityOrPin, emergencyOnly, openOnly, maxDistanceKm, minBeds, facility, specialization
     )
-    return {"hospitals": results}
+    total = len(results)
+    return {"hospitals": results[offset : offset + limit], "pagination": {"limit": limit, "offset": offset, "total": total}}
 
 
 @router.get("/nearby")
@@ -140,12 +143,19 @@ def nearby_hospitals(
     minBeds: int = Query(default=0, ge=0),
     facility: str = Query(default=""),
     specialization: str = Query(default=""),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
     results = _search_hospitals_impl(
         db, lat, lng, "", "", emergencyOnly, openOnly, radiusKm, minBeds, facility, specialization
     )
-    return {"hospitals": results, "radiusKm": radiusKm}
+    total = len(results)
+    return {
+        "hospitals": results[offset : offset + limit],
+        "radiusKm": radiusKm,
+        "pagination": {"limit": limit, "offset": offset, "total": total},
+    }
 
 
 @router.get("/{hospital_id}")
@@ -156,7 +166,7 @@ def get_hospital(
     db: Session = Depends(get_db),
 ):
     hosp = db.get(Hospital, hospital_id)
-    if not hosp:
+    if not hosp or hosp.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hospital not found.")
     return {"hospital": hydrate_hospital(db, hosp, lat, lng)}
 
@@ -405,11 +415,13 @@ def update_beds(
 
     for item in payload.beds:
         avail = item.totalBeds - item.occupiedBeds
-        existing = (
-            db.query(HospitalBed)
-            .filter(HospitalBed.hospital_id == hospital_id, HospitalBed.category == item.category)
-            .first()
+        bed_q = db.query(HospitalBed).filter(
+            HospitalBed.hospital_id == hospital_id,
+            HospitalBed.category == item.category,
         )
+        if is_postgres(db):
+            bed_q = bed_q.with_for_update()
+        existing = bed_q.first()
         if existing:
             existing.total_beds = item.totalBeds
             existing.occupied_beds = item.occupiedBeds

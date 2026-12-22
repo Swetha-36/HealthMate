@@ -208,7 +208,8 @@ export const doctorService = {
   async getDoctorById(doctorId) {
     if (!doctorId) return null;
     if (isRemoteEnabled()) {
-      return apiRequest(API_ENDPOINTS.DOCTOR_DETAIL(doctorId));
+      const res = await apiRequest(API_ENDPOINTS.DOCTOR_DETAIL(doctorId));
+      return res?.doctor || res || null;
     }
     const doctors = await this.getDoctors();
     return doctors.find((d) => d.id === doctorId) || null;
@@ -217,7 +218,14 @@ export const doctorService = {
   async getAvailableSlotsForDoctor(doctorId, dateStr, consultationType = 'All') {
     if (isRemoteEnabled()) {
       const qs = new URLSearchParams({ date: dateStr, consultationType }).toString();
-      return apiRequest(`${API_ENDPOINTS.DOCTOR_AVAILABILITY(doctorId)}?${qs}`);
+      const res = await apiRequest(`${API_ENDPOINTS.DOCTOR_AVAILABILITY(doctorId)}?${qs}`);
+      if (Array.isArray(res?.availableSlots)) {
+        return res.availableSlots;
+      }
+      if (Array.isArray(res?.slots)) {
+        return res.slots.filter((s) => s.available !== false).map((s) => s.time || s);
+      }
+      return Array.isArray(res) ? res : [];
     }
     const [doctor, appointments] = await Promise.all([
       this.getDoctorById(doctorId),
@@ -251,7 +259,8 @@ export const doctorService = {
       if (minRating) params.set('minRating', String(minRating));
       if (maxDistanceKm) params.set('maxDistanceKm', String(maxDistanceKm));
       if (sortBy) params.set('sortBy', sortBy);
-      return apiRequest(`${API_ENDPOINTS.DOCTOR_SEARCH}?${params.toString()}`);
+      const res = await apiRequest(`${API_ENDPOINTS.DOCTOR_SEARCH}?${params.toString()}`);
+      return Array.isArray(res) ? res : res?.doctors || [];
     }
 
     const [doctors, appointments] = await Promise.all([

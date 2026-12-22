@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import os
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
@@ -25,6 +26,10 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return False
 
 
+def hash_reset_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
 def create_access_token(payload: Dict[str, Any], expires_minutes: Optional[int] = None) -> str:
     settings = get_settings()
     settings.assert_production_ready()
@@ -32,6 +37,7 @@ def create_access_token(payload: Dict[str, Any], expires_minutes: Optional[int] 
     now = datetime.now(timezone.utc)
     claims = {
         **payload,
+        "jti": str(payload.get("jti") or secrets.token_hex(12)),
         "iat": int(now.timestamp()),
         "exp": int((now + exp_delta).timestamp()),
     }

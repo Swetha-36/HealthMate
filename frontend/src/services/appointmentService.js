@@ -326,10 +326,11 @@ export const appointmentService = {
 
   async rescheduleAppointment(id, { date, time, reason, notes, bypassPolicy = false }) {
     if (isRemoteEnabled()) {
-      return apiRequest(API_ENDPOINTS.APPOINTMENT_RESCHEDULE(id), {
+      const res = await apiRequest(API_ENDPOINTS.APPOINTMENT_RESCHEDULE(id), {
         method: 'POST',
         body: JSON.stringify({ date, time, reason, notes }),
       });
+      return res?.appointment || res;
     }
 
     const existing = await this.getAppointments();
@@ -383,10 +384,11 @@ export const appointmentService = {
 
   async cancelAppointment(id, cancelReason = 'Cancelled by patient', { bypassPolicy = false } = {}) {
     if (isRemoteEnabled()) {
-      return apiRequest(API_ENDPOINTS.APPOINTMENT_CANCEL(id), {
+      const res = await apiRequest(API_ENDPOINTS.APPOINTMENT_CANCEL(id), {
         method: 'POST',
         body: JSON.stringify({ reason: cancelReason }),
       });
+      return res?.appointment || res;
     }
 
     const existing = await this.getAppointments();
@@ -434,6 +436,10 @@ export const appointmentService = {
   },
 
   async updateAppointmentStatus(id, status) {
+    if (isRemoteEnabled() && status === 'Completed') {
+      const res = await apiRequest(API_ENDPOINTS.APPOINTMENT_COMPLETE(id), { method: 'POST' });
+      return res?.appointment || res;
+    }
     const existing = await this.getAppointments();
     const current = existing.find((a) => a.id === id);
     if (!current) throw new Error('Appointment not found');

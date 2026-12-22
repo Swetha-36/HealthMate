@@ -1,18 +1,37 @@
 """Authentication, role management, patient profiles, and user notifications."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.dependencies import AuthPrincipal, UserRole, get_current_user, require_roles
 from app.core.rate_limit import limiter
-from app.core.security import create_access_token, hash_password, verify_password
-from app.models.domain import Ambulance, Hospital, HospitalBed, Notification, Patient, User
+from app.core.security import create_access_token, hash_password, hash_reset_token, verify_password
+from app.models.domain import (
+    Ambulance,
+    Doctor,
+    DoctorAvailability,
+    DoctorHospitalAssignment,
+    Hospital,
+    HospitalBed,
+    Notification,
+    PasswordResetToken,
+    Patient,
+    RevokedToken,
+    User,
+)
 from app.db.session import get_db
 from app.db.spatial import to_wkt_point
-from app.schemas.auth import EmergencyConsentUpdate, LoginRequest, PatientProfileUpdate, RegisterRequest
+from app.schemas.auth import (
+    EmergencyConsentUpdate,
+    LoginRequest,
+    PasswordResetConfirmSchema,
+    PasswordResetRequestSchema,
+    PatientProfileUpdate,
+    RegisterRequest,
+)
 from app.services.serializers import create_id, log_audit
 
 router = APIRouter(tags=["Authentication & Patients"])
@@ -66,8 +85,43 @@ def register(request: Request, payload: RegisterRequest, db: Session = Depends(g
 
     user_id = create_id("usr")
     linked_patient_id = create_id("pat") if payload.role == UserRole.PATIENT.value else None
+    linked_doctor_id = payload.doctorId
     linked_hospital_id = payload.hospitalId
     linked_ambulance_id = payload.ambulanceId
+
+    if payload.role == UserRole.DOCTOR.value:
+        if linked_doctor_id:
+            existing_doc = db.get(Doctor, linked_doctor_id)
+            if not existing_doc:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked doctor profile not found.")
+        else:
+            linked_doctor_id = create_id("doc")
+            doc_row = Doctor(
+                id=linked_doctor_id,
+                full_name=payload.fullName.strip(),
+                specialization=(payload.specialization or "General Physician").strip(),
+                qualifications=(payload.qualifications or "MBBS, MD").strip(),
+                experience_years=int(payload.experienceYears if payload.experienceYears is not None else 5),
+                phone=payload.phone.strip(),
+            )
+            db.add(doc_row)
+            db.flush()
+            db.add(
+                DoctorAvailability(
+                    id=create_id("dav"),
+                    doctor_id=linked_doctor_id,
+                    hospital_id=linked_hospital_id if linked_hospital_id and db.get(Hospital, linked_hospital_id) else None,
+                )
+            )
+            if linked_hospital_id and db.get(Hospital, linked_hospital_id):
+                db.add(
+                    DoctorHospitalAssignment(
+                        id=create_id("dha"),
+                        doctor_id=linked_doctor_id,
+                        hospital_id=linked_hospital_id,
+                        is_primary=True,
+                    )
+                )
 
     if payload.role == UserRole.HOSPITAL_ADMIN.value and not linked_hospital_id and payload.hospitalName:
         lat = payload.latitude if payload.latitude is not None else 39.8
@@ -126,12 +180,18 @@ def register(request: Request, payload: RegisterRequest, db: Session = Depends(g
         full_name=payload.fullName.strip(),
         phone=payload.phone.strip(),
         linked_patient_id=linked_patient_id,
+        linked_doctor_id=linked_doctor_id,
         linked_hospital_id=linked_hospital_id,
         linked_ambulance_id=linked_ambulance_id,
         active=True,
     )
     db.add(user)
     db.flush()
+
+    if linked_doctor_id and payload.role == UserRole.DOCTOR.value:
+        doc_obj = db.get(Doctor, linked_doctor_id)
+        if doc_obj and not doc_obj.user_id:
+            doc_obj.user_id = user.id
 
     if linked_hospital_id and payload.role == UserRole.HOSPITAL_ADMIN.value:
         hosp = db.get(Hospital, linked_hospital_id)
@@ -178,7 +238,11 @@ def register(request: Request, payload: RegisterRequest, db: Session = Depends(g
 @limiter.limit(settings.rate_limit_auth)
 def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)):
     email = payload.email.strip().lower()
-    user = db.query(User).filter(User.email == email, User.active.is_(True)).first()
+    user = (
+        db.query(User)
+        .filter(User.email == email, User.active.is_(True), User.deleted_at.is_(None))
+        .first()
+    )
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
 
@@ -195,6 +259,98 @@ def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)
         }
     )
     return {"token": token, "user": _user_out(user)}
+
+
+@router.post("/auth/logout")
+def logout(user: AuthPrincipal = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.jti and db.get(RevokedToken, user.jti) is None:
+        exp_dt = datetime.fromtimestamp(user.exp, tz=timezone.utc) if user.exp else None
+        db.add(RevokedToken(jti=user.jti, user_id=user.sub, expires_at=exp_dt))
+    log_audit(db, "user", user.sub, user.sub, user.role.value, "USER_LOGOUT", {})
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/auth/password-reset/request")
+@limiter.limit(settings.rate_limit_auth)
+def request_password_reset(
+    request: Request,
+    payload: PasswordResetRequestSchema,
+    db: Session = Depends(get_db),
+):
+    email = payload.email.strip().lower()
+    user = (
+        db.query(User)
+        .filter(User.email == email, User.active.is_(True), User.deleted_at.is_(None))
+        .first()
+    )
+    dev_token = None
+    if user:
+        now = datetime.now(timezone.utc)
+        db.query(PasswordResetToken).filter(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.used_at.is_(None),
+        ).update({"used_at": now})
+        raw_token = secrets.token_urlsafe(24)
+        db.add(
+            PasswordResetToken(
+                id=create_id("rst"),
+                user_id=user.id,
+                token_hash=hash_reset_token(raw_token),
+                expires_at=now + timedelta(minutes=15),
+            )
+        )
+        log_audit(db, "user", user.id, user.id, user.role, "PASSWORD_RESET_REQUESTED", {})
+        db.commit()
+        if settings.environment != "production":
+            dev_token = raw_token
+
+    response = {
+        "ok": True,
+        "message": "If an active account matches that email, password reset instructions have been issued.",
+    }
+    if dev_token:
+        response["resetToken"] = dev_token
+    return response
+
+
+@router.post("/auth/password-reset/confirm")
+@limiter.limit(settings.rate_limit_auth)
+def confirm_password_reset(
+    request: Request,
+    payload: PasswordResetConfirmSchema,
+    db: Session = Depends(get_db),
+):
+    email = payload.email.strip().lower()
+    user = (
+        db.query(User)
+        .filter(User.email == email, User.active.is_(True), User.deleted_at.is_(None))
+        .first()
+    )
+    if not user:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset token.")
+
+    token_row = (
+        db.query(PasswordResetToken)
+        .filter(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.token_hash == hash_reset_token(payload.resetToken.strip()),
+            PasswordResetToken.used_at.is_(None),
+        )
+        .first()
+    )
+    now = datetime.now(timezone.utc)
+    if not token_row:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset token.")
+    exp = token_row.expires_at if token_row.expires_at.tzinfo else token_row.expires_at.replace(tzinfo=timezone.utc)
+    if exp < now:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reset token has expired.")
+
+    user.password_hash = hash_password(payload.newPassword)
+    token_row.used_at = now
+    log_audit(db, "user", user.id, user.id, user.role, "PASSWORD_RESET_COMPLETED", {})
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/auth/me")
@@ -306,14 +462,15 @@ def update_emergency_qr_consent(
 
 
 @router.get("/notifications")
-def list_notifications(user: AuthPrincipal = Depends(get_current_user), db: Session = Depends(get_db)):
-    rows = (
-        db.query(Notification)
-        .filter(Notification.user_id == user.sub)
-        .order_by(Notification.created_at.desc())
-        .limit(50)
-        .all()
-    )
+def list_notifications(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    user: AuthPrincipal = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    base_q = db.query(Notification).filter(Notification.user_id == user.sub)
+    total = base_q.count()
+    rows = base_q.order_by(Notification.created_at.desc()).offset(offset).limit(limit).all()
     return {
         "notifications": [
             {
@@ -326,7 +483,8 @@ def list_notifications(user: AuthPrincipal = Depends(get_current_user), db: Sess
                 "createdAt": n.created_at.isoformat(),
             }
             for n in rows
-        ]
+        ],
+        "pagination": {"limit": limit, "offset": offset, "total": total},
     }
 
 

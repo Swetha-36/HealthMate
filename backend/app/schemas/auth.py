@@ -15,7 +15,11 @@ class RegisterRequest(BaseModel):
     role: Literal["PATIENT", "DOCTOR", "HOSPITAL_ADMIN", "AMBULANCE_STAFF"] = "PATIENT"
     phone: str = ""
     hospitalId: Optional[str] = None
+    doctorId: Optional[str] = None
     ambulanceId: Optional[str] = None
+    specialization: Optional[str] = "General Physician"
+    qualifications: Optional[str] = "MBBS, MD"
+    experienceYears: Optional[int] = Field(default=5, ge=0, le=70)
     hospitalName: Optional[str] = None
     hospitalAddress: Optional[str] = None
     city: Optional[str] = "Springfield"
@@ -30,6 +34,16 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailLike
     password: str = Field(min_length=1, max_length=128)
+
+
+class PasswordResetRequestSchema(BaseModel):
+    email: EmailLike
+
+
+class PasswordResetConfirmSchema(BaseModel):
+    email: EmailLike
+    resetToken: str = Field(min_length=8, max_length=128)
+    newPassword: str = Field(min_length=6, max_length=128)
 
 
 class PatientProfileUpdate(BaseModel):

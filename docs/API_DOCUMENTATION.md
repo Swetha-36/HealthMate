@@ -1,4 +1,4 @@
-# HealthMate REST & WebSocket API Documentation
+8# HealthMate REST & WebSocket API Documentation
 
 Base HTTP URL (development): `http://localhost:8000/api/v1`  
 Interactive Swagger UI: `http://localhost:8000/docs`  
@@ -8,12 +8,22 @@ OpenAPI Specification: `http://localhost:8000/openapi.json`
 
 ## 1. Authentication & Patient Profile
 - `GET /api/v1/health` — Returns backend runtime health, database dialect, and whether `GOOGLE_MAPS_API_KEY` is configured.
-- `POST /api/v1/auth/register` — Registers `PATIENT`, `DOCTOR`, `HOSPITAL_ADMIN` (auto-creates linked hospital & initial bed rows), or `AMBULANCE_STAFF` (auto-creates vehicle). Returns `{ token, user }`.
+- `POST /api/v1/auth/register` — Registers `PATIENT`, `DOCTOR` (auto-provisions/links `Doctor` + `DoctorAvailability`), `HOSPITAL_ADMIN` (auto-creates linked hospital & initial bed rows), or `AMBULANCE_STAFF` (auto-creates vehicle). Returns `{ token, user }`.
 - `POST /api/v1/auth/login` — Authenticates email + bcrypt password. Returns `{ token, user }`.
+- `POST /api/v1/auth/logout` — Revokes current Bearer JWT `jti` on the server (`revoked_tokens`).
+- `POST /api/v1/auth/password-reset/request` & `POST /api/v1/auth/password-reset/confirm` — Time-limited SHA-256 hashed single-use password reset flow.
 - `GET /api/v1/auth/me` — Returns current authenticated user claims (Bearer JWT).
 - `GET /api/v1/patients/me`, `PUT /api/v1/patients/me` — Patient profile read/update (`PATIENT` role).
 - `PUT /api/v1/patients/me/emergency-consent` — Updates consent toggles (`consentGranted`, `includeAllergiesAndConditions`, `includeEmergencyContact`, `includeInstructions`, `rotateToken`).
-- `GET /api/v1/notifications`, `PUT /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all`
+- `GET /api/v1/notifications`, `PUT /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all`, `GET/PUT /api/v1/notifications/preferences`
+
+---
+
+## 1B. Patient Medicines, Documents & Family Hub (`/api/v1/medicines`, `/medical-documents`, `/family`)
+- `GET/POST /api/v1/medicines`, `GET/PUT/DELETE /api/v1/medicines/{id}`, `POST /api/v1/medicines/{id}/discontinue` — Patient-owned & caregiver-permitted prescription schedules (`409` duplicate guard).
+- `GET/POST /api/v1/medicines/{id}/doses`, `GET /api/v1/medicines/adherence` — Idempotent dose outcome logging (`Taken`, `Skipped`, `Snoozed`, `Missed`, `Pending`, `Upcoming`) and adherence summary.
+- `GET/POST /api/v1/medical-documents`, `POST /api/v1/medical-documents/upload`, `GET /api/v1/medical-documents/{id}/download`, `DELETE /api/v1/medical-documents/{id}` — Extension/size-validated medical document upload, download, and soft deletion.
+- `GET/POST /api/v1/family/members`, `PUT /api/v1/family/members/{id}`, `PUT /api/v1/family/permissions/{id}`, `DELETE /api/v1/family/members/{id}`, `GET /api/v1/family/alerts` — Non-transitive explicit caregiver permission controls per independent patient profile.
 
 ---
 
@@ -32,16 +42,20 @@ OpenAPI Specification: `http://localhost:8000/openapi.json`
 ---
 
 ## 3. Doctors & Appointments
-- `GET /api/v1/doctors` — Filter by `q`, `specialization`, `emergencyOnly`, `lat`, `lng`.
+- `GET /api/v1/doctors` — Filter/paginate (`q`, `specialization`, `emergencyOnly`, `lat`, `lng`, `limit`, `offset`).
+- `GET /api/v1/doctors/search` — Full search & sort (`query`, `consultationType`, `specialization`, `location`, `availability`, `maxFee`, `minRating`, `maxDistanceKm`, `sortBy`).
 - `GET /api/v1/doctors/{doctor_id}`
+- `GET /api/v1/doctors/{doctor_id}/availability` — Real-time computed bookable slots for `date` & `consultationType`.
 - `PUT /api/v1/doctors/{doctor_id}/availability` (`DOCTOR` or `HOSPITAL_ADMIN`)
 - `GET /api/v1/doctor-portal/{doctor_id}/emergency-notifications` (`DOCTOR` own ID or `HOSPITAL_ADMIN`)
 - `GET /api/v1/doctor-portal/{doctor_id}/appointments`
-- `GET /api/v1/appointments` — Role-scoped appointment list.
-- `POST /api/v1/appointments` (`PATIENT`) — Enforces double-booking slot conflict check (`409 Conflict` on duplicate `doctorId + date + time`).
+- `GET /api/v1/doctor-portal/{doctor_id}/patients/{patient_id}` — Scoped clinical summary gated by active appointment or emergency dispatch relationship.
+- `GET /api/v1/appointments` — Paginated role-scoped appointment list.
+- `POST /api/v1/appointments` (`PATIENT`) — Enforces date/availability validation & DB partial-unique-index slot conflict guard (`409 Conflict`).
 - `POST /api/v1/appointments/{appt_id}/reschedule`
 - `POST /api/v1/appointments/{appt_id}/cancel`
 - `POST /api/v1/appointments/{appt_id}/complete` (`DOCTOR` or `HOSPITAL_ADMIN`)
+- `GET/POST /api/v1/video-consultations`, `POST /api/v1/video-consultations/{session_id}/end` — Appointment-bound teleconsultation metadata (`providerConfigured: false` when WebRTC SDK is unconfigured).
 
 ---
 
