@@ -14,6 +14,10 @@ def build_engine(database_url: str | None = None) -> Engine:
     connect_args = {}
     if url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
+    elif "psycopg" in url:
+        # Compatible with Supabase PgBouncer transaction/session poolers
+        connect_args["prepare_threshold"] = None
+
     engine = create_engine(
         url,
         pool_pre_ping=True,
@@ -25,6 +29,13 @@ def build_engine(database_url: str | None = None) -> Engine:
         def _set_sqlite_pragma(dbapi_connection, _connection_record):
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+    elif url.startswith("postgresql"):
+        @event.listens_for(engine, "connect")
+        def _set_postgres_search_path(dbapi_connection, _connection_record):
+            cursor = dbapi_connection.cursor()
+            # Supabase installs PostGIS into the `extensions` schema by default
+            cursor.execute("SET search_path TO public, extensions")
             cursor.close()
     return engine
 

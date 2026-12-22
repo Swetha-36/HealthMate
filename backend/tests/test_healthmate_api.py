@@ -64,11 +64,20 @@ def test_health_docs_and_idempotent_seeding(client):
     assert hjson["status"] == "ok"
     assert hjson["backend"] == "python-fastapi"
     assert "integrations" in hjson
-    assert hjson["integrations"]["googleMapsConfigured"] is False
-    assert hjson["integrations"]["redisConfigured"] is False
-    assert hjson["integrations"]["smtpConfigured"] is False
-    assert hjson["integrations"]["firebaseConfigured"] is False
-    assert hjson["integrations"]["geminiConfigured"] is False
+    for key in (
+        "googleMapsConfigured",
+        "redisConfigured",
+        "celeryEnabled",
+        "smtpConfigured",
+        "firebaseConfigured",
+        "geminiConfigured",
+    ):
+        assert isinstance(hjson["integrations"][key], bool)
+
+    # Without any .env overrides, all external optional integrations default cleanly to disabled
+    from app.core.config import Settings
+    bare = Settings(_env_file=None).integration_status()
+    assert all(val is False for val in bare.values())
 
     docs = tc.get("/openapi.json")
     assert docs.status_code == 200
