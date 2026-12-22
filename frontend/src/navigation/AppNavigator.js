@@ -34,6 +34,12 @@ import DoctorDashboardScreen from '../screens/DoctorDashboardScreen';
 import MedicineReminderScreen from '../screens/MedicineReminderScreen';
 import MedicineReminderSettingsScreen from '../screens/MedicineReminderSettingsScreen';
 import MedicineReminderController from '../components/medicines/MedicineReminderController';
+import MedicalCareScreen from '../screens/services/MedicalCareScreen';
+import HomeHealthcareScreen from '../screens/services/HomeHealthcareScreen';
+import PharmacyScreen from '../screens/services/PharmacyScreen';
+import DiagnosticsScreen from '../screens/services/DiagnosticsScreen';
+import FamilyCareScreen from '../screens/services/FamilyCareScreen';
+import EmergencyServicesScreen from '../screens/services/EmergencyServicesScreen';
 
 import PrimaryButton from '../components/common/PrimaryButton';
 import SkeletonLoader from '../components/common/SkeletonLoader';
@@ -162,6 +168,12 @@ export default function AppNavigator() {
             name="MedicineReminderSettings"
             component={MedicineReminderSettingsScreen}
           />
+          <Stack.Screen name="MedicalCare" component={MedicalCareScreen} />
+          <Stack.Screen name="HomeHealthcare" component={HomeHealthcareScreen} />
+          <Stack.Screen name="Pharmacy" component={PharmacyScreen} />
+          <Stack.Screen name="Diagnostics" component={DiagnosticsScreen} />
+          <Stack.Screen name="FamilyCare" component={FamilyCareScreen} />
+          <Stack.Screen name="EmergencyServices" component={EmergencyServicesScreen} />
         </Stack.Navigator>
       </MedminiHost>
     </NavigationContainer>

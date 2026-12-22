@@ -1,0 +1,90 @@
+import React from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SERVICE_PAGE_ITEMS,
+  SERVICE_ROUTE_NAMES,
+} from '../../constants/servicesConfig';
+import { SPACING, createThemedStyles } from '../../constants/theme';
+import { navigateToServiceDestination } from '../../navigation/serviceRoutes';
+import AppHeader from '../../components/common/AppHeader';
+import ServiceHeroCard from '../../components/services/ServiceHeroCard';
+import ServiceActionCard from '../../components/services/ServiceActionCard';
+
+export default function FamilyCareScreen({ navigation }) {
+  const styles = useStyles();
+  const items = SERVICE_PAGE_ITEMS[SERVICE_ROUTE_NAMES.FAMILY_CARE] || [];
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <AppHeader
+        title="Family Care"
+        subtitle="Eldercare & consent-gated monitoring"
+        onBack={() => navigation.goBack()}
+      />
+
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.inner}>
+          <ServiceHeroCard
+            eyebrow="Family Care"
+            title="Closer to your loved ones"
+            subtitle="Only information you have permission to view is shown inside Family Hub."
+            actionLabel="Open Family Hub"
+            onActionPress={() =>
+              navigateToServiceDestination(navigation, {
+                targetType: 'stack',
+                route: 'FamilyHub',
+              })
+            }
+            illustration="family-care"
+          />
+
+          <Text style={styles.sectionTitle}>Family Tools</Text>
+          <View style={styles.list}>
+            {items.map((item) => (
+              <ServiceActionCard
+                key={item.id}
+                item={item}
+                onPress={() => navigateToServiceDestination(navigation, item)}
+              />
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) =>
+  StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: COLORS.background,
+    },
+    scroll: {
+      flex: 1,
+      backgroundColor: COLORS.background,
+    },
+    content: {
+      padding: SPACING.lg,
+      paddingBottom: SPACING.xxxl,
+    },
+    inner: {
+      width: '100%',
+      maxWidth: 760,
+      alignSelf: 'center',
+    },
+    sectionTitle: {
+      ...TYPOGRAPHY.overline,
+      marginBottom: SPACING.sm,
+      marginLeft: 4,
+    },
+    list: {
+      gap: SPACING.sm + 2,
+    },
+  }),
+);

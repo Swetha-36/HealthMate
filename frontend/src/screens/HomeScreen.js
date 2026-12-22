@@ -39,6 +39,10 @@ import SnoozeModal from '../components/medicines/SnoozeModal';
 import AppointmentDetailModal from '../components/appointments/AppointmentDetailModal';
 import DoctorAvatar from '../components/appointments/DoctorAvatar';
 import ConfirmationDialog from '../components/common/ConfirmationDialog';
+import ServicesDrawer from '../components/services/ServicesDrawer';
+import { useServicesDrawer } from '../hooks/useServicesDrawer';
+import { useOptionalMedmini } from '../contexts/MedminiContext';
+import { navigateToServiceDestination } from '../navigation/serviceRoutes';
 
 export default function HomeScreen({ navigation }) {
   const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
@@ -61,6 +65,8 @@ export default function HomeScreen({ navigation }) {
   const [selectedAppt, setSelectedAppt] = useState(null);
   const [deleteApptId, setDeleteApptId] = useState(null);
   const depthEnabled = isVisualDepthEnabled();
+  const servicesDrawer = useServicesDrawer();
+  const medmini = useOptionalMedmini();
 
   const activeMedicines = medicines.filter((m) => m.status === 'Active');
   const { width, fontScale } = useWindowDimensions();
@@ -143,6 +149,7 @@ export default function HomeScreen({ navigation }) {
       <DashboardHeader
         profile={profile}
         unreadCount={unreadNotificationsCount}
+        onPressMenu={servicesDrawer.open}
         onPressNotifications={() => navigation.navigate('Notifications')}
         onPressProfile={() => navigation.navigate('Profile')}
       />
@@ -555,6 +562,29 @@ export default function HomeScreen({ navigation }) {
         confirmLabel="Delete"
         onConfirm={handleConfirmDeleteAppt}
         onCancel={() => setDeleteApptId(null)}
+      />
+      <ServicesDrawer
+        visible={servicesDrawer.visible}
+        onClose={servicesDrawer.close}
+        onSelectCategory={(item, shortcut) => {
+          servicesDrawer.runActionAfterClose(() => {
+            if (shortcut) {
+              navigateToServiceDestination(navigation, shortcut);
+              return;
+            }
+            navigateToServiceDestination(navigation, {
+              targetType: 'stack',
+              route: item.route,
+            });
+          });
+        }}
+        onOpenMedmini={() => {
+          servicesDrawer.runActionAfterClose(() => {
+            if (medmini?.openChat) {
+              medmini.openChat();
+            }
+          });
+        }}
       />
     </SafeAreaView>
   );
