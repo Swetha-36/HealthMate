@@ -82,6 +82,24 @@ export const guides = {
     'Enter the member’s identity and relationship, then check their contact details.',
     'Review medical details and access consent with the person before saving.',
   ]),
+  MedicalCare: tour('MedicalCare', 'Medical care', [
+    'Browse doctors, nearby hospitals, video visits, and your appointments from one place.',
+  ]),
+  HomeHealthcare: tour('HomeHealthcare', 'Home healthcare', [
+    'Explore planned home nursing, physiotherapy, and equipment services. Bookings are not live yet.',
+  ]),
+  Pharmacy: tour('Pharmacy', 'Pharmacy', [
+    'Open Medicines or upload a prescription. Delivery and refill ordering await backend integration.',
+  ]),
+  Diagnostics: tour('Diagnostics', 'Diagnostics', [
+    'Open My Reports to view saved documents. Online test booking is coming soon.',
+  ]),
+  FamilyCare: tour('FamilyCare', 'Family care', [
+    'Open Family Hub to review linked profiles and consent-gated monitoring.',
+  ]),
+  EmergencyServices: tour('EmergencyServices', 'Emergency', [
+    'Reach Emergency SOS, Medical ID, contacts, or nearby emergency hospitals right away.',
+  ]),
 };
 
 /** @type {Array<[RegExp,string]>} */
@@ -93,6 +111,12 @@ const intents = [
   [/\b(?:add|invite|link|register)\b.*\b(?:member|relative|parent|family)\b/, 'AddFamilyMember'],
   [/family|relative|dependent/, 'FamilyHub'],
   [/emergency (?:medical )?(?:card|id)|medical id/, 'EmergencyCard'],
+  [/emergency services?|ambulance/, 'EmergencyServices'],
+  [/nurse|caretaker|caregiver|physiotherap|home healthcare|home care/, 'HomeHealthcare'],
+  [/order medicines?|pharmacy|refills?/, 'Pharmacy'],
+  [/blood test|lab test|diagnostics?|mri|ct scan/, 'Diagnostics'],
+  [/medical care|nearby hospitals?|show hospitals?/, 'MedicalCare'],
+  [/family care/, 'FamilyCare'],
   [
     /edit.*profile|update.*profile|change.*profile|blood group|allergies|emergency contact|phone number/,
     'EditProfile',
@@ -122,7 +146,7 @@ export function findGuide(input, screen) {
   )
     return screen;
   if (
-    !/\b(?:go to|navigate|take me|open|show me|where|how (?:do|can|to)|help|guide|add|new|upload|book|edit|find|set up|update|create|change|register|reschedule)\b/.test(
+    !/\b(?:go to|navigate|take me|open|show|where|how (?:do|can|to)|help|guide|add|new|upload|book|edit|find|set up|update|create|change|register|reschedule|need|order)\b/.test(
       text,
     )
   )

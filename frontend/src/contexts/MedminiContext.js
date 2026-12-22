@@ -725,4 +725,8 @@ export function useMedmini() {
   return ctx;
 }
 
+export function useOptionalMedmini() {
+  return useContext(MedminiContext);
+}
+
 export const GuideContext = createContext(null);

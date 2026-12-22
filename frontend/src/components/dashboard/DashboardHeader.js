@@ -4,10 +4,12 @@ import { Bell, HeartPulse } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
 import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import ProfileAvatar from '../profile/ProfileAvatar';
+import ServicesMenuButton from '../services/ServicesMenuButton';
 
 export default function DashboardHeader({
   profile,
   unreadCount = 0,
+  onPressMenu,
   onPressNotifications,
   onPressProfile,
 }) {
@@ -19,6 +21,7 @@ export default function DashboardHeader({
     <View style={styles.container}>
       <View style={styles.topRow}>
         <View style={styles.wordmarkRow}>
+          {onPressMenu ? <ServicesMenuButton onPress={onPressMenu} /> : null}
           <View style={[styles.mark, depthEnabled && LAYER_STYLES.btnPrimary]}>
             <HeartPulse size={ICON_SIZES.sm + 1} color={COLORS.textInverse} />
           </View>

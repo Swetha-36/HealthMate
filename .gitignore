@@ -1,4 +1,4 @@
-# Monorepo root ignores
+GI# Monorepo root ignores
 
 # Frontend (React Native / Expo)
 frontend/node_modules/
