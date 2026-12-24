@@ -76,6 +76,7 @@ export const profileService = {
   },
 
   async getEmergencyCardSettings() {
+    if (isRemoteEnabled()) return apiRequest(API_ENDPOINTS.EMERGENCY_CONSENT);
     const existing = await storageService.getItem(STORAGE_KEYS.EMERGENCY_CARD, null);
     if (existing) return existing;
     const defaultSettings = {
@@ -108,13 +109,14 @@ export const profileService = {
           rotateToken: Boolean(patch?.rotateToken),
         }),
       });
-      next = { ...next, ...(remote || {}) };
+      return remote;
     }
     await storageService.setItem(STORAGE_KEYS.EMERGENCY_CARD, next);
     return next;
   },
 
   async regenerateEmergencyToken() {
+    if (isRemoteEnabled()) return this.updateEmergencyCardSettings({ rotateToken: true });
     const token = `MC-EMG-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
     return this.updateEmergencyCardSettings({ accessToken: token });
   },

@@ -295,7 +295,7 @@ export const emergencySosService = {
       if (closed) return;
       try {
         const wsUrl = getWebSocketUrl(`/ws/emergency/${encodeURIComponent(requestId)}`);
-        socket = new WebSocket(wsUrl);
+        socket = new WebSocket(wsUrl, ['healthmate', token]);
         socket.onopen = () => {
           attempt = 0;
           if (onStatus) onStatus('connected');

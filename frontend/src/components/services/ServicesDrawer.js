@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -43,12 +43,13 @@ export default function ServicesDrawer({
 
   const drawerWidth = Math.min(Math.round(width * 0.86), 380);
   const [rendered, setRendered] = useState(visible);
-  const progress = useRef(new Animated.Value(visible ? 1 : 0)).current;
-  const dragX = useRef(new Animated.Value(0)).current;
+  const [progress] = useState(() => new Animated.Value(visible ? 1 : 0));
+  const [dragX] = useState(() => new Animated.Value(0));
+  if (visible && !rendered) setRendered(true);
+  if (!visible && rendered && reduceMotion) setRendered(false);
 
   useEffect(() => {
     if (visible) {
-      setRendered(true);
       dragX.setValue(0);
       if (reduceMotion) {
         progress.setValue(1);
@@ -64,13 +65,12 @@ export default function ServicesDrawer({
       return () => anim.stop();
     }
 
-    if (!rendered) return undefined;
     if (reduceMotion) {
       progress.setValue(0);
-      setRendered(false);
       clear();
       return undefined;
     }
+    if (!rendered) return undefined;
     const anim = Animated.timing(progress, {
       toValue: 0,
       duration: 220,

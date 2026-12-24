@@ -135,6 +135,12 @@ export default function DoctorDashboardScreen({ navigation }) {
   }, [selectedDoctor]);
 
   const handleExitDoctorPortal = async () => {
+    if (isRemoteEnabled()) {
+      await authSessionService.logoutFromBackend();
+      await refreshAll();
+      navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+      return;
+    }
     await authSessionService.setPatientSession({
       userId: profile?.id || 'patient_primary',
       displayName: profile?.fullName || 'Eleanor Vance',

@@ -50,6 +50,12 @@ export const medicineService = {
   },
 
   async getMedicines({ patientId = 'patient_primary' } = {}) {
+    if (isRemoteEnabled()) {
+      const query = patientId && !['ALL', 'patient_primary'].includes(patientId)
+        ? '?patientId=' + encodeURIComponent(patientId) : '';
+      const result = await apiRequest(API_ENDPOINTS.MEDICINES + query);
+      return Array.isArray(result) ? result : result.medicines || [];
+    }
     const all = await this.getAllMedicines();
     if (!patientId || patientId === 'ALL') return all;
     return all.filter((m) => (m.patientId || 'patient_primary') === patientId);

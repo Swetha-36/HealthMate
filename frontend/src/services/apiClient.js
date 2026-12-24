@@ -8,11 +8,11 @@
  */
 
 export const DATA_SOURCE_MODE =
-  typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_DATA_SOURCE_MODE === 'REMOTE'
+  typeof process !== 'undefined' && process.env.EXPO_PUBLIC_DATA_SOURCE_MODE === 'REMOTE'
     ? 'REMOTE'
     : 'LOCAL'; // 'LOCAL' | 'REMOTE'
 export const API_BASE_URL =
-  (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_BASE_URL) ||
+  (typeof process !== 'undefined' && process.env.EXPO_PUBLIC_API_BASE_URL) ||
   'http://localhost:8000/api/v1';
 
 let runtimeApiBaseUrl = API_BASE_URL;
@@ -132,7 +132,12 @@ export function getAuthToken() {
 
 export function setRuntimeBackendConfig({ baseUrl, enabled } = {}) {
   if (typeof baseUrl === 'string' && baseUrl.trim()) {
-    runtimeApiBaseUrl = baseUrl.trim().replace(/\/+$/, '');
+    const next = baseUrl.trim().replace(/\/+$/, '');
+    const testing = typeof process !== 'undefined' && process.env.NODE_TEST_CONTEXT;
+    if (next !== API_BASE_URL && !(testing && /^http:\/\/127\.0\.0\.1:\d+\/api\/v1$/.test(next))) {
+      throw new Error('Use the configured HealthMate API address.');
+    }
+    runtimeApiBaseUrl = next;
   }
   if (typeof enabled === 'boolean') {
     runtimeRemoteMode = enabled;
@@ -147,8 +152,7 @@ export function getWebSocketUrl(wsPath) {
   const base = getEffectiveApiBaseUrl().replace(/\/api\/v1\/?$/, '');
   const wsBase = base.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
   const cleanPath = wsPath.startsWith('/') ? wsPath : `/${wsPath}`;
-  const query = authToken ? `?token=${encodeURIComponent(authToken)}` : '';
-  return `${wsBase}${cleanPath}${query}`;
+  return wsBase + cleanPath;
 }
 
 export function isRemoteEnabled() {
@@ -178,12 +182,13 @@ export function getBackendIntegrationStatus() {
 }
 
 async function performJsonFetch(url, options = {}, timeoutMs = 8000) {
+  const authenticated = authToken && ![API_ENDPOINTS.HEALTH, API_ENDPOINTS.AUTH_LOGIN, API_ENDPOINTS.AUTH_REGISTER].some(path => url.endsWith(path)) ? authToken : null;
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
     const headers = {
       'Content-Type': 'application/json',
-      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      ...(authenticated ? { Authorization: `Bearer ${authToken}` } : {}),
       ...(options.headers || {}),
     };
 
@@ -206,7 +211,7 @@ async function performJsonFetch(url, options = {}, timeoutMs = 8000) {
       } catch {
         // plain text error
       }
-      if (response.status === 401 && authToken) {
+      if (response.status === 401 && authenticated && authenticated === authToken) {
         authToken = null;
         if (onUnauthorizedCallback) {
           Promise.resolve().then(() => onUnauthorizedCallback()).catch(() => {});

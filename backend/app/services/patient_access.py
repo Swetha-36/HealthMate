@@ -67,7 +67,6 @@ def resolve_patient_access(
                 FamilyAccessPermission.invitation_status == "Active",
                 (
                     (FamilyAccessPermission.caregiver_user_id == user.sub)
-                    | (FamilyAccessPermission.email == user.email.lower())
                 ),
             )
             .first()

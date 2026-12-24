@@ -468,6 +468,16 @@ async function seedFamilyIfNeeded() {
   return true;
 }
 
+function remoteProfiles(permissions) {
+  return Object.values(permissions).map(m => ({
+    id: m.patientId, fullName: m.memberName,
+    ...(m.consentGranted && m.viewProfile ? {
+      phone: m.phone, dateOfBirth: m.dateOfBirth, age: calculateAge(m.dateOfBirth),
+      bloodGroup: m.bloodGroup, emergencyContactPhone: m.emergencyContact,
+    } : {}),
+  }));
+}
+
 export const familyService = {
   async ensureInitialized() {
     if (isRemoteEnabled()) return false;
@@ -476,7 +486,9 @@ export const familyService = {
 
   async getAllPatientProfiles() {
     if (isRemoteEnabled()) {
-      return apiRequest(API_ENDPOINTS.PATIENT_PROFILES);
+      const own = await apiRequest(API_ENDPOINTS.PROFILE);
+      const permissions = await this.getPermissionsMap();
+      return [own, ...remoteProfiles(permissions)];
     }
     await seedFamilyIfNeeded();
     const [primary, secondary] = await Promise.all([
@@ -538,10 +550,13 @@ export const familyService = {
   },
 
   async getFamilySnapshot({ dateStr = toLocalDateString(new Date()) } = {}) {
-    await seedFamilyIfNeeded();
     const yesterdayStr = addDays(dateStr, -1);
-
-    const [family, members, profiles, permissionsMap] = await Promise.all([
+    const remote = isRemoteEnabled();
+    if (!remote) await seedFamilyIfNeeded();
+    const grants = remote ? await this.getPermissionsMap() : null;
+    const [family, members, profiles, permissionsMap] = remote ? [
+      { name: 'Family Care Circle' }, Object.values(grants), remoteProfiles(grants), grants,
+    ] : await Promise.all([
       storageService.getItem(STORAGE_KEYS.FAMILY, {
         id: FAMILY_ID,
         name: 'Family Care Circle',

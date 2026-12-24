@@ -54,6 +54,8 @@ def register_ambulance(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Vehicle number already registered.")
 
     has_coords = payload.latitude is not None and payload.longitude is not None
+    if payload.hospitalId and payload.hospitalId != user.linked_hospital_id:
+        raise HTTPException(403, "Hospital assignment mismatch")
     amb = Ambulance(
         id=create_id("amb"),
         staff_user_id=user.sub if user.role == UserRole.AMBULANCE_STAFF else None,
@@ -84,7 +86,9 @@ def update_ambulance(
     amb = db.get(Ambulance, ambulance_id)
     if not amb:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ambulance not found.")
-    if user.role == UserRole.AMBULANCE_STAFF and user.linked_ambulance_id and user.linked_ambulance_id != ambulance_id:
+    if user.role == UserRole.HOSPITAL_ADMIN and user.linked_hospital_id != amb.hospital_id:
+        raise HTTPException(403, "Hospital assignment mismatch")
+    if user.role == UserRole.AMBULANCE_STAFF and user.linked_ambulance_id != ambulance_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden: Cannot edit another ambulance.")
 
     if payload.vehicleNumber is not None:
@@ -118,7 +122,9 @@ async def push_ambulance_location(
     amb = db.get(Ambulance, ambulance_id)
     if not amb:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ambulance not found.")
-    if user.role == UserRole.AMBULANCE_STAFF and user.linked_ambulance_id and user.linked_ambulance_id != ambulance_id:
+    if user.role == UserRole.HOSPITAL_ADMIN and user.linked_hospital_id != amb.hospital_id:
+        raise HTTPException(403, "Hospital assignment mismatch")
+    if user.role == UserRole.AMBULANCE_STAFF and user.linked_ambulance_id != ambulance_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden: Cannot post location for another ambulance.")
 
     now = datetime.now(timezone.utc)

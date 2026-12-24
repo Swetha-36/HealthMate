@@ -16,6 +16,7 @@ import Button from '../../components/common/Button';
 import InputField from '../../components/common/InputField';
 import Card from '../../components/common/Card';
 import GoogleAuthButton from '../../components/onboarding/GoogleAuthButton';
+import { isRemoteEnabled } from '../../services/apiClient';
 import { validateLogin } from '../../utils/onboardingValidation';
 import { useAppData } from '../../hooks/useAppData';
 
@@ -24,8 +25,8 @@ export default function LoginScreen({ navigation }) {
   const styles = useStyles();
   const { signIn } = useAppData();
   // Pre-filled with demo credentials so user does not have to re-type every launch
-  const [email, setEmail] = useState(DEMO_CREDENTIALS.email);
-  const [password, setPassword] = useState(DEMO_CREDENTIALS.password);
+  const [email, setEmail] = useState(isRemoteEnabled() ? '' : DEMO_CREDENTIALS.email);
+  const [password, setPassword] = useState(isRemoteEnabled() ? '' : DEMO_CREDENTIALS.password);
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -40,7 +41,13 @@ export default function LoginScreen({ navigation }) {
 
     setSubmitting(true);
     try {
-      await signIn({ email, password, rememberMe: true });
+      const account = await signIn({ email, password, rememberMe: true });
+      if (isRemoteEnabled()) {
+        const routes = { patient: 'MainTabs', doctor: 'DoctorDashboard', hospital_admin: 'HospitalDashboard', ambulance_staff: 'AmbulanceDashboard' };
+        setSubmitting(false);
+        navigation.reset({ index: 0, routes: [{ name: routes[account.role] }] });
+        return;
+      }
     } catch (err) {
       setSubmitting(false);
       setErrors({ password: err.message });
@@ -97,11 +104,11 @@ export default function LoginScreen({ navigation }) {
           </View>
           <Text style={styles.title}>Welcome back</Text>
           <Text style={styles.subtitle}>
-            Demo credentials are pre-filled so you can sign in immediately without re-typing.
+            {isRemoteEnabled() ? 'Sign in with your assigned account.' : 'Demo credentials are pre-filled so you can sign in immediately without re-typing.'}
           </Text>
 
           {/* Demo Credentials Banner */}
-          <View style={styles.demoCard}>
+          {!isRemoteEnabled() && <View style={styles.demoCard}>
             <View style={styles.demoHeader}>
               <KeyRound size={15} color={COLORS.primary} />
               <Text style={styles.demoTitle}>Demo Patient Credentials</Text>
@@ -119,7 +126,7 @@ export default function LoginScreen({ navigation }) {
               <Sparkles size={13} color={COLORS.primary} />
               <Text style={styles.fillChipText}>Fill Demo Credentials</Text>
             </TouchableOpacity>
-          </View>
+          </View>}
 
           <Card>
             <InputField
@@ -174,13 +181,13 @@ export default function LoginScreen({ navigation }) {
               <Text style={styles.forgotText}>Forgot password?</Text>
             </TouchableOpacity>
             <Button title="Login" onPress={onLogin} loading={submitting} />
-            <Button
+            {!isRemoteEnabled() && <Button
               title="1-Tap Demo Dashboard"
               variant="soft"
               onPress={onQuickDemoLogin}
               icon={<Sparkles size={16} color={COLORS.primary} />}
               style={styles.demoBtn}
-            />
+            />}
           </Card>
 
           <View style={styles.divider}>

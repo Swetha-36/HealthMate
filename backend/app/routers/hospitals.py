@@ -2,7 +2,7 @@
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.dependencies import AuthPrincipal, UserRole, require_roles
 from app.models.domain import (
@@ -28,7 +28,7 @@ from app.schemas.hospital import (
     HospitalPhotoCreate,
     HospitalUpdate,
 )
-from app.services.serializers import create_id, hydrate_hospital, log_audit
+from app.services.serializers import availability_by_doctor, create_id, hydrate_hospital, log_audit
 
 router = APIRouter(prefix="/hospitals", tags=["Hospitals & Discovery"])
 
@@ -62,8 +62,14 @@ def _search_hospitals_impl(
     if is_postgres(db) and lat is not None and lng is not None and max_distance_km:
         query = query.filter(st_dwithin_km_expr(Hospital.location, lat, lng, max_distance_km))
 
-    rows = query.order_by(Hospital.name.asc()).all()
-    hydrated = [hydrate_hospital(db, row, lat, lng) for row in rows]
+    rows = query.options(
+        selectinload(Hospital.beds), selectinload(Hospital.photos),
+        selectinload(Hospital.facilities), selectinload(Hospital.equipment),
+        selectinload(Hospital.doctor_assignments).joinedload(DoctorHospitalAssignment.doctor),
+    ).order_by(Hospital.name.asc()).all()
+    ids = {link.doctor_id for row in rows for link in row.doctor_assignments}
+    hours = availability_by_doctor(db, ids)
+    hydrated = [hydrate_hospital(db, row, lat, lng, availability=hours) for row in rows]
 
     q_low = q.strip().lower()
     loc_low = city_or_pin.strip().lower()

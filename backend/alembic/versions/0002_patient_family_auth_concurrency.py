@@ -34,6 +34,8 @@ def _add_deleted_at_if_missing(table_name: str, existing_cols: set[str]) -> None
 
 def upgrade() -> None:
     bind = op.get_bind()
+    if bind.dialect.name == "postgresql":
+        op.execute("ALTER TABLE alembic_version ALTER COLUMN version_num TYPE varchar(64)")
     offline = context.is_offline_mode()
 
     if offline:

@@ -200,7 +200,7 @@ def test_rbac_hospitals_beds_equipment_doctors_appointments(client):
     appt_payload = {
         "doctorId": "doc_helena_carter",
         "date": "2027-01-15",
-        "time": "10:30",
+        "time": "09:30",
         "consultationType": "Video",
         "reason": "Blood pressure follow-up",
     }
@@ -442,7 +442,7 @@ def test_sos_encryption_qr_escalation_and_websocket_tracking(client):
         == "AMBULANCE_EN_ROUTE"
     )
 
-    with tc.websocket_connect(f"/ws/emergency/{sos['id']}?token={pat_token}") as ws:
+    with tc.websocket_connect(f"/ws/emergency/{sos['id']}", subprotocols=["healthmate", pat_token]) as ws:
         snap = ws.receive_json()
         assert snap["event"] == "snapshot"
         assert snap["data"]["status"] == "AMBULANCE_EN_ROUTE"
@@ -510,7 +510,7 @@ def test_sos_encryption_qr_escalation_and_websocket_tracking(client):
     assert esc.json()["emergencyRequest"]["status"] == "HOSPITAL_NOTIFIED"
 
 
-def test_auth_logout_password_reset_and_doctor_patient_rbac(client: tuple[TestClient, sessionmaker]):
+def test_auth_logout_password_reset_and_doctor_patient_rbac(client: tuple[TestClient, sessionmaker], monkeypatch):
     tc, _SessionMaker = client
     seed_pw = get_settings().dev_seed_password
 
@@ -529,10 +529,12 @@ def test_auth_logout_password_reset_and_doctor_patient_rbac(client: tuple[TestCl
     assert tc.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token1}"}).status_code == 401
 
     # Password reset flow
+    raw_token = "test-reset-only"
+    monkeypatch.setattr("app.routers.auth_patients.secrets.token_urlsafe", lambda n: raw_token)
     rst_req = tc.post("/api/v1/auth/password-reset/request", json={"email": "reset.patient@mediconnect.local"})
     assert rst_req.status_code == 200
-    raw_token = rst_req.json().get("resetToken")
-    assert raw_token
+    monkeypatch.undo()
+    assert "resetToken" not in rst_req.json()
 
     rst_conf = tc.post(
         "/api/v1/auth/password-reset/confirm",
@@ -561,9 +563,9 @@ def test_auth_logout_password_reset_and_doctor_patient_rbac(client: tuple[TestCl
             "specialization": "Neurology",
         },
     )
-    assert doc_reg.status_code == 201
-    doc_token = doc_reg.json()["token"]
-    doc_id = doc_reg.json()["user"]["linkedDoctorId"]
+    assert doc_reg.status_code == 403
+    doc_token, _ = _login(tc, "helena.carter@mediconnect.local")
+    doc_id = "doc_helena_carter"
     assert doc_id
 
     # Doctor cannot view unrelated patient clinical summary
@@ -577,7 +579,7 @@ def test_auth_logout_password_reset_and_doctor_patient_rbac(client: tuple[TestCl
     booked = tc.post(
         "/api/v1/appointments",
         headers={"Authorization": f"Bearer {pat_token}"},
-        json={"doctorId": doc_id, "date": "2027-03-15", "time": "10:30", "consultationType": "Video"},
+        json={"doctorId": doc_id, "date": "2027-03-15", "time": "09:30", "consultationType": "Video"},
     )
     assert booked.status_code == 201
     allowed_summary = tc.get(
@@ -662,6 +664,7 @@ def test_medicines_documents_family_permissions_and_preferences(client: tuple[Te
         headers=headers,
         json={
             "memberName": "Arthur Vance",
+            "email": "eleanor.vance@mediconnect.demo",
             "relationship": "Spouse",
             "roleLabel": "ADMIN",
             "canViewProfile": True,
@@ -672,6 +675,7 @@ def test_medicines_documents_family_permissions_and_preferences(client: tuple[Te
     assert fam_add.status_code == 201
     fam_member = fam_add.json()["member"]
     member_patient_id = fam_member["patientId"]
+    assert member_patient_id != eleanor_login.json()["user"]["linkedPatientId"]
 
     # Blocked from reading member medicines without explicit flag
     assert tc.get(f"/api/v1/medicines?patientId={member_patient_id}", headers=headers).status_code == 403
