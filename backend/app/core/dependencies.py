@@ -3,14 +3,14 @@ from enum import Enum
 from typing import Iterable, Optional
 
 import jwt
-from fastapi import Depends, HTTPException, Query, WebSocket, status
+from fastapi import Depends, HTTPException, WebSocket, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.security import decode_access_token
 from app.db.session import get_db
-from app.models.domain import RevokedToken
+from app.models.domain import RevokedToken, User
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -39,6 +39,17 @@ def _principal_from_token(token: str, db: Optional[Session] = None) -> AuthPrinc
     try:
         payload = decode_access_token(token)
         jti = payload.get("jti")
+        if not jti or db is None:
+            raise HTTPException(401, "Invalid session")
+        account = db.get(User, payload["sub"])
+        if not account or not account.active or account.deleted_at or account.role != payload["role"]:
+            raise HTTPException(401, "Inactive or changed account")
+        fields = ("linked_patient_id", "linked_doctor_id", "linked_hospital_id", "linked_ambulance_id")
+        if any(getattr(account, key) != payload.get(key) for key in fields):
+            raise HTTPException(401, "Account assignment changed")
+        required = dict(zip(("PATIENT", "DOCTOR", "HOSPITAL_ADMIN", "AMBULANCE_STAFF"), fields))
+        if not payload.get(required[account.role]):
+            raise HTTPException(403, "Account assignment required")
         if db is not None and jti:
             if db.get(RevokedToken, str(jti)) is not None:
                 raise HTTPException(
@@ -73,10 +84,9 @@ def _principal_from_token(token: str, db: Optional[Session] = None) -> AuthPrinc
 
 def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
-    token_query: Optional[str] = Query(default=None, alias="token"),
     db: Session = Depends(get_db),
 ) -> AuthPrincipal:
-    raw_token = credentials.credentials if credentials else token_query
+    raw_token = credentials.credentials if credentials else None
     if not raw_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -121,7 +131,9 @@ def authenticate_websocket(
     if auth_header.lower().startswith("bearer "):
         token = auth_header[7:].strip()
     if not token:
-        token = websocket.query_params.get("token")
+        protocols = websocket.scope.get("subprotocols", [])
+        if len(protocols) == 2 and protocols[0] == "healthmate":
+            token = protocols[1]
     if not token:
         raise PermissionError("WebSocket authentication token is required.")
     try:

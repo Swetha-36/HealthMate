@@ -68,11 +68,12 @@ async def unhandled_exception_handler(request: Request, _exc: Exception):
 
 @app.middleware("http")
 async def request_context_middleware(request: Request, call_next):
-    request_id = request.headers.get("X-Request-ID") or f"req_{secrets.token_hex(6)}"
+    request_id = f"req_{secrets.token_hex(6)}"
     request.state.request_id = request_id
     started = time.perf_counter()
     response = await call_next(request)
     elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
+    response.headers["Cache-Control"] = "no-store"
     response.headers["X-Request-ID"] = request_id
     # Never log headers, request bodies, tokens, or PHI fields
     logger.info("%s %s status=%s ms=%s req_id=%s", request.method, request.url.path, response.status_code, elapsed_ms, request_id)

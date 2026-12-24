@@ -10,12 +10,6 @@ from app.core.dependencies import AuthPrincipal, UserRole, get_current_user, req
 from app.core.rate_limit import limiter
 from app.core.security import create_access_token, hash_password, hash_reset_token, verify_password
 from app.models.domain import (
-    Ambulance,
-    Doctor,
-    DoctorAvailability,
-    DoctorHospitalAssignment,
-    Hospital,
-    HospitalBed,
     Notification,
     PasswordResetToken,
     Patient,
@@ -23,7 +17,6 @@ from app.models.domain import (
     User,
 )
 from app.db.session import get_db
-from app.db.spatial import to_wkt_point
 from app.schemas.auth import (
     EmergencyConsentUpdate,
     LoginRequest,
@@ -83,95 +76,12 @@ def register(request: Request, payload: RegisterRequest, db: Session = Depends(g
     if existing:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists.")
 
+    if payload.role != "PATIENT" or any((payload.doctorId, payload.hospitalId, payload.ambulanceId)):
+        raise HTTPException(403, "Staff access requires verified provisioning")
+    if len(payload.password.encode()) > 72:
+        raise HTTPException(422, "Password exceeds 72 bytes")
     user_id = create_id("usr")
-    linked_patient_id = create_id("pat") if payload.role == UserRole.PATIENT.value else None
-    linked_doctor_id = payload.doctorId
-    linked_hospital_id = payload.hospitalId
-    linked_ambulance_id = payload.ambulanceId
-
-    if payload.role == UserRole.DOCTOR.value:
-        if linked_doctor_id:
-            existing_doc = db.get(Doctor, linked_doctor_id)
-            if not existing_doc:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked doctor profile not found.")
-        else:
-            linked_doctor_id = create_id("doc")
-            doc_row = Doctor(
-                id=linked_doctor_id,
-                full_name=payload.fullName.strip(),
-                specialization=(payload.specialization or "General Physician").strip(),
-                qualifications=(payload.qualifications or "MBBS, MD").strip(),
-                experience_years=int(payload.experienceYears if payload.experienceYears is not None else 5),
-                phone=payload.phone.strip(),
-            )
-            db.add(doc_row)
-            db.flush()
-            db.add(
-                DoctorAvailability(
-                    id=create_id("dav"),
-                    doctor_id=linked_doctor_id,
-                    hospital_id=linked_hospital_id if linked_hospital_id and db.get(Hospital, linked_hospital_id) else None,
-                )
-            )
-            if linked_hospital_id and db.get(Hospital, linked_hospital_id):
-                db.add(
-                    DoctorHospitalAssignment(
-                        id=create_id("dha"),
-                        doctor_id=linked_doctor_id,
-                        hospital_id=linked_hospital_id,
-                        is_primary=True,
-                    )
-                )
-
-    if payload.role == UserRole.HOSPITAL_ADMIN.value and not linked_hospital_id and payload.hospitalName:
-        lat = payload.latitude if payload.latitude is not None else 39.8
-        lng = payload.longitude if payload.longitude is not None else -89.64
-        linked_hospital_id = create_id("hosp")
-        hosp = Hospital(
-            id=linked_hospital_id,
-            name=payload.hospitalName.strip(),
-            address=(payload.hospitalAddress or "Address pending update").strip(),
-            city=(payload.city or "Springfield").strip(),
-            area=(payload.area or "").strip(),
-            pin_code=(payload.pinCode or "").strip(),
-            latitude=lat,
-            longitude=lng,
-            location=to_wkt_point(lat, lng),
-            phone=payload.phone or "+1 (555) 000-0000",
-            email=email,
-            operating_hours="Open 24 Hours",
-            is_open=True,
-            emergency_available=True,
-        )
-        db.add(hosp)
-        db.flush()
-        for cat in ("ICU", "General", "Emergency"):
-            db.add(
-                HospitalBed(
-                    id=create_id("bed"),
-                    hospital_id=linked_hospital_id,
-                    category=cat,
-                    total_beds=0,
-                    occupied_beds=0,
-                    available_beds=0,
-                )
-            )
-
-    if payload.role == UserRole.AMBULANCE_STAFF.value and not linked_ambulance_id and payload.vehicleNumber:
-        linked_ambulance_id = create_id("amb")
-        db.add(
-            Ambulance(
-                id=linked_ambulance_id,
-                hospital_id=linked_hospital_id,
-                vehicle_number=payload.vehicleNumber.strip().upper(),
-                driver_name=payload.fullName.strip(),
-                driver_phone=payload.phone or "+1 (555) 000-0000",
-                category=payload.category or "Basic Life Support",
-                availability_status="Available",
-            )
-        )
-        db.flush()
-
+    linked_patient_id = create_id("pat")
     user = User(
         id=user_id,
         email=email,
@@ -180,28 +90,10 @@ def register(request: Request, payload: RegisterRequest, db: Session = Depends(g
         full_name=payload.fullName.strip(),
         phone=payload.phone.strip(),
         linked_patient_id=linked_patient_id,
-        linked_doctor_id=linked_doctor_id,
-        linked_hospital_id=linked_hospital_id,
-        linked_ambulance_id=linked_ambulance_id,
         active=True,
     )
     db.add(user)
     db.flush()
-
-    if linked_doctor_id and payload.role == UserRole.DOCTOR.value:
-        doc_obj = db.get(Doctor, linked_doctor_id)
-        if doc_obj and not doc_obj.user_id:
-            doc_obj.user_id = user.id
-
-    if linked_hospital_id and payload.role == UserRole.HOSPITAL_ADMIN.value:
-        hosp = db.get(Hospital, linked_hospital_id)
-        if hosp and not hosp.admin_user_id:
-            hosp.admin_user_id = user.id
-
-    if linked_ambulance_id and payload.role == UserRole.AMBULANCE_STAFF.value:
-        amb = db.get(Ambulance, linked_ambulance_id)
-        if amb and not amb.staff_user_id:
-            amb.staff_user_id = user.id
 
     if linked_patient_id:
         db.add(
@@ -211,7 +103,7 @@ def register(request: Request, payload: RegisterRequest, db: Session = Depends(g
                 full_name=user.full_name,
                 phone=user.phone,
                 email=user.email,
-                qr_access_token=f"MC-QR-{secrets.token_hex(4).upper()}",
+                qr_consent_granted=False, qr_access_token=secrets.token_urlsafe(32),
             )
         )
 
@@ -284,7 +176,6 @@ def request_password_reset(
         .filter(User.email == email, User.active.is_(True), User.deleted_at.is_(None))
         .first()
     )
-    dev_token = None
     if user:
         now = datetime.now(timezone.utc)
         db.query(PasswordResetToken).filter(
@@ -302,15 +193,11 @@ def request_password_reset(
         )
         log_audit(db, "user", user.id, user.id, user.role, "PASSWORD_RESET_REQUESTED", {})
         db.commit()
-        if settings.environment != "production":
-            dev_token = raw_token
 
     response = {
         "ok": True,
         "message": "If an active account matches that email, password reset instructions have been issued.",
     }
-    if dev_token:
-        response["resetToken"] = dev_token
     return response
 
 
@@ -447,11 +334,23 @@ def update_emergency_qr_consent(
     if payload.includeInstructions is not None:
         pat.qr_include_instructions = payload.includeInstructions
     if payload.rotateToken or not pat.qr_access_token:
-        pat.qr_access_token = f"MC-QR-{secrets.token_hex(4).upper()}"
+        pat.qr_access_token = f"MC-QR-{secrets.token_urlsafe(32)}"
 
     log_audit(db, "patient", pat_id, user.sub, user.role.value, "QR_CONSENT_UPDATED", {"consentGranted": pat.qr_consent_granted})
     db.commit()
     db.refresh(pat)
+    return _consent(pat)
+
+
+@router.get("/patients/me/emergency-consent")
+def get_consent(user: AuthPrincipal = Depends(require_roles(UserRole.PATIENT)), db: Session = Depends(get_db)):
+    pat = db.get(Patient, user.linked_patient_id)
+    if not pat or pat.deleted_at:
+        raise HTTPException(404, "Patient profile not found.")
+    return _consent(pat)
+
+
+def _consent(pat):
     return {
         "consentGranted": pat.qr_consent_granted,
         "includeAllergiesAndConditions": pat.qr_include_allergies,

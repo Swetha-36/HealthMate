@@ -1,0 +1,8 @@
+.env*
+.venv
+uploads/
+__pycache__/
+*.sqlite*
+*.pem
+*.crt
+.git

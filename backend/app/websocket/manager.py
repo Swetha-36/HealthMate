@@ -12,7 +12,7 @@ class RoomWebSocketManager:
         self._lock = asyncio.Lock()
 
     async def connect(self, room: str, websocket: WebSocket) -> None:
-        await websocket.accept()
+        await websocket.accept(subprotocol="healthmate" if "healthmate" in websocket.scope.get("subprotocols", []) else None)
         async with self._lock:
             self._rooms[room].add(websocket)
 

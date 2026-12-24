@@ -2,6 +2,7 @@
 from datetime import date as date_cls, datetime, timezone
 import secrets
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
@@ -12,6 +13,7 @@ from app.models.domain import (
     Appointment,
     Doctor,
     DoctorAvailability,
+    DoctorHospitalAssignment,
     EmergencyNotification,
     Hospital,
     MedicalDocument,
@@ -30,7 +32,7 @@ from app.schemas.doctor_appointment import (
     VideoSessionEnd,
 )
 from app.services.patient_access import doctor_has_care_relationship
-from app.services.serializers import create_id, hydrate_appointment, hydrate_doctor, log_audit
+from app.services.serializers import create_id, hydrate_appointment, hydrate_doctor, hydrate_doctors, log_audit
 
 router = APIRouter(tags=["Doctors & Appointments"])
 
@@ -77,7 +79,7 @@ def list_doctors(
     query = db.query(Doctor).filter(Doctor.deleted_at.is_(None))
     if emergencyOnly:
         query = query.filter(Doctor.emergency_available.is_(True))
-    docs = [hydrate_doctor(db, d, lat, lng) for d in query.order_by(Doctor.full_name.asc()).all()]
+    docs = hydrate_doctors(db, query.order_by(Doctor.full_name.asc()).all(), lat, lng)
 
     q_low = q.strip().lower()
     spec_low = specialization.strip().lower()
@@ -123,8 +125,7 @@ def search_doctors(
     }
 
     results = []
-    for row in rows:
-        doc = hydrate_doctor(db, row, lat, lng)
+    for doc in hydrate_doctors(db, rows, lat, lng):
         if consultationType != "All" and consultationType not in (doc.get("consultationTypes") or []):
             continue
         if specialization != "All" and specialization.strip().lower() != doc["specialization"].lower():
@@ -195,7 +196,8 @@ def get_doctor_availability(
     if not doc or doc.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Doctor not found.")
 
-    target_date = _parse_iso_date(date) if date else datetime.now(timezone.utc).date()
+    now = datetime.now(ZoneInfo("Asia/Kolkata"))
+    target_date = _parse_iso_date(date) if date else now.date()
     date_iso = target_date.isoformat()
 
     avail = db.query(DoctorAvailability).filter(DoctorAvailability.doctor_id == doctor_id).first()
@@ -216,13 +218,21 @@ def get_doctor_availability(
         .all()
     )
     booked_times = {r.appointment_time for r in booked_rows}
-    is_day_blocked = date_iso in unavailable_dates
+    link = db.query(DoctorHospitalAssignment).filter_by(
+        doctor_id=doctor_id, hospital_id=avail.hospital_id, status="Active"
+    ).first() if avail else None
+    is_day_blocked = (
+        date_iso in unavailable_dates or target_date < now.date() or not link
+        or target_date.isoweekday() % 7 not in link.working_days
+        or consultationType not in avail.consultation_types
+        or (target_date == now.date() and avail.current_status == "Off Duty")
+    )
 
     slots = []
     available_slots = []
     for slot_time in template:
         is_booked = slot_time in booked_times
-        is_available = (not is_day_blocked) and (not is_booked)
+        is_available = not is_day_blocked and not is_booked and (target_date > now.date() or slot_time > now.strftime("%H:%M"))
         slots.append({"time": slot_time, "available": is_available, "booked": is_booked})
         if is_available:
             available_slots.append(slot_time)
@@ -258,6 +268,9 @@ def update_doctor_availability(
     user: AuthPrincipal = Depends(require_roles(UserRole.DOCTOR, UserRole.HOSPITAL_ADMIN)),
     db: Session = Depends(get_db),
 ):
+    if user.role == UserRole.HOSPITAL_ADMIN and not db.query(DoctorHospitalAssignment).filter_by(
+        doctor_id=doctor_id, hospital_id=user.linked_hospital_id, status="Active").first():
+        raise HTTPException(403, "Hospital assignment mismatch")
     if user.role == UserRole.DOCTOR and user.linked_doctor_id and user.linked_doctor_id != doctor_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden: Cannot edit another doctor.")
     doc = db.get(Doctor, doctor_id)
@@ -331,6 +344,9 @@ def get_doctor_appointments(
     user: AuthPrincipal = Depends(require_roles(UserRole.DOCTOR, UserRole.HOSPITAL_ADMIN)),
     db: Session = Depends(get_db),
 ):
+    if user.role == UserRole.HOSPITAL_ADMIN and not db.query(DoctorHospitalAssignment).filter_by(
+        doctor_id=doctor_id, hospital_id=user.linked_hospital_id, status="Active").first():
+        raise HTTPException(403, "Hospital assignment mismatch")
     if user.role == UserRole.DOCTOR and user.linked_doctor_id and user.linked_doctor_id != doctor_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden: Cannot view another clinician's schedule.")
     base_q = db.query(Appointment).filter(Appointment.doctor_id == doctor_id)
@@ -354,6 +370,9 @@ def get_authorized_patient_clinical_summary(
     user: AuthPrincipal = Depends(require_roles(UserRole.DOCTOR, UserRole.HOSPITAL_ADMIN)),
     db: Session = Depends(get_db),
 ):
+    if user.role == UserRole.HOSPITAL_ADMIN and not db.query(DoctorHospitalAssignment).filter_by(
+        doctor_id=doctor_id, hospital_id=user.linked_hospital_id, status="Active").first():
+        raise HTTPException(403, "Hospital assignment mismatch")
     if user.role == UserRole.DOCTOR and user.linked_doctor_id and user.linked_doctor_id != doctor_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden: Clinician mismatch.")
     if not doctor_has_care_relationship(db, doctor_id, patient_id):
@@ -451,6 +470,26 @@ def list_appointments(
     }
 
 
+def _validate_slot(db, doctor_id, hospital_id, day, clock, mode):
+    local = ZoneInfo("Asia/Kolkata")
+    try:
+        when = datetime.strptime(f"{day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=local)
+    except ValueError:
+        raise HTTPException(422, "Invalid appointment time")
+    if when.strftime("%H:%M") != clock or when <= datetime.now(local):
+        raise HTTPException(400, "Choose a future slot")
+    link = db.query(DoctorHospitalAssignment).filter_by(
+        doctor_id=doctor_id, hospital_id=hospital_id, status="Active"
+    ).first()
+    hours = db.query(DoctorAvailability).filter_by(doctor_id=doctor_id, hospital_id=hospital_id).first()
+    if not link or not hours or mode not in hours.consultation_types:
+        raise HTTPException(409, "Doctor or consultation type unavailable")
+    slots = hours.video_slot_template if mode == "Video" else hours.slot_template
+    if (when.isoweekday() % 7 not in link.working_days or day in hours.unavailable_dates
+            or clock not in slots or hours.current_status == "Off Duty" and when.date() == datetime.now(local).date()):
+        raise HTTPException(409, "Slot unavailable")
+
+
 @router.post("/appointments", status_code=status.HTTP_201_CREATED)
 def book_appointment(
     payload: AppointmentCreate,
@@ -492,11 +531,12 @@ def book_appointment(
     if hospital_id and not db.get(Hospital, hospital_id):
         hospital_id = None
 
-    fee = payload.fee if payload.fee is not None else (
+    _validate_slot(db, doc.id, hospital_id, clean_date, clean_time, payload.consultationType)
+    fee = (
         doc.video_fee if payload.consultationType == "Video" else doc.in_person_fee
     )
     payment_status = (
-        "Paid"
+        "Pending"
         if payload.paymentMode == "PAY_NOW"
         else ("Pay at Clinic" if payload.consultationType == "In-Person" else "Pending")
     )
@@ -573,6 +613,9 @@ def reschedule_appointment(
     if conflict:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Requested reschedule slot is unavailable.")
 
+    if appt.status != "Upcoming":
+        raise HTTPException(409, "Appointment cannot be rescheduled")
+    _validate_slot(db, appt.doctor_id, appt.hospital_id, clean_date, clean_time, payload.consultationType or appt.consultation_type)
     appt.appointment_date = clean_date
     appt.appointment_time = clean_time
     if payload.consultationType:
