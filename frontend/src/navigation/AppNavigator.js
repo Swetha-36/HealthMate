@@ -30,6 +30,7 @@ import HospitalDashboardScreen from '../screens/HospitalDashboardScreen';
 import AmbulanceDashboardScreen from '../screens/AmbulanceDashboardScreen';
 import BookAppointmentScreen from '../screens/BookAppointmentScreen';
 import VideoConsultationScreen from '../screens/VideoConsultationScreen';
+import ConsultationChatScreen from '../screens/ConsultationChatScreen';
 import DoctorDashboardScreen from '../screens/DoctorDashboardScreen';
 import MedicineReminderScreen from '../screens/MedicineReminderScreen';
 import MedicineReminderSettingsScreen from '../screens/MedicineReminderSettingsScreen';
@@ -40,6 +41,11 @@ import PharmacyScreen from '../screens/services/PharmacyScreen';
 import DiagnosticsScreen from '../screens/services/DiagnosticsScreen';
 import FamilyCareScreen from '../screens/services/FamilyCareScreen';
 import EmergencyServicesScreen from '../screens/services/EmergencyServicesScreen';
+import ChildcareMedsScreen from '../screens/ChildcareMedsScreen';
+import ChildcareVaccinesScreen from '../screens/ChildcareVaccinesScreen';
+import PregnancyCareHubScreen from '../screens/pregnancy/PregnancyCareHubScreen';
+import VitalsScreen from '../screens/VitalsScreen';
+import VisitSummaryScreen from '../screens/VisitSummaryScreen';
 
 import PrimaryButton from '../components/common/PrimaryButton';
 import SkeletonLoader from '../components/common/SkeletonLoader';
@@ -158,6 +164,7 @@ export default function AppNavigator() {
           <Stack.Screen name="AmbulanceDashboard" component={AmbulanceDashboardScreen} />
           <Stack.Screen name="BookAppointment" component={BookAppointmentScreen} />
           <Stack.Screen name="VideoConsultation" component={VideoConsultationScreen} />
+          <Stack.Screen name="ConsultationChat" component={ConsultationChatScreen} />
           <Stack.Screen name="DoctorDashboard" component={DoctorDashboardScreen} />
           <Stack.Screen
             name="MedicineReminder"
@@ -174,6 +181,11 @@ export default function AppNavigator() {
           <Stack.Screen name="Diagnostics" component={DiagnosticsScreen} />
           <Stack.Screen name="FamilyCare" component={FamilyCareScreen} />
           <Stack.Screen name="EmergencyServices" component={EmergencyServicesScreen} />
+          <Stack.Screen name="ChildcareMeds" component={ChildcareMedsScreen} />
+          <Stack.Screen name="ChildcareVaccines" component={ChildcareVaccinesScreen} />
+          <Stack.Screen name="PregnancyCareHub" component={PregnancyCareHubScreen} />
+          <Stack.Screen name="Vitals" component={VitalsScreen} />
+          <Stack.Screen name="VisitSummary" component={VisitSummaryScreen} />
         </Stack.Navigator>
       </MedminiHost>
     </NavigationContainer>

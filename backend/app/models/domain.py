@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -10,7 +11,6 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
-    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -452,6 +452,8 @@ class Medicine(Base):
     prescription_document_id: Mapped[Optional[str]] = mapped_column(String(64))
     prescription_attachment: Mapped[Optional[dict]] = mapped_column(JSON)
     photo_uri: Mapped[Optional[str]] = mapped_column(Text)
+    pills_remaining: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    refill_threshold: Mapped[Optional[int]] = mapped_column(Integer, default=5, nullable=True)
     status: Mapped[str] = mapped_column(String(24), default="Active", nullable=False, index=True)
     discontinued_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
@@ -576,6 +578,77 @@ class VideoConsultationSession(Base):
         CheckConstraint(
             "status IN ('Scheduled', 'Ready', 'Active', 'Ended', 'ProviderUnconfigured')",
             name="video_valid_status",
+        ),
+    )
+
+
+class ConsultationMessage(Base):
+    __tablename__ = "consultation_messages"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    appointment_id: Mapped[str] = mapped_column(
+        ForeignKey("appointments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey("video_consultation_sessions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    sender_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    sender_role: Mapped[str] = mapped_column(String(20), nullable=False)
+    sender_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    message_type: Mapped[str] = mapped_column(String(32), default="text", nullable=False)
+    body: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    payload_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    reply_to_message_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    client_temp_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    delivered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    read_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False, index=True
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "sender_role IN ('patient', 'doctor', 'system')",
+            name="consult_msg_valid_role",
+        ),
+        CheckConstraint(
+            "message_type IN ('text', 'vitals_card', 'visit_brief_card', 'clinical_note', 'attachment', 'call_event')",
+            name="consult_msg_valid_type",
+        ),
+    )
+
+
+class ConsultationCallEvent(Base):
+    __tablename__ = "consultation_call_events"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    appointment_id: Mapped[str] = mapped_column(
+        ForeignKey("appointments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[Optional[str]] = mapped_column(
+        ForeignKey("video_consultation_sessions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    actor_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    actor_role: Mapped[str] = mapped_column(String(20), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    duration_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    metadata_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "actor_role IN ('patient', 'doctor')",
+            name="consult_evt_valid_role",
+        ),
+        CheckConstraint(
+            "event_type IN ('joined', 'connected', 'reconnected', 'media_toggled', 'ended')",
+            name="consult_evt_valid_type",
         ),
     )
 

@@ -29,6 +29,12 @@ export default function InputField({
   editable = true,
   leftElement = null,
   rightElement = null,
+  inputRef = null,
+  returnKeyType,
+  onSubmitEditing,
+  autoComplete,
+  textContentType,
+  blurOnSubmit,
   style,
 }) {
   const { COLORS } = useAppTheme();
@@ -60,6 +66,7 @@ export default function InputField({
         )}
 
         <TextInput
+          ref={inputRef}
           value={value}
           onChangeText={onChangeText}
           onFocus={() => setFocused(true)}
@@ -74,6 +81,11 @@ export default function InputField({
           autoCorrect={autoCorrect}
           secureTextEntry={secureTextEntry}
           editable={editable}
+          returnKeyType={returnKeyType}
+          onSubmitEditing={onSubmitEditing}
+          autoComplete={autoComplete}
+          textContentType={textContentType}
+          blurOnSubmit={blurOnSubmit}
           textAlignVertical={multiline ? 'top' : 'center'}
           style={[
             styles.input,

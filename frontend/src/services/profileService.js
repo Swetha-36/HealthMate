@@ -122,15 +122,17 @@ export const profileService = {
   },
 
   async getAppPreferences() {
-    const existing = await storageService.getItem(STORAGE_KEYS.PREFERENCES, null);
-    if (existing) return existing;
     const defaults = {
       medicineReminders: true,
       appointmentReminders: true,
       missedDoseAlerts: true,
       recordUpdates: true,
       largeTextMode: false,
+      appearanceMode: 'system',
+      language: 'en',
     };
+    const existing = await storageService.getItem(STORAGE_KEYS.PREFERENCES, null);
+    if (existing) return { ...defaults, ...existing };
     await storageService.setItem(STORAGE_KEYS.PREFERENCES, defaults);
     return defaults;
   },
@@ -195,6 +197,33 @@ export const profileService = {
       signedIn: true,
       isDemo: isDemoMatch,
       email: normalizedEmail,
+      rememberMe,
+      signedInAt: new Date().toISOString(),
+    };
+    await storageService.setItem(STORAGE_KEYS.SESSION, session);
+    return session;
+  },
+
+  async signInDemo({ rememberMe = true } = {}) {
+    if (isRemoteEnabled()) {
+      const remoteSession = await authSessionService.loginDemoWithBackend();
+      const session = {
+        signedIn: true,
+        isDemo: true,
+        email: remoteSession.email || DEMO_CREDENTIALS.email,
+        rememberMe,
+        role: remoteSession.role,
+        userId: remoteSession.userId,
+        signedInAt: new Date().toISOString(),
+      };
+      await storageService.setItem(STORAGE_KEYS.SESSION, session);
+      return session;
+    }
+
+    const session = {
+      signedIn: true,
+      isDemo: true,
+      email: DEMO_CREDENTIALS.email,
       rememberMe,
       signedInAt: new Date().toISOString(),
     };

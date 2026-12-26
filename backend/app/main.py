@@ -1,9 +1,9 @@
 """HealthMate Python FastAPI entrypoint."""
-from contextlib import asynccontextmanager
-from datetime import datetime, timezone
 import logging
 import secrets
 import time
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,17 +15,21 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.rate_limit import limiter
+from app.db.session import get_db
 from app.routers import (
     ambulances,
     auth_patients,
     doctors_appointments,
     emergency,
+    extended_features,
     hospitals,
     maps,
     patient_family,
+    pregnancy,
+    telehealth_chat,
+    vitals,
 )
-from app.core.rate_limit import limiter
-from app.db.session import get_db
 from app.websocket.routes import router as ws_router
 
 settings = get_settings()
@@ -54,6 +58,14 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+@app.exception_handler(pregnancy.FemaleProfileRequiredError)
+async def pregnancy_female_gate_handler(_request: Request, exc: pregnancy.FemaleProfileRequiredError):
+    return JSONResponse(
+        status_code=403,
+        content={"detail": exc.message, "error": exc.message},
+    )
 
 
 @app.exception_handler(Exception)
@@ -110,6 +122,7 @@ def health_check(db: Session = Depends(get_db)):
 
 
 for r in (
+    extended_features.router,
     auth_patients.router,
     patient_family.router,
     hospitals.router,
@@ -117,6 +130,9 @@ for r in (
     maps.router,
     emergency.router,
     ambulances.router,
+    pregnancy.router,
+    vitals.router,
+    telehealth_chat.router,
 ):
     app.include_router(r, prefix=settings.api_v1_prefix)
 app.include_router(ws_router)

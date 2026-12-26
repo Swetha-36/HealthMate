@@ -6,6 +6,7 @@ import {
   CalendarClock,
   Clock,
   CreditCard,
+  MessageSquare,
   Video,
   XCircle,
 } from 'lucide-react-native';
@@ -20,6 +21,8 @@ export default function AppointmentCard({
   appointment,
   onPress,
   onJoinVideo,
+  onOpenChat,
+  unreadCount = 0,
   onReschedule,
   onCancel,
 }) {
@@ -209,6 +212,20 @@ export default function AppointmentCard({
                 {videoStatus.windowStatus === 'ready'
                   ? 'Join Video Consultation'
                   : 'Waiting Room'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {onOpenChat ? (
+            <TouchableOpacity
+              onPress={() => onOpenChat(appointment)}
+              accessibilityRole="button"
+              accessibilityLabel={`Message doctor for ${appointment.doctorName}`}
+              style={styles.secondaryActionBtn}
+            >
+              <MessageSquare size={14} color={COLORS.primary} />
+              <Text style={styles.secondaryActionText}>
+                {unreadCount > 0 ? `Message (${unreadCount})` : 'Message'}
               </Text>
             </TouchableOpacity>
           ) : null}

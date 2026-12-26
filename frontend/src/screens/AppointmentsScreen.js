@@ -25,15 +25,24 @@ import {
   X,
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../constants/featureFlags';
+import {
+  CHILDCARE_AGE_BANDS,
+  CHILDCARE_QUICK_TOPICS,
+  PEDIATRIC_DOMAINS,
+  PEDIATRIC_PROBLEMS,
+  PEDIATRIC_SPECIALTIES,
+} from '../constants/childcareData';
 import { getDemoAppointmentPreset } from '../constants/demoData';
 import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { appointmentService } from '../services/appointmentService';
+import { telehealthChatService } from '../features/telehealth/telehealthChatService';
 import { doctorService } from '../services/doctorService';
 import { getBackendIntegrationStatus } from '../services/apiClient';
 import { formatDisplayDate, toLocalDateString } from '../utils/dateUtils';
 import { useRegisterOverlayBlocker } from '../utils/launcherVisibility';
 import AppHeader from '../components/common/AppHeader';
+import CareModeToggle from '../components/common/CareModeToggle';
 import SmartSearchBar from '../components/appointments/SmartSearchBar';
 import DoctorCard from '../components/appointments/DoctorCard';
 import FilterSortModal, { SORT_OPTIONS } from '../components/appointments/FilterSortModal';
@@ -54,6 +63,7 @@ const MY_APPT_TABS = [
 
 const DEFAULT_FILTERS = {
   consultationType: 'All', // 'All' | 'In-Person' | 'Video'
+  domainId: 'All',
   specialization: 'All',
   availability: 'Any',
   maxFee: null,
@@ -65,7 +75,15 @@ export default function AppointmentsScreen({ route, navigation }) {
   const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
   const highlight = useGuideHighlight('Appointments');
-  const { appointments, doctors: catalogDoctors, refreshAll } = useAppData();
+  const {
+    appointments,
+    doctors: catalogDoctors,
+    refreshAll,
+    childcareEnabled,
+    setChildcareMode,
+    childAgeBand,
+    setChildAgeBand,
+  } = useAppData();
   const { width, fontScale } = useWindowDimensions();
   const isWide = width >= 768;
 
@@ -87,6 +105,7 @@ export default function AppointmentsScreen({ route, navigation }) {
   const [filterMeta, setFilterMeta] = useState({
     specializations: [],
     locations: [],
+    domains: [],
   });
 
   // --- My Appointments State ---
@@ -130,6 +149,37 @@ export default function AppointmentsScreen({ route, navigation }) {
   }, [setForm, setErrors]);
 
   useEffect(() => {
+    if (
+      route?.params?.childcareMode ||
+      route?.params?.pediatricDomainId ||
+      route?.params?.pediatricSpecialization ||
+      route?.params?.pediatricProblemQuery
+    ) {
+      const targetDomain = route.params.pediatricDomainId;
+      const targetSpec = route.params.pediatricSpecialization;
+      const targetQuery = route.params.pediatricProblemQuery;
+      const targetSection = route.params.initialSection || 'discover';
+      const frame = requestAnimationFrame(() => {
+        setChildcareMode(true);
+        setActiveSection(targetSection);
+        setFilters((prev) => ({
+          ...prev,
+          domainId: targetDomain || 'All',
+          specialization: targetSpec || 'All',
+        }));
+        if (typeof targetQuery === 'string') {
+          setSearchQuery(targetQuery);
+        }
+        navigation.setParams({
+          initialSection: undefined,
+          childcareMode: undefined,
+          pediatricDomainId: undefined,
+          pediatricSpecialization: undefined,
+          pediatricProblemQuery: undefined,
+        });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     if (route?.params?.initialSection) {
       const targetSection = route.params.initialSection;
       const frame = requestAnimationFrame(() => {
@@ -162,9 +212,14 @@ export default function AppointmentsScreen({ route, navigation }) {
     route?.params?.initialSection,
     route?.params?.openAdd,
     route?.params?.editAppointmentId,
+    route?.params?.childcareMode,
+    route?.params?.pediatricDomainId,
+    route?.params?.pediatricSpecialization,
+    route?.params?.pediatricProblemQuery,
     appointments,
     navigation,
     openEditForm,
+    setChildcareMode,
   ]);
 
   // Load metadata & recent searches
@@ -172,7 +227,9 @@ export default function AppointmentsScreen({ route, navigation }) {
     let active = true;
     async function loadMeta() {
       const [meta, recent] = await Promise.all([
-        doctorService.getFilterMetadata(),
+        childcareEnabled
+          ? doctorService.getPediatricFilterMetadata()
+          : doctorService.getFilterMetadata(),
         doctorService.getRecentSearches(),
       ]);
       if (active) {
@@ -184,56 +241,92 @@ export default function AppointmentsScreen({ route, navigation }) {
     return () => {
       active = false;
     };
-  }, [catalogDoctors]);
+  }, [catalogDoctors, childcareEnabled]);
 
   // Live autocomplete suggestions
   useEffect(() => {
     let active = true;
     async function loadSuggestions() {
-      const list = await doctorService.getSearchSuggestions(searchQuery);
+      const list = childcareEnabled
+        ? await doctorService.getPediatricSearchSuggestions(searchQuery)
+        : await doctorService.getSearchSuggestions(searchQuery);
       if (active) setSuggestions(list);
     }
     loadSuggestions();
     return () => {
       active = false;
     };
-  }, [searchQuery]);
+  }, [searchQuery, childcareEnabled]);
+
+  const handleSelectCareMode = (nextEnabled) => {
+    setChildcareMode(nextEnabled);
+    setFilters((prev) => ({ ...prev, domainId: 'All', specialization: 'All' }));
+    setSearchQuery('');
+  };
 
   // Run doctor discovery search
   const runSearch = useCallback(async () => {
     setSearchError(null);
     try {
-      const list = await doctorService.searchDoctors({
-        query: searchQuery,
-        location: selectedLocation,
-        consultationType: filters.consultationType,
-        specialization: filters.specialization,
-        availability: filters.availability,
-        maxFee: filters.maxFee,
-        minRating: filters.minRating,
-        sortBy: filters.sortBy,
-      });
+      const list = childcareEnabled
+        ? await doctorService.searchPediatricDoctors({
+            query: searchQuery,
+            location: selectedLocation,
+            ageBand: childAgeBand,
+            domainId: filters.domainId,
+            consultationType: filters.consultationType,
+            specialization: filters.specialization,
+            availability: filters.availability,
+            maxFee: filters.maxFee,
+            minRating: filters.minRating,
+            sortBy: filters.sortBy,
+          })
+        : await doctorService.searchDoctors({
+            query: searchQuery,
+            location: selectedLocation,
+            domainId: filters.domainId,
+            consultationType: filters.consultationType,
+            specialization: filters.specialization,
+            availability: filters.availability,
+            maxFee: filters.maxFee,
+            minRating: filters.minRating,
+            sortBy: filters.sortBy,
+          });
       setDoctorResults(list);
     } catch (err) {
       setSearchError(err.message || 'Unable to search doctors right now.');
     } finally {
       setLoadingDoctors(false);
     }
-  }, [searchQuery, selectedLocation, filters]);
+  }, [searchQuery, selectedLocation, filters, childcareEnabled, childAgeBand]);
 
   useEffect(() => {
     let active = true;
-    doctorService
-      .searchDoctors({
-        query: searchQuery,
-        location: selectedLocation,
-        consultationType: filters.consultationType,
-        specialization: filters.specialization,
-        availability: filters.availability,
-        maxFee: filters.maxFee,
-        minRating: filters.minRating,
-        sortBy: filters.sortBy,
-      })
+    const promise = childcareEnabled
+      ? doctorService.searchPediatricDoctors({
+          query: searchQuery,
+          location: selectedLocation,
+          ageBand: childAgeBand,
+          domainId: filters.domainId,
+          consultationType: filters.consultationType,
+          specialization: filters.specialization,
+          availability: filters.availability,
+          maxFee: filters.maxFee,
+          minRating: filters.minRating,
+          sortBy: filters.sortBy,
+        })
+      : doctorService.searchDoctors({
+          query: searchQuery,
+          location: selectedLocation,
+          domainId: filters.domainId,
+          consultationType: filters.consultationType,
+          specialization: filters.specialization,
+          availability: filters.availability,
+          maxFee: filters.maxFee,
+          minRating: filters.minRating,
+          sortBy: filters.sortBy,
+        });
+    promise
       .then((list) => {
         if (active) {
           setSearchError(null);
@@ -250,7 +343,7 @@ export default function AppointmentsScreen({ route, navigation }) {
     return () => {
       active = false;
     };
-  }, [searchQuery, selectedLocation, filters, appointments]);
+  }, [searchQuery, selectedLocation, filters, appointments, childcareEnabled, childAgeBand]);
 
   const handleCommitSearch = async (term) => {
     const clean = String(term || '').trim();
@@ -279,6 +372,7 @@ export default function AppointmentsScreen({ route, navigation }) {
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (filters.consultationType !== 'All') count += 1;
+    if (filters.domainId && filters.domainId !== 'All') count += 1;
     if (filters.specialization !== 'All') count += 1;
     if (filters.availability !== 'Any') count += 1;
     if (filters.maxFee) count += 1;
@@ -286,6 +380,18 @@ export default function AppointmentsScreen({ route, navigation }) {
     if (filters.sortBy !== 'relevance') count += 1;
     return count;
   }, [filters]);
+
+  const activePediatricSpecialties = useMemo(() => {
+    if (!filters.domainId || filters.domainId === 'All') {
+      return PEDIATRIC_SPECIALTIES;
+    }
+    return PEDIATRIC_SPECIALTIES.filter((s) => s.domainId === filters.domainId);
+  }, [filters.domainId]);
+
+  const selectedPediatricMeta = useMemo(() => {
+    if (!childcareEnabled || filters.specialization === 'All') return null;
+    return PEDIATRIC_SPECIALTIES.find((s) => s.specialization === filters.specialization) || null;
+  }, [childcareEnabled, filters.specialization]);
 
   const currentSortLabel =
     SORT_OPTIONS.find((s) => s.value === filters.sortBy)?.label || 'Relevance';
@@ -393,6 +499,28 @@ export default function AppointmentsScreen({ route, navigation }) {
     });
   };
 
+  const handleOpenChat = (appt) => {
+    setSelectedAppt(null);
+    navigation.navigate('ConsultationChat', {
+      appointmentId: appt.id,
+      role: 'patient',
+    });
+  };
+
+  const [unreadChatMap, setUnreadChatMap] = React.useState({});
+  React.useEffect(() => {
+    let active = true;
+    telehealthChatService
+      .getUnreadSummary({ viewerRole: 'patient' })
+      .then((res) => {
+        if (active) setUnreadChatMap(res?.byAppointment || {});
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [appointments]);
+
   const handleConfirmDelete = async () => {
     if (!deleteApptId) return;
     await appointmentService.deleteAppointment(deleteApptId);
@@ -449,6 +577,205 @@ export default function AppointmentsScreen({ route, navigation }) {
         </View>
       </View>
 
+      {/* Pediatric Specialties & Age Filter Panel in Childcare Mode */}
+      {childcareEnabled ? (
+        <View style={[styles.modeSelectorCard, depthEnabled && LAYER_STYLES.card]}>
+          <View style={styles.pedHeaderRow}>
+            <Text style={styles.modePrompt}>Child Age & Pediatric Fields (0–14y)</Text>
+            <View style={styles.pedQuickLinks}>
+              <TouchableOpacity
+                onPress={() => navigation.navigate('ChildcareVaccines')}
+                style={styles.pedQuickLinkPill}
+              >
+                <Text style={styles.pedQuickLinkText}>0–3y Vaccines</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => navigation.navigate('ChildcareMeds')}
+                style={styles.pedQuickLinkPill}
+              >
+                <Text style={styles.pedQuickLinkText}>OTC Meds</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.pedChipsRow}
+          >
+            {CHILDCARE_AGE_BANDS.map((band) => {
+              const active = childAgeBand === band.key;
+              return (
+                <TouchableOpacity
+                  key={band.key}
+                  onPress={() => setChildAgeBand(band.key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={[styles.pedChip, active && styles.pedChipActive]}
+                >
+                  <Text style={[styles.pedChipText, active && styles.pedChipTextActive]}>
+                    {band.shortLabel}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          <Text style={[styles.modePrompt, { marginTop: SPACING.sm }]}>
+            Pediatric Domains ({PEDIATRIC_DOMAINS.length}) & Specialties ({PEDIATRIC_SPECIALTIES.length})
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.pedChipsRow}
+          >
+            <TouchableOpacity
+              onPress={() =>
+                setFilters((f) => ({ ...f, domainId: 'All', specialization: 'All' }))
+              }
+              accessibilityRole="button"
+              accessibilityState={{ selected: filters.domainId === 'All' }}
+              style={[
+                styles.pedDomainChip,
+                filters.domainId === 'All' && styles.pedDomainChipActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.pedDomainChipText,
+                  filters.domainId === 'All' && styles.pedDomainChipTextActive,
+                ]}
+              >
+                All Domains
+              </Text>
+            </TouchableOpacity>
+            {PEDIATRIC_DOMAINS.map((dom) => {
+              const active = filters.domainId === dom.id;
+              return (
+                <TouchableOpacity
+                  key={dom.id}
+                  onPress={() =>
+                    setFilters((f) => ({
+                      ...f,
+                      domainId: active ? 'All' : dom.id,
+                      specialization: 'All',
+                    }))
+                  }
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={[styles.pedDomainChip, active && styles.pedDomainChipActive]}
+                >
+                  <Text
+                    style={[
+                      styles.pedDomainChipText,
+                      active && styles.pedDomainChipTextActive,
+                    ]}
+                  >
+                    {dom.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={[styles.pedChipsRow, { marginTop: SPACING.xs + 2 }]}
+          >
+            <TouchableOpacity
+              onPress={() => setFilters((f) => ({ ...f, specialization: 'All' }))}
+              style={[
+                styles.pedSpecChip,
+                filters.specialization === 'All' && styles.pedSpecChipActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.pedSpecChipText,
+                  filters.specialization === 'All' && styles.pedSpecChipTextActive,
+                ]}
+              >
+                {filters.domainId === 'All'
+                  ? 'All Fields'
+                  : `All in Domain (${activePediatricSpecialties.length})`}
+              </Text>
+            </TouchableOpacity>
+            {activePediatricSpecialties.map((spec) => {
+              const active = filters.specialization === spec.specialization;
+              return (
+                <TouchableOpacity
+                  key={spec.id}
+                  onPress={() =>
+                    setFilters((f) => ({
+                      ...f,
+                      domainId: active ? f.domainId : spec.domainId,
+                      specialization: active ? 'All' : spec.specialization,
+                    }))
+                  }
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={[styles.pedSpecChip, active && styles.pedSpecChipActive]}
+                >
+                  <Text
+                    style={[
+                      styles.pedSpecChipText,
+                      active && styles.pedSpecChipTextActive,
+                    ]}
+                  >
+                    {spec.specialization}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {selectedPediatricMeta ? (
+            <View style={styles.pedScopeBanner}>
+              <Text style={styles.pedScopeFocus}>{selectedPediatricMeta.clinicalFocus}</Text>
+              {selectedPediatricMeta.subTags?.length ? (
+                <Text style={styles.pedScopeTags} numberOfLines={1}>
+                  Symptoms & tags: {selectedPediatricMeta.subTags.slice(0, 5).join(' • ')}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+
+          <Text style={[styles.modePrompt, { marginTop: SPACING.sm }]}>
+            Navigate by Child Problem
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.pedChipsRow}
+          >
+            {PEDIATRIC_PROBLEMS.map((prob) => {
+              const active = filters.specialization === prob.specialization;
+              const matchedSpec = PEDIATRIC_SPECIALTIES.find(
+                (s) => s.specialization === prob.specialization
+              );
+              return (
+                <TouchableOpacity
+                  key={prob.id}
+                  onPress={() =>
+                    setFilters((f) => ({
+                      ...f,
+                      domainId: active ? 'All' : (matchedSpec?.domainId || 'All'),
+                      specialization: active ? 'All' : prob.specialization,
+                    }))
+                  }
+                  style={[styles.pedChip, active && styles.pedChipActive]}
+                >
+                  <Text style={[styles.pedChipText, active && styles.pedChipTextActive]}>
+                    {prob.title}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+
       {/* Smart Doctor Search Bar */}
       <SmartSearchBar
         value={searchQuery}
@@ -464,6 +791,12 @@ export default function AppointmentsScreen({ route, navigation }) {
         onSelectLocation={setSelectedLocation}
         activeFilterCount={activeFilterCount}
         onOpenFilters={() => setFilterModalVisible(true)}
+        quickTopics={childcareEnabled ? CHILDCARE_QUICK_TOPICS : undefined}
+        placeholder={
+          childcareEnabled
+            ? 'Child problem, pediatric field, doctor, or hospital...'
+            : undefined
+        }
       />
 
       {/* Sort & Count Bar */}
@@ -497,17 +830,25 @@ export default function AppointmentsScreen({ route, navigation }) {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <AppHeader
         surface="visits"
-        title="Appointments"
-        subtitle="Find care and manage visits"
+        title={childcareEnabled ? 'Childcare Doctors' : 'Appointments'}
+        subtitle={
+          childcareEnabled
+            ? 'Pediatric specialists & child problems (0–14 years)'
+            : 'Find care and manage visits'
+        }
         rightAction={
           <View style={styles.headerActionsRow}>
             <TouchableOpacity
-              onPress={() => navigation.navigate('NearbyHospitals')}
+              onPress={() =>
+                navigation.navigate('NearbyHospitals', { childcareMode: childcareEnabled })
+              }
               style={styles.doctorPortalBtn}
               accessibilityRole="button"
               accessibilityLabel="Browse Nearby Hospitals"
             >
-              <Text style={styles.doctorPortalText}>Hospitals</Text>
+              <Text style={styles.doctorPortalText}>
+                {childcareEnabled ? 'Child Hospitals' : 'Hospitals'}
+              </Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => navigation.navigate('DoctorDashboard')}
@@ -523,6 +864,13 @@ export default function AppointmentsScreen({ route, navigation }) {
       />
 
       <View style={[styles.container, isWide && styles.containerWide]}>
+        <View style={styles.careToggleBar}>
+          <CareModeToggle
+            childcareEnabled={childcareEnabled}
+            onSelectMode={handleSelectCareMode}
+          />
+        </View>
+
         {/* Primary Hub Switcher: Discover Doctors | My Appointments */}
         <View style={styles.hubTabsWrap}>
           <TouchableOpacity
@@ -737,6 +1085,8 @@ export default function AppointmentsScreen({ route, navigation }) {
                   appointment={item}
                   onPress={() => setSelectedAppt(item)}
                   onJoinVideo={handleJoinVideo}
+                  onOpenChat={handleOpenChat}
+                  unreadCount={unreadChatMap[item.id] || 0}
                   onReschedule={handleReschedule}
                   onCancel={(appt) => setCancelTargetAppt(appt)}
                 />
@@ -772,6 +1122,7 @@ export default function AppointmentsScreen({ route, navigation }) {
         visible={filterModalVisible}
         filters={filters}
         specializations={filterMeta.specializations}
+        domains={filterMeta.domains}
         onClose={() => setFilterModalVisible(false)}
         onApply={(nextFilters) => setFilters(nextFilters)}
         onReset={handleResetFilters}
@@ -912,6 +1263,9 @@ export default function AppointmentsScreen({ route, navigation }) {
         onJoinVideo={
           selectedAppt ? () => handleJoinVideo(selectedAppt) : null
         }
+        onOpenChat={
+          selectedAppt ? () => handleOpenChat(selectedAppt) : null
+        }
         onMarkCompleted={() =>
           handleStatusChange(selectedAppt.id, 'Completed')
         }
@@ -960,6 +1314,121 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     maxWidth: 1024,
     width: '100%',
     alignSelf: 'center',
+  },
+  careToggleBar: {
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.sm + 2,
+  },
+  pedHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 4,
+  },
+  pedQuickLinks: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  pedQuickLinkPill: {
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    borderColor: COLORS.mintBorder,
+  },
+  pedQuickLinkText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  pedChipsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  pedChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  pedChipActive: {
+    backgroundColor: COLORS.primaryFill,
+    borderColor: COLORS.primary,
+  },
+  pedChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+  },
+  pedChipTextActive: {
+    color: COLORS.textInverse,
+  },
+  pedDomainChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  pedDomainChipActive: {
+    backgroundColor: COLORS.navyPrimary,
+    borderColor: COLORS.navyPrimary,
+  },
+  pedDomainChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  pedDomainChipTextActive: {
+    color: COLORS.textInverse,
+  },
+  pedSpecChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: COLORS.mintBorder,
+  },
+  pedSpecChipActive: {
+    backgroundColor: COLORS.navyPrimary,
+    borderColor: COLORS.navyPrimary,
+  },
+  pedSpecChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  pedSpecChipTextActive: {
+    color: COLORS.textInverse,
+  },
+  pedScopeBanner: {
+    marginTop: SPACING.sm,
+    backgroundColor: COLORS.primarySoft,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.mintBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 3,
+  },
+  pedScopeFocus: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  pedScopeTags: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.primary,
   },
   headerActionsRow: {
     flexDirection: 'row',

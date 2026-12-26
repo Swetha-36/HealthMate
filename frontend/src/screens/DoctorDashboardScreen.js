@@ -17,6 +17,7 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  MessageSquare,
   ShieldCheck,
   Stethoscope,
   UserCheck,
@@ -28,6 +29,7 @@ import { authSessionService } from '../services/authSessionService';
 import { appointmentService } from '../services/appointmentService';
 import { doctorService } from '../services/doctorService';
 import { hospitalService } from '../services/hospitalService';
+import { telehealthChatService } from '../features/telehealth/telehealthChatService';
 import {
   API_ENDPOINTS,
   backendRequest,
@@ -58,6 +60,7 @@ export default function DoctorDashboardScreen({ navigation }) {
 
   const [selectedDoctorId, setSelectedDoctorId] = useState(null);
   const [doctorAppointments, setDoctorAppointments] = useState([]);
+  const [unreadByAppt, setUnreadByAppt] = useState({});
   const [emergencyAlerts, setEmergencyAlerts] = useState([]);
   const [activeTab, setActiveTab] = useState('video');
   const [loading, setLoading] = useState(true);
@@ -82,6 +85,10 @@ export default function DoctorDashboardScreen({ navigation }) {
       });
       const list = await appointmentService.getDoctorAppointments(targetDoc.id);
       setDoctorAppointments(list);
+      telehealthChatService
+        .getUnreadSummary({ viewerRole: 'doctor' })
+        .then((res) => setUnreadByAppt(res?.byAppointment || {}))
+        .catch(() => {});
       if (isRemoteEnabled() && getAuthToken()) {
         backendRequest(API_ENDPOINTS.DOCTOR_PORTAL_EMERGENCY_NOTIFICATIONS(targetDoc.id))
           .then((res) => setEmergencyAlerts(res?.notifications || []))
@@ -110,6 +117,12 @@ export default function DoctorDashboardScreen({ navigation }) {
           setAuthError(null);
           setDoctorAppointments(list);
           setLoading(false);
+          telehealthChatService
+            .getUnreadSummary({ viewerRole: 'doctor' })
+            .then((res) => {
+              if (active) setUnreadByAppt(res?.byAppointment || {});
+            })
+            .catch(() => {});
         }
         if (active && isRemoteEnabled() && getAuthToken()) {
           backendRequest(API_ENDPOINTS.DOCTOR_PORTAL_EMERGENCY_NOTIFICATIONS(selectedDoctor.id))
@@ -474,7 +487,7 @@ export default function DoctorDashboardScreen({ navigation }) {
                     <View style={styles.cardActions}>
                       {isVideo ? (
                         <PrimaryButton
-                          title="Join Video Consultation"
+                          title="Start Video"
                           size="sm"
                           icon={<Video size={15} color={COLORS.textInverse} />}
                           onPress={() =>
@@ -486,6 +499,18 @@ export default function DoctorDashboardScreen({ navigation }) {
                           style={styles.actionFlex}
                         />
                       ) : null}
+                      <SecondaryButton
+                        title={unreadByAppt[item.id] ? `Chat (${unreadByAppt[item.id]})` : 'Chat'}
+                        size="sm"
+                        icon={<MessageSquare size={15} color={COLORS.primary} />}
+                        onPress={() =>
+                          navigation.navigate('ConsultationChat', {
+                            appointmentId: item.id,
+                            role: 'doctor',
+                          })
+                        }
+                        style={styles.actionBtn}
+                      />
                       <SecondaryButton
                         title="Complete"
                         size="sm"

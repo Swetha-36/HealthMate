@@ -7,6 +7,9 @@ from sqlalchemy import engine_from_config, pool
 from app.core.config import get_settings
 from app.db.base import Base
 import app.models.domain  # noqa: F401  # Register all ORM models on metadata
+import app.models.pregnancy  # noqa: F401  # Register pregnancy care ORM models on metadata
+import app.models.extended_features  # noqa: F401  # Register extended demo feature ORM models
+import app.models.vitals  # noqa: F401  # Register vitals readings ORM model
 
 config = context.config
 if config.config_file_name is not None:

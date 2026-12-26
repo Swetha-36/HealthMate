@@ -1,5 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { isRemoteEnabled } from '../services/apiClient';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  API_ENDPOINTS,
+  DATA_SOURCE_MODE,
+  apiRequest,
+  getAuthToken,
+  isRemoteEnabled,
+  setRuntimeBackendConfig,
+} from '../services/apiClient';
 import * as Notifications from 'expo-notifications';
 import { ensureDoctorCatalogSeeded, ensureSeedData, resetDemoData } from '../services/seedService';
 import { profileService } from '../services/profileService';
@@ -11,7 +18,11 @@ import { hospitalService } from '../services/hospitalService';
 import { authSessionService } from '../services/authSessionService';
 import { notificationService } from '../services/notificationService';
 import { familyService } from '../services/familyService';
+import { pregnancyService } from '../services/pregnancyService';
+import { vitalsService } from '../services/vitalsService';
+import { isFemaleGender } from '../utils/pregnancyEngine';
 import { toLocalDateString } from '../utils/dateUtils';
+import { STORAGE_KEYS, storageService } from '../services/storageService';
 
 const EMPTY_FAMILY = {
     family: null,
@@ -31,6 +42,18 @@ const EMPTY_FAMILY = {
     },
   };
 
+const EMPTY_VITALS = {
+  readings: [],
+  latestByMetric: {},
+  summary: {
+    totalReadings: 0,
+    redAlerts: 0,
+    amberAlerts: 0,
+    counts: { BP: 0, GLUCOSE: 0, HEART_RATE: 0, WEIGHT: 0, SPO2: 0 },
+    weightDeltaKg: null,
+  },
+};
+
 const AppDataContext = createContext(null);
 
 export function AppDataProvider({ children }) {
@@ -49,12 +72,18 @@ export function AppDataProvider({ children }) {
   const [notifications, setNotifications] = useState([]);
   const [familySnapshot, setFamilySnapshot] = useState(EMPTY_FAMILY);
   const [session, setSession] = useState(null);
+  const [pregnancyProfile, setPregnancyProfile] = useState(null);
+  const [vitalsSnapshot, setVitalsSnapshot] = useState(EMPTY_VITALS);
+  const [childcareEnabled, setChildcareEnabledState] = useState(false);
+  const [childAgeBand, setChildAgeBandState] = useState('all');
   const [preferences, setPreferences] = useState({
     medicineReminders: true,
     appointmentReminders: true,
     missedDoseAlerts: true,
     recordUpdates: true,
     largeTextMode: false,
+    appearanceMode: 'system',
+    language: 'en',
   });
   const [notificationPermission, setNotificationPermission] = useState({
     granted: false,
@@ -65,11 +94,13 @@ export function AppDataProvider({ children }) {
   const refreshAll = useCallback(async () => {
     try {
       setError(null);
+      let prefetchedAuthSession = null;
       if (isRemoteEnabled()) {
         const current = await authSessionService.getSession();
+        prefetchedAuthSession = current;
         if (!current.authenticated || current.role !== 'patient') {
           setAuthSession(current);
-          setSession({ signedIn: current.authenticated, isDemo: false, role: current.role });
+          setSession({ signedIn: current.authenticated, isDemo: Boolean(current.isDemo), role: current.role });
           setProfile(null);
           setEmergencySettings(null);
           setMedicines([]);
@@ -78,6 +109,8 @@ export function AppDataProvider({ children }) {
           setAppointments([]);
           setNotifications([]);
           setFamilySnapshot(EMPTY_FAMILY);
+          setPregnancyProfile(null);
+          setVitalsSnapshot(EMPTY_VITALS);
           setDoctors([]);
           setHospitals([]);
           if (current.authenticated) {
@@ -89,7 +122,7 @@ export function AppDataProvider({ children }) {
         }
       }
       const todayStr = toLocalDateString(new Date());
-      await medicineService.reconcileMissedAndUnconfirmedAlerts();
+      await medicineService.reconcileMissedAndUnconfirmedAlerts().catch(() => {});
 
       const [
         loadedProfile,
@@ -105,6 +138,7 @@ export function AppDataProvider({ children }) {
         loadedPreferences,
         loadedSession,
         loadedFamily,
+        loadedVitals,
         permStatus,
       ] = await Promise.all([
         profileService.getProfile(),
@@ -115,12 +149,17 @@ export function AppDataProvider({ children }) {
         appointmentService.getAppointments(),
         doctorService.getDoctors(),
         hospitalService.getHospitals(),
-        authSessionService.getSession(),
-        notificationService.getNotifications(),
+        prefetchedAuthSession ? Promise.resolve(prefetchedAuthSession) : authSessionService.getSession(),
+        notificationService.getNotifications().catch(() => []),
         profileService.getAppPreferences(),
         profileService.getSession(),
-        familyService.getFamilySnapshot({ dateStr: todayStr }),
-        notificationService.getPermissionStatus(),
+        familyService.getFamilySnapshot({ dateStr: todayStr }).catch(() => EMPTY_FAMILY),
+        vitalsService.getVitals({ days: 30 }).catch(() => EMPTY_VITALS),
+        notificationService.getPermissionStatus().catch(() => ({
+          granted: false,
+          status: 'unavailable',
+          canAskAgain: false,
+        })),
       ]);
 
       setProfile(loadedProfile);
@@ -136,7 +175,23 @@ export function AppDataProvider({ children }) {
       setPreferences(loadedPreferences);
       setSession(loadedSession);
       setFamilySnapshot(loadedFamily);
+      setVitalsSnapshot(loadedVitals || EMPTY_VITALS);
       setNotificationPermission(permStatus);
+      if (isFemaleGender(loadedProfile?.gender)) {
+        const loadedPreg = await pregnancyService.getProfile().catch(() => null);
+        setPregnancyProfile(loadedPreg);
+      } else {
+        setPregnancyProfile(null);
+      }
+      if (isRemoteEnabled() && getAuthToken()) {
+        const remoteCc = await apiRequest(API_ENDPOINTS.CHILDCARE_PREFERENCES).catch(() => null);
+        if (remoteCc && typeof remoteCc.enabled === 'boolean') {
+          setChildcareEnabledState(remoteCc.enabled);
+          if (typeof remoteCc.ageBand === 'string' && remoteCc.ageBand) {
+            setChildAgeBandState(remoteCc.ageBand);
+          }
+        }
+      }
     } catch (err) {
       console.error('Failed to load app data:', err);
       setError(err.message || 'Unable to load health data.');
@@ -149,6 +204,16 @@ export function AppDataProvider({ children }) {
     async function bootstrap() {
       try {
         setLoading(true);
+        const [savedChildcare, savedAgeBand] = await Promise.all([
+          storageService.getItem(STORAGE_KEYS.CHILDCARE_MODE, false),
+          storageService.getItem(STORAGE_KEYS.CHILDCARE_AGE_BAND, 'all'),
+        ]);
+        if (active) {
+          setChildcareEnabledState(Boolean(savedChildcare));
+          if (typeof savedAgeBand === 'string' && savedAgeBand) {
+            setChildAgeBandState(savedAgeBand);
+          }
+        }
         if (isRemoteEnabled()) {
           await authSessionService.clearBackendToken();
           await refreshAll();
@@ -210,6 +275,22 @@ export function AppDataProvider({ children }) {
     };
   }, [refreshAll]);
 
+  const refreshPregnancyProfile = useCallback(async () => {
+    if (!isFemaleGender(profile?.gender)) {
+      setPregnancyProfile(null);
+      return null;
+    }
+    const next = await pregnancyService.getProfile().catch(() => null);
+    setPregnancyProfile(next);
+    return next;
+  }, [profile?.gender]);
+
+  const refreshVitals = useCallback(async (opts = { days: 30 }) => {
+    const next = await vitalsService.getVitals(opts).catch(() => EMPTY_VITALS);
+    setVitalsSnapshot(next || EMPTY_VITALS);
+    return next;
+  }, []);
+
   const requestNotificationAccess = useCallback(async () => {
     const perm = await notificationService.requestPermissions();
     setNotificationPermission(perm);
@@ -232,7 +313,27 @@ export function AppDataProvider({ children }) {
   }, []);
 
   const signIn = useCallback(async (credentials) => {
+    setError(null);
     const nextSession = await profileService.signIn(credentials);
+    setSession(nextSession);
+    await refreshAll();
+    return nextSession;
+  }, [refreshAll]);
+
+  const signInDemo = useCallback(async () => {
+    setError(null);
+    const nextSession = await profileService.signInDemo({ rememberMe: true });
+    setSession(nextSession);
+    await refreshAll();
+    return nextSession;
+  }, [refreshAll]);
+
+  const enterOfflineDemo = useCallback(async () => {
+    setError(null);
+    setRuntimeBackendConfig({ enabled: false });
+    await ensureSeedData();
+    await ensureDoctorCatalogSeeded();
+    const nextSession = await profileService.signInDemo({ rememberMe: true });
     setSession(nextSession);
     await refreshAll();
     return nextSession;
@@ -240,6 +341,9 @@ export function AppDataProvider({ children }) {
 
   const signOut = useCallback(async () => {
     const nextSession = await profileService.signOut();
+    if (DATA_SOURCE_MODE === 'REMOTE' && !isRemoteEnabled()) {
+      setRuntimeBackendConfig({ enabled: true });
+    }
     setSession(nextSession);
     if (isRemoteEnabled()) await refreshAll();
     return nextSession;
@@ -250,9 +354,50 @@ export function AppDataProvider({ children }) {
     await refreshAll();
   }, [refreshAll]);
 
-  const unreadNotificationsCount = notifications.filter((n) => !n.read).length;
+  const setChildcareMode = useCallback((nextEnabled) => {
+    const resolved = Boolean(nextEnabled);
+    setChildcareEnabledState(resolved);
+    storageService.setItem(STORAGE_KEYS.CHILDCARE_MODE, resolved).catch(() => {});
+    if (isRemoteEnabled() && getAuthToken()) {
+      apiRequest(API_ENDPOINTS.CHILDCARE_PREFERENCES, {
+        method: 'PUT',
+        body: JSON.stringify({ enabled: resolved, ageBand: childAgeBand || 'all' }),
+      }).catch(() => {});
+    }
+  }, [childAgeBand]);
 
-  const value = {
+  const toggleChildcareMode = useCallback(() => {
+    setChildcareEnabledState((prev) => {
+      const next = !prev;
+      storageService.setItem(STORAGE_KEYS.CHILDCARE_MODE, next).catch(() => {});
+      if (isRemoteEnabled() && getAuthToken()) {
+        apiRequest(API_ENDPOINTS.CHILDCARE_PREFERENCES, {
+          method: 'PUT',
+          body: JSON.stringify({ enabled: next, ageBand: childAgeBand || 'all' }),
+        }).catch(() => {});
+      }
+      return next;
+    });
+  }, [childAgeBand]);
+
+  const setChildAgeBand = useCallback((band) => {
+    const next = typeof band === 'string' && band ? band : 'all';
+    setChildAgeBandState(next);
+    storageService.setItem(STORAGE_KEYS.CHILDCARE_AGE_BAND, next).catch(() => {});
+    if (isRemoteEnabled() && getAuthToken()) {
+      apiRequest(API_ENDPOINTS.CHILDCARE_PREFERENCES, {
+        method: 'PUT',
+        body: JSON.stringify({ enabled: childcareEnabled, ageBand: next }),
+      }).catch(() => {});
+    }
+  }, [childcareEnabled]);
+
+  const unreadNotificationsCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
+  );
+
+  const value = useMemo(() => ({
     loading,
     error,
     session,
@@ -274,9 +419,55 @@ export function AppDataProvider({ children }) {
     requestNotificationAccess,
     updatePreferences,
     signIn,
+    signInDemo,
+    enterOfflineDemo,
     signOut,
     restoreDemoData,
-  };
+    pregnancyProfile,
+    refreshPregnancyProfile,
+    vitalsSnapshot,
+    refreshVitals,
+    childcareEnabled,
+    childAgeBand,
+    setChildcareMode,
+    toggleChildcareMode,
+    setChildAgeBand,
+  }), [
+    loading,
+    error,
+    session,
+    profile,
+    emergencySettings,
+    medicines,
+    todaySchedule,
+    documents,
+    appointments,
+    doctors,
+    hospitals,
+    authSession,
+    notifications,
+    familySnapshot,
+    preferences,
+    unreadNotificationsCount,
+    notificationPermission,
+    refreshAll,
+    requestNotificationAccess,
+    updatePreferences,
+    signIn,
+    signInDemo,
+    enterOfflineDemo,
+    signOut,
+    restoreDemoData,
+    pregnancyProfile,
+    refreshPregnancyProfile,
+    vitalsSnapshot,
+    refreshVitals,
+    childcareEnabled,
+    childAgeBand,
+    setChildcareMode,
+    toggleChildcareMode,
+    setChildAgeBand,
+  ]);
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
 }

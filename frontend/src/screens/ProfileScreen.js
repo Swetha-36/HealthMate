@@ -10,15 +10,20 @@ import {
   ChevronRight,
   Droplet,
   Edit3,
+  FileText,
+  Globe,
   HeartPulse,
   KeyRound,
   LogOut,
   Mail,
   MapPin,
+  Moon,
   Phone,
   RefreshCw,
   Ruler,
   ShieldAlert,
+  Smartphone,
+  Sun,
   UserCheck,
   Users,
   Weight,
@@ -27,11 +32,16 @@ import { isVisualDepthEnabled } from '../constants/featureFlags';
 import { DEMO_CREDENTIALS } from '../constants/demoData';
 import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
+import { useLanguage } from '../contexts/LanguageContext';
+import { useToast } from '../contexts/ToastContext';
+import { translate } from '../constants/i18n';
 import { formatDisplayDate } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
 import PrimaryButton from '../components/common/PrimaryButton';
 import SecondaryButton from '../components/common/SecondaryButton';
 import ProfileAvatar from '../components/profile/ProfileAvatar';
+import DemoPersonaSwitcher from '../components/profile/DemoPersonaSwitcher';
+import PregnancyProfileCard from '../components/pregnancy/PregnancyProfileCard';
 
 function FieldRow({ icon, label, value, isLast = false }) {
   const styles = useStyles();
@@ -58,7 +68,17 @@ export default function ProfileScreen({ navigation }) {
     restoreDemoData,
     signOut,
   } = useAppData();
+  const { showToast } = useToast();
+  const { language, setLanguage, t, locales } = useLanguage();
   const depthEnabled = isVisualDepthEnabled();
+  const appearanceMode = preferences?.appearanceMode || 'system';
+
+  const handleUpdatePref = async (patch, toastTitle, toastMessage) => {
+    await updatePreferences(patch);
+    if (toastTitle) {
+      showToast({ type: 'success', title: toastTitle, message: toastMessage });
+    }
+  };
 
   const handleRestoreDemo = () => {
     Alert.alert(
@@ -88,8 +108,8 @@ export default function ProfileScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <AppHeader
-        title="Patient Profile"
-        subtitle="Personal & medical identity"
+        title={t('profile.title', 'Patient Profile')}
+        subtitle={t('profile.subtitle', 'Personal & medical identity')}
         rightAction={
           <TouchableOpacity
             onPress={() => navigation.navigate('EditProfile')}
@@ -176,6 +196,25 @@ export default function ProfileScreen({ navigation }) {
 
         <TouchableOpacity
           activeOpacity={0.85}
+          onPress={() => navigation.navigate('VisitSummary')}
+          accessibilityRole="button"
+          accessibilityLabel="Open Doctor Visit Brief"
+          style={[styles.familyHubCard, depthEnabled && LAYER_STYLES.card]}
+        >
+          <View style={[styles.familyHubIcon, depthEnabled && LAYER_STYLES.tileMint]}>
+            <FileText size={18} color={COLORS.primary} />
+          </View>
+          <View style={styles.familyHubCopy}>
+            <Text style={TYPOGRAPHY.h3}>Doctor Visit Brief</Text>
+            <Text style={styles.familyHubMeta}>
+              One-tap shareable summary of meds, vitals & allergies
+            </Text>
+          </View>
+          <ChevronRight size={18} color={COLORS.textMuted} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          activeOpacity={0.85}
           onPress={() => navigation.navigate('StaffPortalAuth')}
           accessibilityRole="button"
           accessibilityLabel="Open Care Team, Hospital Admin, and Ambulance Portals"
@@ -192,6 +231,9 @@ export default function ProfileScreen({ navigation }) {
           </View>
           <ChevronRight size={18} color={COLORS.textMuted} />
         </TouchableOpacity>
+
+        {/* Gender-Gated Pregnancy Care Card (Hidden for Male Profiles) */}
+        <PregnancyProfileCard navigation={navigation} />
 
         {/* Personal Information */}
         <Text style={styles.sectionTitle}>Personal Information</Text>
@@ -299,8 +341,97 @@ export default function ProfileScreen({ navigation }) {
         </View>
 
         {/* App Preferences */}
-        <Text style={styles.sectionTitle}>App Preferences</Text>
+        <Text style={styles.sectionTitle}>{t('profile.appPreferences', 'App Preferences')}</Text>
         <View style={[styles.groupCard, depthEnabled && LAYER_STYLES.card]}>
+          <View style={[styles.appearanceBlock, styles.fieldBorder]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Globe size={15} color={COLORS.primary} />
+              <Text style={styles.prefTitle}>{t('profile.language', 'Language')}</Text>
+            </View>
+            <Text style={styles.prefSub}>Switch UI labels & Medmini spoken voice locale</Text>
+            <View style={styles.segmentedRow}>
+              {locales.map((loc) => {
+                const active = language === loc.code;
+                return (
+                  <TouchableOpacity
+                    key={loc.code}
+                    onPress={async () => {
+                      await setLanguage(loc.code);
+                      showToast({
+                        type: 'success',
+                        title: translate(loc.code, 'language.updatedTitle', 'Language updated'),
+                        message: translate(loc.code, 'language.updatedBody', `Using ${loc.label}.`),
+                      });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    style={[styles.segPill, active && styles.segPillActive]}
+                  >
+                    <Text style={[styles.segText, active && styles.segTextActive]}>
+                      {loc.nativeLabel}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+          <View style={[styles.appearanceBlock, styles.fieldBorder]}>
+            <Text style={styles.prefTitle}>{t('profile.appearance', 'Appearance')}</Text>
+            <Text style={styles.prefSub}>Switch between System, Light, and Dark surfaces</Text>
+            <View style={styles.segmentedRow}>
+              {[
+                { key: 'system', label: 'System', Icon: Smartphone },
+                { key: 'light', label: 'Light', Icon: Sun },
+                { key: 'dark', label: 'Dark', Icon: Moon },
+              ].map(({ key, label, Icon }) => {
+                const active = appearanceMode === key;
+                return (
+                  <TouchableOpacity
+                    key={key}
+                    onPress={() =>
+                      handleUpdatePref(
+                        { appearanceMode: key },
+                        'Appearance updated',
+                        `Using ${label} mode.`
+                      )
+                    }
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    style={[styles.segPill, active && styles.segPillActive]}
+                  >
+                    <Icon
+                      size={14}
+                      color={active ? COLORS.textInverse : COLORS.textSecondary}
+                    />
+                    <Text style={[styles.segText, active && styles.segTextActive]}>
+                      {label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+          <View style={[styles.prefRow, styles.fieldBorder]}>
+            <View style={styles.prefTextWrap}>
+              <Text style={styles.prefTitle}>
+                {t('profile.largeTextMode', 'Large Text Mode (Elder-Friendly)')}
+              </Text>
+              <Text style={styles.prefSub}>Increases clinical text size across all screens</Text>
+            </View>
+            <Switch
+              value={Boolean(preferences?.largeTextMode)}
+              onValueChange={(v) =>
+                handleUpdatePref(
+                  { largeTextMode: v },
+                  v ? 'Large Text Mode enabled' : 'Standard Text Mode restored',
+                  v ? 'Clinical typography scaled up across all screens.' : 'Default text sizing active.'
+                )
+              }
+              accessibilityLabel="Toggle Large Text Mode"
+              trackColor={{ false: COLORS.switchInactiveTrack, true: COLORS.secondary }}
+              thumbColor={COLORS.primary}
+            />
+          </View>
           <View style={[styles.prefRow, styles.fieldBorder]}>
             <View style={styles.prefTextWrap}>
               <Text style={styles.prefTitle}>Medicine Dose Reminders</Text>
@@ -346,13 +477,19 @@ export default function ProfileScreen({ navigation }) {
         />
 
         {/* Demo Account & Credentials */}
-        <Text style={styles.sectionTitle}>Demo Account & Sample Data</Text>
+        <Text style={styles.sectionTitle}>
+          {t('profile.demoAccount', 'Demo Account & Sample Data')}
+        </Text>
         <View style={[styles.groupCard, depthEnabled && LAYER_STYLES.card]}>
           <FieldRow
             icon={<KeyRound size={16} color={COLORS.primary} />}
             label="Demo Login Credentials"
             value={`${DEMO_CREDENTIALS.email}\nPassword: ${DEMO_CREDENTIALS.password}`}
           />
+          <Text style={[styles.sectionTitle, { marginLeft: SPACING.md, marginTop: SPACING.md, marginBottom: 0 }]}>
+            {t('profile.demoPersonas', 'Demo Personas')}
+          </Text>
+          <DemoPersonaSwitcher />
           <View style={styles.demoActionsRow}>
             <SecondaryButton
               title="Reset Sample Data"
@@ -551,6 +688,40 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontSize: 12,
     color: COLORS.textMuted,
     marginTop: 2,
+  },
+  appearanceBlock: {
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+  },
+  segmentedRow: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.surfaceSubtle,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 3,
+    gap: 4,
+    marginTop: SPACING.sm + 2,
+  },
+  segPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: RADIUS.full,
+  },
+  segPillActive: {
+    backgroundColor: COLORS.primaryFill,
+  },
+  segText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  segTextActive: {
+    color: COLORS.textInverse,
   },
   demoActionsRow: {
     flexDirection: 'row',

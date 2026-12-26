@@ -12,6 +12,8 @@ import { Activity, MapPin, Phone, Sparkles, User } from 'lucide-react-native';
 import { BLOOD_GROUPS, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { DEMO_CREDENTIALS, DEMO_PROFILE_TEMPLATE } from '../../constants/demoData';
 import { useAppData } from '../../hooks/useAppData';
+import { API_ENDPOINTS, apiRequest, getAuthToken, isRemoteEnabled } from '../../services/apiClient';
+import { STORAGE_KEYS, storageService } from '../../services/storageService';
 import Button from '../../components/common/Button';
 import InputField from '../../components/common/InputField';
 import ChipSelector from '../../components/common/ChipSelector';
@@ -63,7 +65,7 @@ function buildDefaultPatientForm(routeFullName = '') {
 export default function PatientDetailsScreen({ navigation, route }) {
   const { COLORS } = useAppTheme();
   const styles = useStyles();
-  const { signIn } = useAppData();
+  const { signIn, refreshAll } = useAppData();
   const [form, setForm] = useState(() => buildDefaultPatientForm(route.params?.fullName || ''));
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
@@ -94,11 +96,40 @@ export default function PatientDetailsScreen({ navigation, route }) {
       return;
     }
 
-    await signIn({
-      email: DEMO_CREDENTIALS.email,
-      password: DEMO_CREDENTIALS.password,
-      rememberMe: true,
-    });
+    try {
+      if (isRemoteEnabled()) {
+        if (!getAuthToken()) {
+          navigation.navigate('Login');
+          return;
+        }
+        await apiRequest(API_ENDPOINTS.PROFILE, {
+          method: 'PUT',
+          body: JSON.stringify({
+            fullName: form.fullName.trim(),
+            dateOfBirth: form.dateOfBirth.trim(),
+            gender: form.gender,
+            bloodGroup: form.bloodGroup,
+            height: String(form.height || '').trim(),
+            weight: String(form.weight || '').trim(),
+            address: form.address.trim(),
+            emergencyContactName: form.ec1Name.trim(),
+            emergencyContactRelation: form.ec1Relationship.trim(),
+            emergencyContactPhone: form.ec1Phone.trim(),
+          }),
+        });
+        await storageService.setItem(STORAGE_KEYS.HAS_COMPLETED_ONBOARDING, true);
+        await refreshAll();
+      } else {
+        await signIn({
+          email: DEMO_CREDENTIALS.email,
+          password: DEMO_CREDENTIALS.password,
+          rememberMe: true,
+        });
+      }
+    } catch (err) {
+      setSubmitError(err?.message || 'Unable to save your health profile.');
+      return;
+    }
 
     navigation.reset({
       index: 0,
@@ -171,15 +202,28 @@ export default function PatientDetailsScreen({ navigation, route }) {
               variant="outline"
               size="sm"
               onPress={async () => {
-                await signIn({
-                  email: DEMO_CREDENTIALS.email,
-                  password: DEMO_CREDENTIALS.password,
-                  rememberMe: true,
-                });
-                navigation.reset({
-                  index: 0,
-                  routes: [{ name: 'MainTabs' }],
-                });
+                try {
+                  if (isRemoteEnabled()) {
+                    if (!getAuthToken()) {
+                      navigation.navigate('Login');
+                      return;
+                    }
+                    await storageService.setItem(STORAGE_KEYS.HAS_COMPLETED_ONBOARDING, true);
+                    await refreshAll();
+                  } else {
+                    await signIn({
+                      email: DEMO_CREDENTIALS.email,
+                      password: DEMO_CREDENTIALS.password,
+                      rememberMe: true,
+                    });
+                  }
+                  navigation.reset({
+                    index: 0,
+                    routes: [{ name: 'MainTabs' }],
+                  });
+                } catch (err) {
+                  setSubmitError(err?.message || 'Unable to continue to dashboard.');
+                }
               }}
               style={styles.demoHalfBtn}
             />

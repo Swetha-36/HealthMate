@@ -5,13 +5,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Calendar, FileText, Home, Pill, User } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
 import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
+import { useLanguage } from '../../contexts/LanguageContext';
 
 const TAB_CONFIG = {
-  Home: { label: 'Home', Icon: Home },
-  Medicines: { label: 'Medicines', Icon: Pill },
-  HealthRecords: { label: 'Records', Icon: FileText },
-  Appointments: { label: 'Appointments', Icon: Calendar },
-  Profile: { label: 'Profile', Icon: User },
+  Home: { label: 'Home', labelKey: 'tab.home', Icon: Home },
+  Medicines: { label: 'Medicines', labelKey: 'tab.medicines', Icon: Pill },
+  HealthRecords: { label: 'Records', labelKey: 'tab.records', Icon: FileText },
+  Appointments: { label: 'Appointments', labelKey: 'tab.appointments', Icon: Calendar },
+  Profile: { label: 'Profile', labelKey: 'tab.profile', Icon: User },
 };
 
 // Keep the touch target fixed while the selected icon settles into its mint well.
@@ -56,6 +57,7 @@ export default function BottomNavigation({
 }) {
   const { COLORS, LAYER_STYLES } = useAppTheme();
   const styles = useStyles();
+  const { t } = useLanguage();
   const { width, fontScale } = useWindowDimensions();
   const compactLabels = width / fontScale < 460;
   const veryNarrow = width < 360;
@@ -131,7 +133,11 @@ export default function BottomNavigation({
             isFocused ? styles.labelActive : styles.labelInactive,
           ]}
         >
-          {route.name === 'Appointments' && compactLabels ? 'Visits' : config.label}
+          {route.name === 'Appointments' && compactLabels
+            ? t('tab.visits', 'Visits')
+            : config.labelKey
+              ? t(config.labelKey, config.label)
+              : config.label}
         </Text>
       </TouchableOpacity>
     );

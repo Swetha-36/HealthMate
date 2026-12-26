@@ -43,6 +43,8 @@ export default function SmartSearchBar({
   onSelectLocation,
   activeFilterCount = 0,
   onOpenFilters,
+  quickTopics = QUICK_TOPICS,
+  placeholder = 'Disease, symptom, doctor, hospital, or area...',
 }) {
   const { COLORS, LAYER_STYLES } = useAppTheme();
   const styles = useStyles();
@@ -82,7 +84,7 @@ export default function SmartSearchBar({
             setFocused(false);
           }}
           returnKeyType="search"
-          placeholder="Disease, symptom, doctor, hospital, or area..."
+          placeholder={placeholder}
           placeholderTextColor={COLORS.textMuted}
           accessibilityRole="search"
           accessibilityLabel="Smart doctor search"
@@ -159,7 +161,7 @@ export default function SmartSearchBar({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.quickScroll}
         >
-          {QUICK_TOPICS.map((topic) => {
+          {quickTopics.map((topic) => {
             const active =
               value && value.trim().toLowerCase() === topic.toLowerCase();
             return (
