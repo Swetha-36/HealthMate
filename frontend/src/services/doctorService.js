@@ -331,13 +331,30 @@ export const doctorService = {
     if (isRemoteEnabled() && !String(doctorId || '').startsWith('doc_ped_')) {
       const qs = new URLSearchParams({ date: dateStr, consultationType }).toString();
       const res = await apiRequest(`${API_ENDPOINTS.DOCTOR_AVAILABILITY(doctorId)}?${qs}`);
-      if (Array.isArray(res?.availableSlots)) {
-        return res.availableSlots;
-      }
-      if (Array.isArray(res?.slots)) {
-        return res.slots.filter((s) => s.available !== false).map((s) => s.time || s);
-      }
-      return Array.isArray(res) ? res : [];
+      const rawList = Array.isArray(res?.slots)
+        ? res.slots
+        : Array.isArray(res?.availableSlots)
+          ? res.availableSlots
+          : Array.isArray(res)
+            ? res
+            : [];
+      return rawList
+        .map((entry) => {
+          const time = typeof entry === 'string' ? entry : entry?.time;
+          if (!time) return null;
+          const booked = typeof entry === 'object' && Boolean(entry?.booked);
+          const available =
+            typeof entry === 'object'
+              ? entry.available !== false && !booked
+              : true;
+          return {
+            time,
+            label: formatTime12h(time),
+            available,
+            booked,
+          };
+        })
+        .filter(Boolean);
     }
     const [doctor, appointments, childcareAppointments] = await Promise.all([
       this.getDoctorById(doctorId),

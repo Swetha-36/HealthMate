@@ -35,14 +35,14 @@ export default function DoctorCard({
   const isAvailableToday = doctor.availabilityStatus === 'Available Today';
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.9}
-      onPress={onViewProfile}
-      accessibilityRole="button"
-      accessibilityLabel={`Doctor card for ${doctor.fullName}, ${doctor.specialization}`}
-      style={[styles.card, depthEnabled && LAYER_STYLES.card, style]}
-    >
-      {/* Top Row: Avatar, Identity, Rating */}
+    <View style={[styles.card, depthEnabled && LAYER_STYLES.card, style]}>
+      <TouchableOpacity
+        activeOpacity={0.9}
+        onPress={onViewProfile}
+        accessibilityRole="button"
+        accessibilityLabel={`Doctor card for ${doctor.fullName}, ${doctor.specialization}`}
+      >
+        {/* Top Row: Avatar, Identity, Rating */}
       <View style={styles.topRow}>
         <DoctorAvatar
           doctorId={doctor.id}
@@ -161,6 +161,7 @@ export default function DoctorCard({
           <Text style={styles.feeValue}>${displayFee}</Text>
         </View>
       </View>
+      </TouchableOpacity>
 
       {/* Action Buttons */}
       <View style={styles.actionsRow}>
@@ -177,7 +178,7 @@ export default function DoctorCard({
           style={styles.actionBtn}
         />
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
 

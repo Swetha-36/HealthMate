@@ -1,4 +1,5 @@
 import { guideRequest, guides } from './medminiGuides.js';
+import { buildPlainLanguageLabExplanation } from '../features/diagnostics/diagnosticsCatalog.js';
 import {
   combineDateAndTime,
   formatDisplayDate,
@@ -20,6 +21,15 @@ export const MEDMINI_ACTIONS = {
   OPEN_MEDICINE_HISTORY: 'OPEN_MEDICINE_HISTORY',
   OPEN_RECORDS: 'OPEN_RECORDS',
   OPEN_EMERGENCY_CARD: 'OPEN_EMERGENCY_CARD',
+  OPEN_PHARMACY_REFILL: 'OPEN_PHARMACY_REFILL',
+  OPEN_PHARMACY_TRACKING: 'OPEN_PHARMACY_TRACKING',
+  OPEN_HOME_CARE_CARETAKER: 'OPEN_HOME_CARE_CARETAKER',
+  OPEN_HOME_CARE_COMPANION: 'OPEN_HOME_CARE_COMPANION',
+  OPEN_HOME_CARE_PHYSIO: 'OPEN_HOME_CARE_PHYSIO',
+  OPEN_HOME_CARE_LOG: 'OPEN_HOME_CARE_LOG',
+  OPEN_DIAGNOSTICS: 'OPEN_DIAGNOSTICS',
+  OPEN_RECOVERY_AT_HOME: 'OPEN_RECOVERY_AT_HOME',
+  OPEN_OPD_QUEUE: 'OPEN_OPD_QUEUE',
 };
 
 export const MEDMINI_QUICK_PROMPTS = [
@@ -70,6 +80,60 @@ const ACTION_DESTINATIONS = {
     stackScreen: 'EmergencyCard',
     params: undefined,
     manualHint: 'Open Home (Emergency tile) or Profile → Emergency Card.',
+  },
+  [MEDMINI_ACTIONS.OPEN_PHARMACY_REFILL]: {
+    targetType: 'STACK',
+    stackScreen: 'Pharmacy',
+    params: { initialTab: 'refills', preloadAllLowStock: true },
+    manualHint: 'Open Services → Pharmacy → Refills & Order.',
+  },
+  [MEDMINI_ACTIONS.OPEN_PHARMACY_TRACKING]: {
+    targetType: 'STACK',
+    stackScreen: 'Pharmacy',
+    params: { initialTab: 'active' },
+    manualHint: 'Open Services → Pharmacy → Active Orders.',
+  },
+  [MEDMINI_ACTIONS.OPEN_HOME_CARE_CARETAKER]: {
+    targetType: 'STACK',
+    stackScreen: 'HomeHealthcare',
+    params: { initialTab: 'find', initialCategory: 'elderly_caretaker' },
+    manualHint: 'Open Services → Home Healthcare → Find Care.',
+  },
+  [MEDMINI_ACTIONS.OPEN_HOME_CARE_COMPANION]: {
+    targetType: 'STACK',
+    stackScreen: 'HomeHealthcare',
+    params: { initialTab: 'find', initialCategory: 'hospital_companion' },
+    manualHint: 'Open Services → Home Healthcare → Hospital Companion.',
+  },
+  [MEDMINI_ACTIONS.OPEN_HOME_CARE_PHYSIO]: {
+    targetType: 'STACK',
+    stackScreen: 'HomeHealthcare',
+    params: { initialTab: 'find', initialCategory: 'physiotherapist' },
+    manualHint: 'Open Services → Home Healthcare → Physiotherapist.',
+  },
+  [MEDMINI_ACTIONS.OPEN_HOME_CARE_LOG]: {
+    targetType: 'STACK',
+    stackScreen: 'HomeHealthcare',
+    params: { initialTab: 'live' },
+    manualHint: 'Open Services → Home Healthcare → Live Care Log.',
+  },
+  [MEDMINI_ACTIONS.OPEN_DIAGNOSTICS]: {
+    targetType: 'STACK',
+    stackScreen: 'Diagnostics',
+    params: { initialTab: 'book' },
+    manualHint: 'Open Services → Diagnostics.',
+  },
+  [MEDMINI_ACTIONS.OPEN_RECOVERY_AT_HOME]: {
+    targetType: 'STACK',
+    stackScreen: 'RecoveryAtHome',
+    params: undefined,
+    manualHint: 'Open Home or Records → Recovery at Home.',
+  },
+  [MEDMINI_ACTIONS.OPEN_OPD_QUEUE]: {
+    targetType: 'TAB',
+    tabScreen: 'Appointments',
+    params: { initialSection: 'myAppointments' },
+    manualHint: 'Open the Visits tab → My Visits.',
   },
 };
 
@@ -128,6 +192,10 @@ export function selectAuthorizedSnapshot(appData = {}, now = new Date()) {
     todaySchedule = [],
     appointments = [],
     documents = [],
+    activePharmacyOrder = null,
+    activeCareBooking = null,
+    diagnosticBookings = [],
+    activeRecoveryPlan = null,
     session = null,
     authSession = null,
   } = appData || {};
@@ -161,6 +229,12 @@ export function selectAuthorizedSnapshot(appData = {}, now = new Date()) {
         hasSample: false,
         latest: null,
       },
+      lowStockMedicines: [],
+      activePharmacyOrder: null,
+      activeCareBooking: null,
+      readyLabReports: [],
+      latestLabReport: null,
+      activeRecoveryPlan: null,
     };
   }
 
@@ -200,6 +274,20 @@ export function selectAuthorizedSnapshot(appData = {}, now = new Date()) {
 
   const safeMeds = Array.isArray(medicines) ? medicines : [];
   const activeMedicinesCount = safeMeds.filter((m) => m && m.status === 'Active').length;
+  const lowStockMedicines = safeMeds
+    .filter((m) => {
+      if (!m || m.status !== 'Active') return false;
+      if (m.pillsRemaining === null || m.pillsRemaining === undefined) return false;
+      const threshold =
+        m.refillThreshold !== null && m.refillThreshold !== undefined ? Number(m.refillThreshold) : 5;
+      return Number(m.pillsRemaining) <= threshold;
+    })
+    .map((m) => ({
+      name: m.name || 'Medicine',
+      pillsRemaining: Number(m.pillsRemaining),
+      refillThreshold:
+        m.refillThreshold !== null && m.refillThreshold !== undefined ? Number(m.refillThreshold) : 5,
+    }));
 
   const safeSchedule = Array.isArray(todaySchedule) ? todaySchedule : [];
   const hasMismatchedDate = safeSchedule.some((d) => d?.date && d.date !== todayStr);
@@ -279,6 +367,64 @@ export function selectAuthorizedSnapshot(appData = {}, now = new Date()) {
       hasSample: sortedDocs.some((d) => Boolean(d?.isSample)),
       latest: latestDoc,
     },
+    lowStockMedicines,
+    activePharmacyOrder:
+      activePharmacyOrder &&
+      activePharmacyOrder.status !== 'delivered' &&
+      activePharmacyOrder.status !== 'cancelled'
+        ? {
+            orderNumber: activePharmacyOrder.orderNumber,
+            status: activePharmacyOrder.status,
+            etaMinutes: Number(activePharmacyOrder.etaMinutes || 0),
+            recipientName: activePharmacyOrder.recipientName || 'you',
+            pharmacyName: activePharmacyOrder.pharmacyName || 'partner pharmacy',
+          }
+        : null,
+    activeCareBooking:
+      activeCareBooking &&
+      activeCareBooking.status !== 'completed' &&
+      activeCareBooking.status !== 'cancelled'
+        ? {
+            bookingCode: activeCareBooking.bookingCode,
+            providerName: activeCareBooking.providerName,
+            patientName: activeCareBooking.patientName,
+            category: activeCareBooking.category,
+            status: activeCareBooking.status,
+            latestTitle: activeCareBooking.latestLog?.title || '',
+          }
+        : null,
+    readyLabReports: (Array.isArray(diagnosticBookings) ? diagnosticBookings : [])
+      .filter(
+        (b) => b && b.status === 'report_ready' && Array.isArray(b.reportSummary) && b.reportSummary.length > 0
+      )
+      .map((ready) => ({
+        bookingCode: ready.bookingCode,
+        labName: ready.labName,
+        reportSummary: ready.reportSummary,
+      })),
+    latestLabReport: (() => {
+      const ready = (Array.isArray(diagnosticBookings) ? diagnosticBookings : []).find(
+        (b) => b && b.status === 'report_ready' && Array.isArray(b.reportSummary) && b.reportSummary.length > 0
+      );
+      return ready
+        ? {
+            bookingCode: ready.bookingCode,
+            labName: ready.labName,
+            reportSummary: ready.reportSummary,
+          }
+        : null;
+    })(),
+    activeRecoveryPlan:
+      activeRecoveryPlan && activeRecoveryPlan.status !== 'completed'
+        ? {
+            title: activeRecoveryPlan.title,
+            pendingItems: (activeRecoveryPlan.checklist || [])
+              .filter((i) => !i.completed)
+              .map((i) => i.title),
+            completedCount: activeRecoveryPlan.completedCount || 0,
+            totalCount: activeRecoveryPlan.totalCount || 0,
+          }
+        : null,
   };
 }
 
@@ -425,6 +571,151 @@ function buildRecordsReply(snapshot) {
  *   signal?: AbortSignal,
  * }} params
  */
+function buildPharmacyTrackingReply(snapshot) {
+  const order = snapshot.activePharmacyOrder;
+  if (!order) {
+    return {
+      topic: 'pharmacy',
+      text: 'You don’t have an active medicine delivery right now. You can open Connected Pharmacy to check low-stock refills or place a new order.',
+      action: { type: MEDMINI_ACTIONS.OPEN_PHARMACY_REFILL, label: 'Open Refill Cart' },
+      source: 'local',
+    };
+  }
+  const readableStatus = String(order.status || '').replace(/_/g, ' ');
+  const etaPart = order.etaMinutes > 0 ? ` Estimated arrival is about ${order.etaMinutes} minutes.` : '';
+  return {
+    topic: 'pharmacy',
+    text: `Order ${order.orderNumber} from ${order.pharmacyName} for ${order.recipientName} is currently ${readableStatus}.${etaPart}`,
+    action: { type: MEDMINI_ACTIONS.OPEN_PHARMACY_TRACKING, label: 'Track Delivery' },
+    source: 'local',
+  };
+}
+
+function buildPharmacyRefillReply(snapshot) {
+  const low = snapshot.lowStockMedicines || [];
+  if (low.length === 0) {
+    return {
+      topic: 'pharmacy',
+      text: 'None of your tracked medicines are currently below their refill threshold. I never place orders automatically—you can still open Pharmacy to add items or order for a family member.',
+      action: { type: MEDMINI_ACTIONS.OPEN_PHARMACY_REFILL, label: 'Review & Confirm Refill Cart' },
+      source: 'local',
+    };
+  }
+  const names = low
+    .slice(0, 3)
+    .map((m) => `${m.name} (${m.pillsRemaining} left)`)
+    .join(', ');
+  const extra = low.length > 3 ? ` and ${low.length - 3} more` : '';
+  return {
+    topic: 'pharmacy',
+    text: `I found ${low.length} low-stock medicine${low.length === 1 ? '' : 's'}: ${names}${extra}. I won’t place an order or charge you automatically—tap below to review the refill cart, verify your prescription, and confirm.`,
+    action: { type: MEDMINI_ACTIONS.OPEN_PHARMACY_REFILL, label: 'Review & Confirm Refill Cart' },
+    source: 'local',
+  };
+}
+
+function buildHomeCareReply(snapshot, query) {
+  const q = String(query || '').toLowerCase();
+  if (/when is the caretaker|caretaker arriving|caregiver arriving|care log|shift status/.test(q)) {
+    const active = snapshot.activeCareBooking;
+    if (!active) {
+      return {
+        topic: 'home_care',
+        text: 'There is no active caretaker or companion visit running right now. I never book professionals automatically—tap below to review verified professionals and schedule manually.',
+        action: { type: MEDMINI_ACTIONS.OPEN_HOME_CARE_CARETAKER, label: 'Browse Verified Caretakers' },
+        source: 'local',
+      };
+    }
+    const readable = String(active.status || '').replace(/_/g, ' ');
+    return {
+      topic: 'home_care',
+      text: `${active.providerName} (${active.bookingCode}) for ${active.patientName} is currently ${readable}.${active.latestTitle ? ` Latest update: ${active.latestTitle}.` : ''}`,
+      action: { type: MEDMINI_ACTIONS.OPEN_HOME_CARE_LOG, label: 'Open Live Care Log' },
+      source: 'local',
+    };
+  }
+  if (/hospital companion|escort|opd companion/.test(q)) {
+    return {
+      topic: 'home_care',
+      text: 'Verified Hospital Companions (non-clinical support with Gov ID, background checks & 4-digit arrival OTP) are available per hospital trip. Please review the profile and confirm before booking.',
+      action: { type: MEDMINI_ACTIONS.OPEN_HOME_CARE_COMPANION, label: 'Review Hospital Companions' },
+      source: 'local',
+    };
+  }
+  if (/physio/.test(q)) {
+    return {
+      topic: 'home_care',
+      text: 'Licensed home Physiotherapists (BPT/MPT) are available for single sessions or 5-session packages. Tap below to compare verified profiles and confirm your booking.',
+      action: { type: MEDMINI_ACTIONS.OPEN_HOME_CARE_PHYSIO, label: 'Review Physiotherapists' },
+      source: 'local',
+    };
+  }
+  return {
+    topic: 'home_care',
+    text: 'Verified Elderly Caretakers (non-clinical daily living & mobility support) are available by hour or 12-hour shift with Telugu/Hindi/English options. Please review trust checks and confirm before booking.',
+    action: { type: MEDMINI_ACTIONS.OPEN_HOME_CARE_CARETAKER, label: 'Review Verified Caretakers' },
+    source: 'local',
+  };
+}
+
+function buildDiagnosticsRecoveryOpdReply(snapshot, query) {
+  const q = String(query || '').toLowerCase();
+  if (/explain.*lab|lab report|explain.*report|blood test result/.test(q)) {
+    const codeMatch = String(query || '').match(/HM-LAB-\d+/i);
+    const requestedCode = codeMatch ? codeMatch[0].toUpperCase() : null;
+    const reports = Array.isArray(snapshot.readyLabReports) ? snapshot.readyLabReports : [];
+    const targetReport =
+      (requestedCode && reports.find((r) => String(r.bookingCode || '').toUpperCase() === requestedCode)) ||
+      snapshot.latestLabReport;
+    if (!targetReport) {
+      return {
+        topic: 'diagnostics',
+        text: 'I couldn’t find a synced lab report yet. Once a NABL lab booking reaches Report Ready, I can explain the terminology neutrally and suggest questions for your doctor. Educational summary only — please review results with your doctor.',
+        action: { type: MEDMINI_ACTIONS.OPEN_DIAGNOSTICS, label: 'Open Diagnostics' },
+        source: 'local',
+      };
+    }
+    return {
+      topic: 'diagnostics',
+      text: `Summary for ${targetReport.bookingCode} (${targetReport.labName}):\n\n${buildPlainLanguageLabExplanation(targetReport.reportSummary)}`,
+      action: { type: MEDMINI_ACTIONS.OPEN_DIAGNOSTICS, label: 'View Report & Follow-Up' },
+      source: 'local',
+    };
+  }
+  if (/pending after discharge|recovery checklist|recovery plan|post-discharge/.test(q)) {
+    const plan = snapshot.activeRecoveryPlan;
+    if (!plan) {
+      return {
+        topic: 'recovery',
+        text: 'You don’t have an active Recovery at Home plan yet. Choose a clinician-guided post-discharge checklist template to coordinate medicines, vitals, labs, and follow-ups.',
+        action: { type: MEDMINI_ACTIONS.OPEN_RECOVERY_AT_HOME, label: 'Open Recovery at Home' },
+        source: 'local',
+      };
+    }
+    const pendingPreview = plan.pendingItems.slice(0, 3).join(', ');
+    return {
+      topic: 'recovery',
+      text: `${plan.title} (${plan.completedCount}/${plan.totalCount} done). Pending items: ${pendingPreview || 'All milestones complete!'}. Follow your hospital's written discharge summary and clinician instructions.`,
+      action: { type: MEDMINI_ACTIONS.OPEN_RECOVERY_AT_HOME, label: 'Open Recovery Checklist' },
+      source: 'local',
+    };
+  }
+  if (/opd token|waiting time|queue|my token/.test(q)) {
+    return {
+      topic: 'opd',
+      text: 'Open your upcoming physical appointment in Visits to view your live OPD token number, currently consulting token, estimated wait time, and suggested departure time.',
+      action: { type: MEDMINI_ACTIONS.OPEN_OPD_QUEUE, label: 'View Live OPD Queue' },
+      source: 'local',
+    };
+  }
+  return {
+    topic: 'diagnostics',
+    text: 'You can compare NABL-accredited labs for home blood collection or centre scans in Diagnostics, and review fasting instructions before confirming your slot.',
+    action: { type: MEDMINI_ACTIONS.OPEN_DIAGNOSTICS, label: 'Book Blood Test or Scan' },
+    source: 'local',
+  };
+}
+
 export async function generateMedminiReply({
   query,
   snapshot,
@@ -469,6 +760,41 @@ export async function generateMedminiReply({
       action: null,
       source: 'local',
     };
+  }
+
+  // 2b. Connected Pharmacy refill & live delivery tracking intents (never auto-orders)
+  if (
+    /\b(?:where(?:'s| is).*delivery|track.*delivery|medicine delivery|pharmacy delivery|my delivery|delivery status)\b/i.test(
+      cleaned
+    )
+  ) {
+    return buildPharmacyTrackingReply(snapshot);
+  }
+
+  if (
+    /\b(?:order dad'?s|order mom'?s|order.*medicines?|refill.*medicines?|low stock refill|refill cart|need.*refill)\b/i.test(
+      cleaned
+    )
+  ) {
+    return buildPharmacyRefillReply(snapshot);
+  }
+
+  // 2c. Home Caretakers, Physiotherapists & Hospital Companions (explicit confirmation required)
+  if (
+    /\b(?:caretaker|caregiver|hospital companion|home nurse|physiotherapist|physio|care log|shift status)\b/i.test(
+      cleaned
+    )
+  ) {
+    return buildHomeCareReply(snapshot, cleaned);
+  }
+
+  // 2d. Connected Diagnostics, Recovery at Home & Live OPD Queue
+  if (
+    /\b(?:blood test|home lab test|explain.*lab|lab report|pending after discharge|recovery checklist|recovery plan|opd token|waiting time|my token)\b/i.test(
+      cleaned
+    )
+  ) {
+    return buildDiagnosticsRecoveryOpdReply(snapshot, cleaned);
   }
 
   const request = guideRequest(cleaned, screen);

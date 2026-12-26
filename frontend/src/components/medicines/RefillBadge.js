@@ -7,6 +7,7 @@ import { getRefillStatus } from '../../utils/refillUtils';
 export default function RefillBadge({
   medicine,
   onRefill = null,
+  onOrderRefill = null,
   loading = false,
   compact = false,
 }) {
@@ -49,6 +50,19 @@ export default function RefillBadge({
               </Text>
             </>
           )}
+        </TouchableOpacity>
+      ) : null}
+      {onOrderRefill && (isLow || isOut) ? (
+        <TouchableOpacity
+          activeOpacity={0.82}
+          onPress={onOrderRefill}
+          accessibilityRole="button"
+          accessibilityLabel={`Order refill for ${medicine?.name || 'medicine'}`}
+          style={[styles.orderBtn, compact && styles.refillBtnCompact]}
+        >
+          <Text style={[styles.orderText, compact && styles.refillTextCompact]}>
+            Order Refill
+          </Text>
         </TouchableOpacity>
       ) : null}
     </View>
@@ -106,6 +120,19 @@ const useStyles = createThemedStyles(({ COLORS }) =>
     },
     refillTextCompact: {
       fontSize: 10.5,
+    },
+    orderBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: COLORS.navyPrimary,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: RADIUS.full,
+    },
+    orderText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: COLORS.textOnDark,
     },
   })
 );

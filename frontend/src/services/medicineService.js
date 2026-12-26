@@ -52,6 +52,7 @@ export const medicineService = {
 
   async getMedicines({ patientId = 'patient_primary' } = {}) {
     if (isRemoteEnabled()) {
+      if (!getAuthToken()) return [];
       const query = patientId && !['ALL', 'patient_primary'].includes(patientId)
         ? '?patientId=' + encodeURIComponent(patientId) : '';
       const result = await apiRequest(API_ENDPOINTS.MEDICINES + query);

@@ -440,6 +440,46 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
     [busy, isListening, sendMessage],
   );
 
+  const openChatWithPrompt = useCallback(
+    (rawText) => {
+      const cleaned = String(rawText || '').trim();
+      if (!snapshot.authorized || !patientScreenActive || hasBlockingOverlay) {
+        return;
+      }
+      if (!chatOpen) {
+        setChatOpen(true);
+        setFeedback('');
+        setStatusNote(null);
+        if (messages.length === 0) {
+          const greetingText = buildMedminiGreeting(readOnlyData?.profile);
+          setMessages([
+            {
+              id: makeMessageId('med'),
+              role: 'assistant',
+              text: greetingText,
+              action: null,
+              source: 'local',
+            },
+          ]);
+          greetedSessionKeyRef.current = userSessionKey;
+        }
+      }
+      if (cleaned) {
+        sendMessage(cleaned);
+      }
+    },
+    [
+      chatOpen,
+      hasBlockingOverlay,
+      messages.length,
+      patientScreenActive,
+      readOnlyData?.profile,
+      sendMessage,
+      snapshot.authorized,
+      userSessionKey,
+    ],
+  );
+
   const toggleReadAloud = useCallback(() => {
     if (!ttsSupported) {
       setFeedback('Speech playback is unavailable on this device or browser.');
@@ -699,6 +739,7 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
     keyboardVisible,
     authorized: snapshot.authorized,
     openChat,
+    openChatWithPrompt,
     closeChat,
     clearHistory,
     sendMessage,

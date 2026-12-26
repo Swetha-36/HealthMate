@@ -54,6 +54,8 @@ import CustomInput from '../components/common/CustomInput';
 import PrimaryButton from '../components/common/PrimaryButton';
 import ConfirmationDialog from '../components/common/ConfirmationDialog';
 import SkeletonLoader from '../components/common/SkeletonLoader';
+import OpdQueueCard from '../features/opdQueue/OpdQueueCard';
+import { opdQueueService } from '../features/opdQueue/opdQueueService';
 
 const MY_APPT_TABS = [
   { key: 'Upcoming', label: 'Upcoming' },
@@ -118,6 +120,8 @@ export default function AppointmentsScreen({ route, navigation }) {
   const [selectedAppt, setSelectedAppt] = useState(null);
   const [cancelTargetAppt, setCancelTargetAppt] = useState(null);
   const [deleteApptId, setDeleteApptId] = useState(null);
+  const [liveOpdQueue, setLiveOpdQueue] = useState(null);
+  const [advancingOpd, setAdvancingOpd] = useState(false);
   const depthEnabled = isVisualDepthEnabled();
 
   useRegisterOverlayBlocker(formVisible, 'appointments_form_modal');
@@ -257,6 +261,41 @@ export default function AppointmentsScreen({ route, navigation }) {
       active = false;
     };
   }, [searchQuery, childcareEnabled]);
+
+  const upcomingInPersonAppt = useMemo(
+    () =>
+      (appointments || []).find(
+        (a) => a.status === 'Upcoming' && a.consultationType !== 'Video'
+      ) || null,
+    [appointments]
+  );
+
+  useEffect(() => {
+    let active = true;
+    if (!upcomingInPersonAppt) return undefined;
+    opdQueueService
+      .getQueue(upcomingInPersonAppt)
+      .then((q) => {
+        if (active) setLiveOpdQueue(q);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [upcomingInPersonAppt]);
+
+  const handleAdvanceOpd = async () => {
+    if (!upcomingInPersonAppt) return;
+    setAdvancingOpd(true);
+    try {
+      const next = await opdQueueService.advanceQueue(upcomingInPersonAppt);
+      setLiveOpdQueue(next);
+    } catch (err) {
+      Alert.alert('OPD Queue', err.message || 'Unable to advance queue.');
+    } finally {
+      setAdvancingOpd(false);
+    }
+  };
 
   const handleSelectCareMode = (nextEnabled) => {
     setChildcareMode(nextEnabled);
@@ -1080,12 +1119,31 @@ export default function AppointmentsScreen({ route, navigation }) {
               keyExtractor={(item) => item.id}
               contentContainerStyle={styles.listContent}
               showsVerticalScrollIndicator={false}
+              ListHeaderComponent={
+                statusFilter === 'Upcoming' && upcomingInPersonAppt && liveOpdQueue ? (
+                  <OpdQueueCard
+                    queue={liveOpdQueue}
+                    advancing={advancingOpd}
+                    onAdvance={handleAdvanceOpd}
+                  />
+                ) : null
+              }
               renderItem={({ item }) => (
                 <AppointmentCard
                   appointment={item}
                   onPress={() => setSelectedAppt(item)}
                   onJoinVideo={handleJoinVideo}
                   onOpenChat={handleOpenChat}
+                  onAddCompanion={(appt) =>
+                    navigation.navigate('HomeHealthcare', {
+                      initialTab: 'find',
+                      initialCategory: 'hospital_companion',
+                      linkedAppointmentId: appt.id,
+                      hospitalName: appt.hospitalName || '',
+                      scheduledDate: appt.date,
+                      startTime: appt.time,
+                    })
+                  }
                   unreadCount={unreadChatMap[item.id] || 0}
                   onReschedule={handleReschedule}
                   onCancel={(appt) => setCancelTargetAppt(appt)}

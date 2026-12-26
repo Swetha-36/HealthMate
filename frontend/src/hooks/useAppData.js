@@ -20,6 +20,10 @@ import { notificationService } from '../services/notificationService';
 import { familyService } from '../services/familyService';
 import { pregnancyService } from '../services/pregnancyService';
 import { vitalsService } from '../services/vitalsService';
+import { isActiveOrder, pharmacyService } from '../features/pharmacy/pharmacyService';
+import { homeCareService, isLiveBannerBooking } from '../features/homeCare/homeCareService';
+import { diagnosticsService, isActiveLabBooking } from '../features/diagnostics/diagnosticsService';
+import { recoveryService } from '../features/recovery/recoveryService';
 import { isFemaleGender } from '../utils/pregnancyEngine';
 import { toLocalDateString } from '../utils/dateUtils';
 import { STORAGE_KEYS, storageService } from '../services/storageService';
@@ -74,6 +78,10 @@ export function AppDataProvider({ children }) {
   const [session, setSession] = useState(null);
   const [pregnancyProfile, setPregnancyProfile] = useState(null);
   const [vitalsSnapshot, setVitalsSnapshot] = useState(EMPTY_VITALS);
+  const [pharmacyOrders, setPharmacyOrders] = useState([]);
+  const [homeCareBookings, setHomeCareBookings] = useState([]);
+  const [diagnosticBookings, setDiagnosticBookings] = useState([]);
+  const [recoveryPlans, setRecoveryPlans] = useState([]);
   const [childcareEnabled, setChildcareEnabledState] = useState(false);
   const [childAgeBand, setChildAgeBandState] = useState('all');
   const [preferences, setPreferences] = useState({
@@ -111,6 +119,10 @@ export function AppDataProvider({ children }) {
           setFamilySnapshot(EMPTY_FAMILY);
           setPregnancyProfile(null);
           setVitalsSnapshot(EMPTY_VITALS);
+          setPharmacyOrders([]);
+          setHomeCareBookings([]);
+          setDiagnosticBookings([]);
+          setRecoveryPlans([]);
           setDoctors([]);
           setHospitals([]);
           if (current.authenticated) {
@@ -139,6 +151,10 @@ export function AppDataProvider({ children }) {
         loadedSession,
         loadedFamily,
         loadedVitals,
+        loadedPharmacyOrders,
+        loadedHomeCareBookings,
+        loadedDiagnosticBookings,
+        loadedRecoveryPlans,
         permStatus,
       ] = await Promise.all([
         profileService.getProfile(),
@@ -155,6 +171,10 @@ export function AppDataProvider({ children }) {
         profileService.getSession(),
         familyService.getFamilySnapshot({ dateStr: todayStr }).catch(() => EMPTY_FAMILY),
         vitalsService.getVitals({ days: 30 }).catch(() => EMPTY_VITALS),
+        pharmacyService.getOrders('all').catch(() => []),
+        homeCareService.getBookings('all').catch(() => []),
+        diagnosticsService.getBookings('all').catch(() => []),
+        recoveryService.getPlans().catch(() => []),
         notificationService.getPermissionStatus().catch(() => ({
           granted: false,
           status: 'unavailable',
@@ -176,6 +196,10 @@ export function AppDataProvider({ children }) {
       setSession(loadedSession);
       setFamilySnapshot(loadedFamily);
       setVitalsSnapshot(loadedVitals || EMPTY_VITALS);
+      setPharmacyOrders(Array.isArray(loadedPharmacyOrders) ? loadedPharmacyOrders : []);
+      setHomeCareBookings(Array.isArray(loadedHomeCareBookings) ? loadedHomeCareBookings : []);
+      setDiagnosticBookings(Array.isArray(loadedDiagnosticBookings) ? loadedDiagnosticBookings : []);
+      setRecoveryPlans(Array.isArray(loadedRecoveryPlans) ? loadedRecoveryPlans : []);
       setNotificationPermission(permStatus);
       if (isFemaleGender(loadedProfile?.gender)) {
         const loadedPreg = await pregnancyService.getProfile().catch(() => null);
@@ -397,6 +421,50 @@ export function AppDataProvider({ children }) {
     [notifications]
   );
 
+  const activePharmacyOrder = useMemo(
+    () => pharmacyOrders.find(isActiveOrder) || null,
+    [pharmacyOrders]
+  );
+
+  const refreshPharmacyOrders = useCallback(async () => {
+    const list = await pharmacyService.getOrders('all').catch(() => []);
+    setPharmacyOrders(Array.isArray(list) ? list : []);
+    return list;
+  }, []);
+
+  const activeCareBooking = useMemo(
+    () => homeCareBookings.find(isLiveBannerBooking) || null,
+    [homeCareBookings]
+  );
+
+  const refreshHomeCareBookings = useCallback(async () => {
+    const list = await homeCareService.getBookings('all').catch(() => []);
+    setHomeCareBookings(Array.isArray(list) ? list : []);
+    return list;
+  }, []);
+
+  const activeLabBooking = useMemo(
+    () => diagnosticBookings.find(isActiveLabBooking) || null,
+    [diagnosticBookings]
+  );
+
+  const refreshDiagnosticBookings = useCallback(async () => {
+    const list = await diagnosticsService.getBookings('all').catch(() => []);
+    setDiagnosticBookings(Array.isArray(list) ? list : []);
+    return list;
+  }, []);
+
+  const activeRecoveryPlan = useMemo(
+    () => recoveryPlans.find((p) => p.status !== 'completed') || recoveryPlans[0] || null,
+    [recoveryPlans]
+  );
+
+  const refreshRecoveryPlans = useCallback(async () => {
+    const list = await recoveryService.getPlans().catch(() => []);
+    setRecoveryPlans(Array.isArray(list) ? list : []);
+    return list;
+  }, []);
+
   const value = useMemo(() => ({
     loading,
     error,
@@ -427,6 +495,18 @@ export function AppDataProvider({ children }) {
     refreshPregnancyProfile,
     vitalsSnapshot,
     refreshVitals,
+    pharmacyOrders,
+    activePharmacyOrder,
+    refreshPharmacyOrders,
+    homeCareBookings,
+    activeCareBooking,
+    refreshHomeCareBookings,
+    diagnosticBookings,
+    activeLabBooking,
+    refreshDiagnosticBookings,
+    recoveryPlans,
+    activeRecoveryPlan,
+    refreshRecoveryPlans,
     childcareEnabled,
     childAgeBand,
     setChildcareMode,
@@ -462,6 +542,18 @@ export function AppDataProvider({ children }) {
     refreshPregnancyProfile,
     vitalsSnapshot,
     refreshVitals,
+    pharmacyOrders,
+    activePharmacyOrder,
+    refreshPharmacyOrders,
+    homeCareBookings,
+    activeCareBooking,
+    refreshHomeCareBookings,
+    diagnosticBookings,
+    activeLabBooking,
+    refreshDiagnosticBookings,
+    recoveryPlans,
+    activeRecoveryPlan,
+    refreshRecoveryPlans,
     childcareEnabled,
     childAgeBand,
     setChildcareMode,

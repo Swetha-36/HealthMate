@@ -1057,7 +1057,7 @@ const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) =>
     doctorNoteTitle: {
       fontSize: 12.5,
       fontWeight: '800',
-      color: COLORS.navyPrimary,
+      color: COLORS.textPrimary,
     },
     doctorNoteBody: {
       fontSize: 13,
@@ -1082,7 +1082,7 @@ const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) =>
     followUpChip: {
       fontSize: 10,
       fontWeight: '700',
-      color: COLORS.navyPrimary,
+      color: COLORS.infoText,
       backgroundColor: COLORS.navySoft,
       paddingHorizontal: 7,
       paddingVertical: 2,

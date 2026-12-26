@@ -12,11 +12,46 @@ import MedminiLauncher from './MedminiLauncher';
 import CareSurface from '../common/CareSurface';
 
 export default function MedminiHost({ children, navigation, screen }) {
-  const { profile, medicines, todaySchedule, appointments, documents, session, authSession } =
-    useAppData();
+  const {
+    profile,
+    medicines,
+    todaySchedule,
+    appointments,
+    documents,
+    activePharmacyOrder,
+    activeCareBooking,
+    diagnosticBookings,
+    activeRecoveryPlan,
+    session,
+    authSession,
+  } = useAppData();
   const readOnlyData = useMemo(
-    () => ({ profile, medicines, todaySchedule, appointments, documents, session, authSession }),
-    [profile, medicines, todaySchedule, appointments, documents, session, authSession],
+    () => ({
+      profile,
+      medicines,
+      todaySchedule,
+      appointments,
+      documents,
+      activePharmacyOrder,
+      activeCareBooking,
+      diagnosticBookings,
+      activeRecoveryPlan,
+      session,
+      authSession,
+    }),
+    [
+      profile,
+      medicines,
+      todaySchedule,
+      appointments,
+      documents,
+      activePharmacyOrder,
+      activeCareBooking,
+      diagnosticBookings,
+      activeRecoveryPlan,
+      session,
+      authSession,
+    ],
   );
   if (!isMedminiEnabled()) return children;
   return (

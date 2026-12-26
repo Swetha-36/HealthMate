@@ -41,6 +41,11 @@ export const STORAGE_KEYS = {
   PREGNANCY_KICKS: '@mediconnect/pregnancy_kicks_v1',
   VITALS: '@mediconnect/vitals_v1',
   CONSULTATION_CHAT: '@mediconnect/consultation_chat_v1',
+  PHARMACY_ORDERS: '@mediconnect/pharmacy_orders_v1',
+  HOME_CARE_BOOKINGS: '@mediconnect/home_care_bookings_v1',
+  DIAGNOSTICS_BOOKINGS: '@mediconnect/diagnostics_bookings_v1',
+  RECOVERY_PLANS: '@mediconnect/recovery_plans_v1',
+  OPD_QUEUES: '@mediconnect/opd_queues_v1',
 };
 
 export const storageService = {

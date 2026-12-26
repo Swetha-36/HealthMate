@@ -197,6 +197,11 @@ export default function MedicinesScreen({ navigation }) {
                   ? () => handleRefill(item)
                   : null
               }
+              onOrderRefill={
+                item.status === 'Active'
+                  ? () => navigation.navigate('Pharmacy', { preloadMedicine: item })
+                  : null
+              }
               onPress={() =>
                 navigation.navigate('MedicineDetails', { medicineId: item.id })
               }

@@ -20,6 +20,7 @@ const ALLOWED_STACK_ROUTES = new Set([
   'EmergencyCard',
   'EmergencySos',
   'FamilyHub',
+  'RecoveryAtHome',
   'AddMedicine',
   'MedicineHistory',
   'Notifications',

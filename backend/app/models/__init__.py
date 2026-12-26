@@ -1,4 +1,10 @@
 """SQLAlchemy ORM models package."""
+from app.models.diagnostics_recovery import (
+    DiagnosticBooking,
+    DiagnosticLab,
+    OpdQueueState,
+    RecoveryPlan,
+)
 from app.models.domain import (
     Ambulance,
     AmbulanceAssignment,
@@ -38,6 +44,14 @@ from app.models.extended_features import (
     ServiceInquiry,
     ServiceItem,
 )
+from app.models.diagnostics_recovery import (
+    DiagnosticBooking,
+    DiagnosticLab,
+    OpdQueueState,
+    RecoveryPlan,
+)
+from app.models.home_care import CareProvider, CareShiftLog, HomeCareBooking
+from app.models.pharmacy import PharmacyOrder, PharmacyOrderItem, PharmacyPartner
 from app.models.pregnancy import (
     PregnancyKickSession,
     PregnancyProfile,
@@ -53,11 +67,16 @@ __all__ = [
     "AmbulanceLocation",
     "Appointment",
     "AuditLog",
+    "CareProvider",
+    "CareShiftLog",
     "ConsultationCallEvent",
     "ConsultationMessage",
+    "DiagnosticBooking",
+    "DiagnosticLab",
     "Doctor",
     "DoctorAvailability",
     "DoctorHospitalAssignment",
+    "HomeCareBooking",
     "EmergencyNotification",
     "EmergencyRequest",
     "Hospital",
@@ -66,12 +85,17 @@ __all__ = [
     "HospitalFacility",
     "HospitalPhoto",
     "Notification",
+    "OpdQueueState",
     "Patient",
+    "PharmacyOrder",
+    "PharmacyOrderItem",
+    "PharmacyPartner",
     "PregnancyKickSession",
     "PregnancyProfile",
     "PregnancySupplementLog",
     "PregnancySymptomLog",
     "PregnancyVisitLog",
+    "RecoveryPlan",
     "ChildcareAppointment",
     "ChildcareOtcMedication",
     "ChildcarePreference",

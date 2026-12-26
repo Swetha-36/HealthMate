@@ -155,6 +155,29 @@ export const API_ENDPOINTS = {
   CONSULTATION_MESSAGES: (appointmentId) => `/consultations/${encodeURIComponent(appointmentId)}/messages`,
   CONSULTATION_READ: (appointmentId) => `/consultations/${encodeURIComponent(appointmentId)}/messages/read`,
   CONSULTATION_CALL_EVENTS: (appointmentId) => `/consultations/${encodeURIComponent(appointmentId)}/call-events`,
+  PHARMACY_REFILL_SUGGESTIONS: '/pharmacy/refill-suggestions',
+  PHARMACY_PARTNERS: '/pharmacy/partners',
+  PHARMACY_ORDERS: '/pharmacy/orders',
+  PHARMACY_ORDER_DETAIL: (id) => `/pharmacy/orders/${encodeURIComponent(id)}`,
+  PHARMACY_ORDER_ADVANCE: (id) => `/pharmacy/orders/${encodeURIComponent(id)}/advance-status`,
+  PHARMACY_ORDER_CANCEL: (id) => `/pharmacy/orders/${encodeURIComponent(id)}/cancel`,
+  HOME_CARE_PROVIDERS: '/home-care/providers',
+  HOME_CARE_BOOKINGS: '/home-care/bookings',
+  HOME_CARE_BOOKING_DETAIL: (id) => `/home-care/bookings/${encodeURIComponent(id)}`,
+  HOME_CARE_BOOKING_LOGS: (id) => `/home-care/bookings/${encodeURIComponent(id)}/logs`,
+  HOME_CARE_REQUEST_REPLACEMENT: (id) => `/home-care/bookings/${encodeURIComponent(id)}/request-replacement`,
+  HOME_CARE_CANCEL: (id) => `/home-care/bookings/${encodeURIComponent(id)}/cancel`,
+  DIAGNOSTICS_LABS: '/diagnostics/labs',
+  DIAGNOSTICS_BOOKINGS: '/diagnostics/bookings',
+  DIAGNOSTICS_ADVANCE: (id) => `/diagnostics/bookings/${encodeURIComponent(id)}/advance-status`,
+  DIAGNOSTICS_CANCEL: (id) => `/diagnostics/bookings/${encodeURIComponent(id)}/cancel`,
+  RECOVERY_PLANS: '/recovery-plans',
+  RECOVERY_ITEM_TOGGLE: (planId, itemId) =>
+    `/recovery-plans/${encodeURIComponent(planId)}/items/${encodeURIComponent(itemId)}`,
+  OPD_QUEUE_APPT: (appointmentId) =>
+    `/opd-queue/appointment/${encodeURIComponent(appointmentId)}`,
+  OPD_QUEUE_ADVANCE: (appointmentId) =>
+    `/opd-queue/appointment/${encodeURIComponent(appointmentId)}/advance`,
 };
 
 let authToken = null;
