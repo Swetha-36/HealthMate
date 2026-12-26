@@ -25,6 +25,8 @@ import {
 } from 'lucide-react-native';
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
+import OpdQueueCard from '../features/opdQueue/OpdQueueCard';
+import { opdQueueService } from '../features/opdQueue/opdQueueService';
 import { authSessionService } from '../services/authSessionService';
 import { appointmentService } from '../services/appointmentService';
 import { doctorService } from '../services/doctorService';
@@ -64,6 +66,8 @@ export default function DoctorDashboardScreen({ navigation }) {
   const [emergencyAlerts, setEmergencyAlerts] = useState([]);
   const [activeTab, setActiveTab] = useState('video');
   const [loading, setLoading] = useState(true);
+  const [doctorOpdQueue, setDoctorOpdQueue] = useState(null);
+  const [advancingQueue, setAdvancingQueue] = useState(false);
   const [authError, setAuthError] = useState(null);
 
   const selectedDoctor =
@@ -215,12 +219,45 @@ export default function DoctorDashboardScreen({ navigation }) {
     return false;
   });
 
+  const nextOpdAppt = doctorAppointments.find(
+    (a) => a.status === 'Upcoming' && a.consultationType !== 'Video'
+  );
+
+  useEffect(() => {
+    let active = true;
+    if (!nextOpdAppt) {
+      return undefined;
+    }
+    opdQueueService
+      .getQueue(nextOpdAppt)
+      .then((q) => {
+        if (active) setDoctorOpdQueue(q);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [nextOpdAppt]);
+
+  const handleCallNextToken = async () => {
+    if (!nextOpdAppt) return;
+    setAdvancingQueue(true);
+    try {
+      const updated = await opdQueueService.advanceQueue(nextOpdAppt);
+      setDoctorOpdQueue(updated);
+    } catch (err) {
+      Alert.alert('OPD Queue', err.message || 'Could not advance queue token.');
+    } finally {
+      setAdvancingQueue(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <AppHeader
         title="Doctor Dashboard"
         subtitle="Scheduled consultations & telehealth queue"
-        onBack={handleExitDoctorPortal}
+        onBack={() => navigation.goBack()}
         rightAction={
           <TouchableOpacity
             onPress={handleExitDoctorPortal}
@@ -273,6 +310,16 @@ export default function DoctorDashboardScreen({ navigation }) {
         </View>
 
         {/* Dashboard Tabs */}
+        {nextOpdAppt && doctorOpdQueue ? (
+          <View style={{ paddingHorizontal: SPACING.lg, paddingTop: SPACING.sm }}>
+            <OpdQueueCard
+              queue={doctorOpdQueue}
+              doctorMode
+              advancing={advancingQueue}
+              onAdvance={handleCallNextToken}
+            />
+          </View>
+        ) : null}
         <View style={styles.tabsRow}>
           {TABS.map((t) => {
             const active = activeTab === t.key;

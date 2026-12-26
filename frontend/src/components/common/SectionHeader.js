@@ -31,7 +31,7 @@ export default function SectionHeader({
 }
 
 const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.create({
-  title: { fontSize: 18, lineHeight: 24, letterSpacing: -.4 },
+  title: { letterSpacing: -.4 },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-end',

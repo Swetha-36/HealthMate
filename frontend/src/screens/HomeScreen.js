@@ -28,7 +28,7 @@ import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '..
 import { useAppData } from '../hooks/useAppData';
 import { medicineService } from '../services/medicineService';
 import { appointmentService } from '../services/appointmentService';
-import { formatDisplayDate, formatTime12h } from '../utils/dateUtils';
+import { formatDisplayDate, formatTime12h, toLocalDateString } from '../utils/dateUtils';
 import { formatVitalValue } from '../utils/vitalsEngine';
 import { getRefillStatus } from '../utils/refillUtils';
 import { getLocalizedGreeting } from '../constants/i18n';
@@ -53,6 +53,9 @@ import { useServicesDrawer } from '../hooks/useServicesDrawer';
 import { useOptionalMedmini } from '../contexts/MedminiContext';
 import { navigateToServiceDestination } from '../navigation/serviceRoutes';
 import PregnancyDashboardCard from '../components/pregnancy/PregnancyDashboardCard';
+import ActiveServicesStrip from '../components/dashboard/ActiveServicesStrip';
+import QuickServicesRow from '../components/dashboard/QuickServicesRow';
+import { opdQueueService } from '../features/opdQueue/opdQueueService';
 
 export default function HomeScreen({ navigation }) {
   const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
@@ -65,6 +68,10 @@ export default function HomeScreen({ navigation }) {
     documents,
     familySnapshot,
     vitalsSnapshot,
+    activePharmacyOrder,
+    activeCareBooking,
+    activeLabBooking,
+    activeRecoveryPlan,
     unreadNotificationsCount,
     notificationPermission,
     refreshAll,
@@ -80,6 +87,7 @@ export default function HomeScreen({ navigation }) {
   const [selectedAppt, setSelectedAppt] = useState(null);
   const [deleteApptId, setDeleteApptId] = useState(null);
   const [refillBannerDismissed, setRefillBannerDismissed] = useState(false);
+  const [todayOpdQueue, setTodayOpdQueue] = useState(null);
   const depthEnabled = isVisualDepthEnabled();
   const servicesDrawer = useServicesDrawer();
   const medmini = useOptionalMedmini();
@@ -110,6 +118,28 @@ export default function HomeScreen({ navigation }) {
   const firstName = profile?.fullName?.trim().split(/\s+/)[0];
 
   const upcomingAppointments = appointments.filter((a) => a.status === 'Upcoming').slice(0, 2);
+  const todayInPersonAppt = appointments.find(
+    (a) =>
+      a.status === 'Upcoming' &&
+      a.consultationType !== 'Video' &&
+      a.date === toLocalDateString(new Date())
+  );
+
+  React.useEffect(() => {
+    let active = true;
+    if (!todayInPersonAppt) {
+      return undefined;
+    }
+    opdQueueService
+      .getQueue(todayInPersonAppt)
+      .then((q) => {
+        if (active) setTodayOpdQueue(q);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [todayInPersonAppt]);
 
   const hasDemoRecords = documents.some((d) => d.isSample) || profile?.id === 'patient_primary';
 
@@ -244,12 +274,34 @@ export default function HomeScreen({ navigation }) {
               onAdd={() => navigation.navigate('AddMedicine')}
               onHistory={() => navigation.navigate('MedicineHistory')}
             />
+            <ActiveServicesStrip
+              activePharmacyOrder={activePharmacyOrder}
+              activeCareBooking={activeCareBooking}
+              opdQueue={todayInPersonAppt ? todayOpdQueue : null}
+              activeLabBooking={activeLabBooking}
+              activeRecoveryPlan={activeRecoveryPlan}
+              onOpenPharmacy={() => navigation.navigate('Pharmacy', { initialTab: 'active' })}
+              onOpenHomeCare={() => navigation.navigate('HomeHealthcare', { initialTab: 'live' })}
+              onOpenOpd={() =>
+                navigation.navigate('Appointments', { initialSection: 'myAppointments' })
+              }
+              onOpenDiagnostics={() => navigation.navigate('Diagnostics', { initialTab: 'track' })}
+              onOpenRecovery={() => navigation.navigate('RecoveryAtHome')}
+            />
             <PregnancyDashboardCard navigation={navigation} />
             <QuickActionsRow
               onAddMedicine={() => navigation.navigate('AddMedicine')}
               onUploadReport={() => navigation.navigate('HealthRecords', { openUpload: true })}
               onViewAppointments={() => navigation.navigate('Appointments')}
               onEmergencyCard={() => navigation.navigate('EmergencyCard')}
+            />
+            <QuickServicesRow
+              hasLowStock={lowStockMeds.length > 0}
+              onOpenPharmacy={() => navigation.navigate('Pharmacy', { initialTab: 'refills' })}
+              onOpenHomeCare={() => navigation.navigate('HomeHealthcare', { initialTab: 'find' })}
+              onOpenDiagnostics={() => navigation.navigate('Diagnostics', { initialTab: 'book' })}
+              onOpenRecovery={() => navigation.navigate('RecoveryAtHome')}
+              onOpenAll={servicesDrawer.open}
             />
 
             <View style={styles.notice}>
@@ -283,6 +335,27 @@ export default function HomeScreen({ navigation }) {
                     {lowStockMeds[0].refill.remaining} left)
                     {lowStockMeds.length > 1 ? ` +${lowStockMeds.length - 1} more` : ''} •{' '}
                     {t('home.tapToRestock', 'Tap to restock')}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  activeOpacity={0.84}
+                  onPress={() =>
+                    navigation.navigate('Pharmacy', {
+                      preloadMedicineId: lowStockMeds[0].med.id,
+                      initialTab: 'refills',
+                    })
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`Order refill for ${lowStockMeds[0].med.name}`}
+                  style={{
+                    backgroundColor: COLORS.primaryFill,
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: RADIUS.full,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: COLORS.textInverse }}>
+                    Order Refill
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -677,7 +750,7 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
   mainColumn: { flex: 1, minWidth: 0 },
   sideColumn: { width: '34%' },
   welcome: { gap: 4, marginBottom: 18 },
-  greeting: { color: COLORS.textPrimary, fontSize: 26, fontWeight: '700', letterSpacing: -0.8 },
+  greeting: { ...TYPOGRAPHY.greeting, color: COLORS.textPrimary, letterSpacing: -0.8 },
   notice: { marginTop: 16 },
   refillAlertCard: {
     flexDirection: 'row',

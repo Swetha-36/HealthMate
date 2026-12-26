@@ -327,19 +327,19 @@ export default function BookAppointmentScreen({ navigation, route }) {
 
             <View style={styles.confirmDoctorRow}>
               <DoctorAvatar
-                doctorId={confirmedAppt.doctorId}
-                name={confirmedAppt.doctorName}
-                photoUrl={confirmedAppt.doctorPhotoUrl}
+                doctorId={doctor.id}
+                name={doctor.fullName}
+                photoUrl={doctor.photoUrl}
 
                 size={46}
 
               />
               <View style={styles.confirmDoctorMeta}>
                 <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
-                  {confirmedAppt.doctorName}
+                  {doctor.fullName}
                 </Text>
                 <Text style={styles.confirmDoctorSub} numberOfLines={1}>
-                  {confirmedAppt.specialty}
+                  {doctor.specialization}
                 </Text>
               </View>
             </View>
@@ -683,19 +683,19 @@ export default function BookAppointmentScreen({ navigation, route }) {
 
             <View style={styles.confirmDoctorRow}>
               <DoctorAvatar
-                doctorId={confirmedAppt.doctorId}
-                name={confirmedAppt.doctorName}
-                photoUrl={confirmedAppt.doctorPhotoUrl}
+                doctorId={doctor.id}
+                name={doctor.fullName}
+                photoUrl={doctor.photoUrl}
 
                 size={46}
 
               />
               <View style={styles.confirmDoctorMeta}>
                 <Text style={TYPOGRAPHY.h3} numberOfLines={1}>
-                  {confirmedAppt.doctorName}
+                  {doctor.fullName}
                 </Text>
                 <Text style={styles.confirmDoctorSub} numberOfLines={1}>
-                  {confirmedAppt.specialty}
+                  {doctor.specialization}
                 </Text>
               </View>
             </View>

@@ -7,6 +7,7 @@ import {
   Clock,
   CreditCard,
   MessageSquare,
+  UserPlus,
   Video,
   XCircle,
 } from 'lucide-react-native';
@@ -22,6 +23,7 @@ export default function AppointmentCard({
   onPress,
   onJoinVideo,
   onOpenChat,
+  onAddCompanion,
   unreadCount = 0,
   onReschedule,
   onCancel,
@@ -55,14 +57,14 @@ export default function AppointmentCard({
           : 'warning';
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.88}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`Appointment with ${appointment.doctorName} on ${appointment.date}`}
-      style={[styles.card, depthEnabled && LAYER_STYLES.card]}
-    >
-      <View style={styles.topSection}>
+    <View style={[styles.card, depthEnabled && LAYER_STYLES.card]}>
+      <TouchableOpacity
+        activeOpacity={0.88}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`Appointment with ${appointment.doctorName} on ${appointment.date}`}
+      >
+        <View style={styles.topSection}>
         <View style={[styles.dateBox, depthEnabled && LAYER_STYLES.tileMint]}>
           <Text style={styles.dateMonth}>{monthText}</Text>
           <Text style={styles.dateDay}>{dayNum}</Text>
@@ -176,9 +178,10 @@ export default function AppointmentCard({
           ) : null}
         </View>
       </View>
+      </TouchableOpacity>
 
       {appointment.status === 'Upcoming' &&
-      (videoStatus.eligible || onReschedule || onCancel) ? (
+      (videoStatus.eligible || onAddCompanion || onReschedule || onCancel) ? (
         <View style={styles.actionsBar}>
           {videoStatus.eligible && onJoinVideo ? (
             <TouchableOpacity
@@ -230,6 +233,18 @@ export default function AppointmentCard({
             </TouchableOpacity>
           ) : null}
 
+          {!isVideo && onAddCompanion ? (
+            <TouchableOpacity
+              onPress={() => onAddCompanion(appointment)}
+              accessibilityRole="button"
+              accessibilityLabel={`Add hospital companion for ${appointment.hospitalName || appointment.doctorName}`}
+              style={styles.secondaryActionBtn}
+            >
+              <UserPlus size={14} color={COLORS.primary} />
+              <Text style={styles.secondaryActionText}>+ Companion</Text>
+            </TouchableOpacity>
+          ) : null}
+
           {onReschedule ? (
             <TouchableOpacity
               onPress={() => onReschedule(appointment)}
@@ -257,7 +272,7 @@ export default function AppointmentCard({
           ) : null}
         </View>
       ) : null}
-    </TouchableOpacity>
+    </View>
   );
 }
 

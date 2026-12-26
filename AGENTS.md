@@ -59,7 +59,7 @@ uv pip install --python .venv/bin/python <package>                         # Ins
 
 - Local PostgreSQL runs in Docker container **`healthmate-ceo-db`** on **`127.0.0.1:55489`**. Do **not** run `docker compose up` with default ports (`5432`/`6379` are used by another stack on this Mac).
 - Alembic migrations must remain **additive** and compatible with **both PostgreSQL/PostGIS and SQLite** (`checkfirst=True` / `sa.inspect(...)` column guards).
-- Current Alembic head: `0006_medicine_refill_stock`.
+- Current Alembic head: `0010_diagnostics_recovery_opd_queue`.
 - Run schema migrations against `healthmate-ceo-db` using `~/.healthmate-local-admin.env` when `hm_runtime` lacks DDL permissions, and grant `SELECT, INSERT, UPDATE, DELETE` on any newly created tables to `hm_runtime`.
 - **Never** print, log, commit, or expose values from `backend/.env`, `~/.healthmate-local-admin.env`, or `~/.healthmate-ceo-credentials.tsv`.
 - **Demo login:** `POST /api/v1/auth/demo-login` is dev-only, loopback-only, and patient-only.
