@@ -2,7 +2,7 @@
 import secrets
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.dependencies import AuthPrincipal, UserRole
 from app.core.security import decrypt_sensitive_json
@@ -46,24 +46,37 @@ def log_audit(
     return row
 
 
-def hydrate_doctor(
-    db: Session,
-    doc: Doctor,
-    user_lat: Optional[float] = None,
-    user_lng: Optional[float] = None,
-) -> Dict[str, Any]:
-    assignments = (
-        db.query(DoctorHospitalAssignment)
-        .filter(DoctorHospitalAssignment.doctor_id == doc.id)
-        .all()
-    )
-    primary_assign = next((a for a in assignments if a.is_primary), assignments[0] if assignments else None)
-    hosp = db.get(Hospital, primary_assign.hospital_id) if primary_assign else None
-    avail = (
-        db.query(DoctorAvailability)
-        .filter(DoctorAvailability.doctor_id == doc.id)
-        .first()
-    )
+def availability_by_doctor(db, ids):
+    result = {}
+    if ids:
+        for row in db.query(DoctorAvailability).filter(DoctorAvailability.doctor_id.in_(ids)):
+            result.setdefault(row.doctor_id, row)
+    return result
+
+
+def hydrate_doctors(db, doctors, user_lat=None, user_lng=None):
+    if not doctors:
+        return []
+    ids = [doc.id for doc in doctors]
+    assignments = {}
+    links = db.query(DoctorHospitalAssignment).options(
+        joinedload(DoctorHospitalAssignment.hospital)
+    ).filter(DoctorHospitalAssignment.doctor_id.in_(ids))
+    for link in links:
+        current = assignments.get(link.doctor_id)
+        if current is None or (link.is_primary and not current.is_primary):
+            assignments[link.doctor_id] = link
+    hours = availability_by_doctor(db, ids)
+    return [_doctor_out(doc, assignments.get(doc.id), hours.get(doc.id), user_lat, user_lng)
+            for doc in doctors]
+
+
+def hydrate_doctor(db: Session, doc: Doctor, user_lat=None, user_lng=None) -> Dict[str, Any]:
+    return hydrate_doctors(db, [doc], user_lat, user_lng)[0]
+
+
+def _doctor_out(doc, primary_assign, avail, user_lat, user_lng):
+    hosp = primary_assign.hospital if primary_assign else None
     dist_km = (
         haversine_km(user_lat, user_lng, hosp.latitude, hosp.longitude)
         if hosp and user_lat is not None and user_lng is not None
@@ -108,7 +121,10 @@ def hydrate_hospital(
     hosp: Hospital,
     user_lat: Optional[float] = None,
     user_lng: Optional[float] = None,
+    *, availability=None,
 ) -> Dict[str, Any]:
+    if availability is None:
+        availability = availability_by_doctor(db, [a.doctor_id for a in hosp.doctor_assignments])
     beds = hosp.beds or []
     bed_summary = {
         "totalBeds": sum(b.total_beds for b in beds),
@@ -123,7 +139,7 @@ def hydrate_hospital(
         doc = assign.doctor
         if not doc:
             continue
-        avail = db.query(DoctorAvailability).filter(DoctorAvailability.doctor_id == doc.id).first()
+        avail = availability.get(doc.id)
         doctors_out.append(
             {
                 "id": doc.id,

@@ -589,7 +589,6 @@ def list_family_members(
             (FamilyAccessPermission.granted_by_user_id == user.sub)
             | (FamilyAccessPermission.patient_id == own_patient_id)
             | (FamilyAccessPermission.caregiver_user_id == user.sub)
-            | (FamilyAccessPermission.email == user.email.lower())
         )
         .order_by(FamilyAccessPermission.created_at.asc())
         .all()
@@ -606,22 +605,14 @@ def add_family_member(
     own_patient_id = user.linked_patient_id or user.sub
     family_group_id = f"fam_{own_patient_id}"
 
-    # Provision an independent Patient profile for this dependent / member unless linked by email
-    linked_user = (
-        db.query(User).filter(User.email == payload.email.strip().lower()).first()
-        if payload.email
-        else None
-    )
-    member_patient_id = (
-        linked_user.linked_patient_id
-        if linked_user and linked_user.linked_patient_id
-        else create_id("pat")
-    )
+    # Contact information is not proof that another account granted access.
+    # Create an isolated dependent until verified invitations are supported.
+    member_patient_id = create_id("pat")
     if not db.get(Patient, member_patient_id):
         db.add(
             Patient(
                 id=member_patient_id,
-                user_id=linked_user.id if linked_user else None,
+                user_id=None,
                 full_name=payload.memberName.strip(),
                 date_of_birth=payload.dateOfBirth,
                 phone=(payload.phone or "").strip(),
@@ -735,7 +726,6 @@ def get_family_health_alerts(
             FamilyAccessPermission.can_receive_missed_dose_alerts.is_(True),
             (
                 (FamilyAccessPermission.caregiver_user_id == user.sub)
-                | (FamilyAccessPermission.email == user.email.lower())
             ),
         )
         .all()

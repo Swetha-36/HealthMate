@@ -89,7 +89,7 @@ function getFreePort() {
 }
 
 async function startPythonBackend() {
-  const pyExe = path.join(BACKEND_ROOT, '.venv', 'Scripts', 'python.exe');
+  const pyExe = path.join(BACKEND_ROOT, '.venv', ...(process.platform === 'win32' ? ['Scripts', 'python.exe'] : ['bin', 'python']));
   if (!fs.existsSync(pyExe)) {
     throw new Error(`Python venv executable not found at ${pyExe}`);
   }
@@ -213,7 +213,7 @@ test('Frontend connects to Python FastAPI backend in REMOTE mode end-to-end', as
     hospitalId: 'hosp_st_jude',
     hospitalName: 'St. Jude Regional Medical Center',
     date: '2027-02-10',
-    time: '11:00',
+    time: '13:00',
     consultationType: 'Video',
     reason: 'Cardiac review',
   });
@@ -238,6 +238,9 @@ test('Frontend connects to Python FastAPI backend in REMOTE mode end-to-end', as
     foodInstruction: 'After food',
   });
   assert.equal(addedMed.name, 'Atorvastatin');
+  assert.ok((await medicineService.getMedicines()).some(m => m.id === addedMed.id));
+  assert.equal(typeof (await profileService.getEmergencyCardSettings()).consentGranted, 'boolean');
+  await familyService.getFamilySnapshot();
   await medicineService.recordDoseStatus({
     medicineId: addedMed.id,
     medicineName: addedMed.name,
@@ -273,6 +276,8 @@ test('Frontend connects to Python FastAPI backend in REMOTE mode end-to-end', as
     { viewProfile: true, viewMedicines: true }
   );
   assert.equal(famAdded.member.memberName, 'Grace Vance');
+  const snapshot = await familyService.getFamilySnapshot();
+  assert.ok(snapshot.members.some(m => m.id === famAdded.member.id));
   const permMap = await familyService.getPermissionsMap();
   assert.equal(permMap[famAdded.member.patientId].viewMedicines, true);
 

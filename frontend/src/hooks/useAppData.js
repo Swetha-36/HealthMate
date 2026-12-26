@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { isRemoteEnabled } from '../services/apiClient';
 import * as Notifications from 'expo-notifications';
 import { ensureDoctorCatalogSeeded, ensureSeedData, resetDemoData } from '../services/seedService';
 import { profileService } from '../services/profileService';
@@ -11,6 +12,24 @@ import { authSessionService } from '../services/authSessionService';
 import { notificationService } from '../services/notificationService';
 import { familyService } from '../services/familyService';
 import { toLocalDateString } from '../utils/dateUtils';
+
+const EMPTY_FAMILY = {
+    family: null,
+    members: [],
+    schedule: [],
+    missedSchedule: [],
+    alerts: [],
+    summary: {
+      memberCount: 0,
+      scheduledToday: 0,
+      takenToday: 0,
+      pendingToday: 0,
+      missedAlertsCount: 0,
+      alertsCount: 0,
+      restrictedMembersCount: 0,
+      adherencePct: 0,
+    },
+  };
 
 const AppDataContext = createContext(null);
 
@@ -28,23 +47,7 @@ export function AppDataProvider({ children }) {
   const [hospitals, setHospitals] = useState([]);
   const [authSession, setAuthSession] = useState(null);
   const [notifications, setNotifications] = useState([]);
-  const [familySnapshot, setFamilySnapshot] = useState({
-    family: null,
-    members: [],
-    schedule: [],
-    missedSchedule: [],
-    alerts: [],
-    summary: {
-      memberCount: 0,
-      scheduledToday: 0,
-      takenToday: 0,
-      pendingToday: 0,
-      missedAlertsCount: 0,
-      alertsCount: 0,
-      restrictedMembersCount: 0,
-      adherencePct: 0,
-    },
-  });
+  const [familySnapshot, setFamilySnapshot] = useState(EMPTY_FAMILY);
   const [session, setSession] = useState(null);
   const [preferences, setPreferences] = useState({
     medicineReminders: true,
@@ -62,6 +65,29 @@ export function AppDataProvider({ children }) {
   const refreshAll = useCallback(async () => {
     try {
       setError(null);
+      if (isRemoteEnabled()) {
+        const current = await authSessionService.getSession();
+        if (!current.authenticated || current.role !== 'patient') {
+          setAuthSession(current);
+          setSession({ signedIn: current.authenticated, isDemo: false, role: current.role });
+          setProfile(null);
+          setEmergencySettings(null);
+          setMedicines([]);
+          setTodaySchedule([]);
+          setDocuments([]);
+          setAppointments([]);
+          setNotifications([]);
+          setFamilySnapshot(EMPTY_FAMILY);
+          setDoctors([]);
+          setHospitals([]);
+          if (current.authenticated) {
+            const catalog = await doctorService.getDoctors();
+            setDoctors(current.role === 'doctor' ? catalog.filter(d => d.id === current.doctorId) : catalog);
+            setHospitals(await hospitalService.getHospitals());
+          }
+          return;
+        }
+      }
       const todayStr = toLocalDateString(new Date());
       await medicineService.reconcileMissedAndUnconfirmedAlerts();
 
@@ -123,6 +149,11 @@ export function AppDataProvider({ children }) {
     async function bootstrap() {
       try {
         setLoading(true);
+        if (isRemoteEnabled()) {
+          await authSessionService.clearBackendToken();
+          await refreshAll();
+          return;
+        }
         await ensureSeedData();
         await ensureDoctorCatalogSeeded();
         const perm = await notificationService.requestPermissions();
@@ -210,8 +241,9 @@ export function AppDataProvider({ children }) {
   const signOut = useCallback(async () => {
     const nextSession = await profileService.signOut();
     setSession(nextSession);
+    if (isRemoteEnabled()) await refreshAll();
     return nextSession;
-  }, []);
+  }, [refreshAll]);
 
   const restoreDemoData = useCallback(async () => {
     await resetDemoData();

@@ -60,7 +60,6 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
 
   const checkServer = async (targetUrl = apiUrl) => {
     setServerHealth({ reachable: false, checking: true });
-    setRuntimeBackendConfig({ baseUrl: targetUrl });
     const res = await checkBackendHealth(targetUrl);
     setServerHealth({ ...res, checking: false });
   };
@@ -68,7 +67,6 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
   useEffect(() => {
     let active = true;
     const targetUrl = getEffectiveApiBaseUrl();
-    setRuntimeBackendConfig({ baseUrl: targetUrl });
     checkBackendHealth(targetUrl).then((res) => {
       if (active) setServerHealth({ ...res, checking: false });
     });
@@ -97,7 +95,7 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
       setRuntimeBackendConfig({ baseUrl: apiUrl, enabled: true });
       let nextSession;
       if (mode === 'login') {
-        nextSession = await authSessionService.loginWithBackend({ email, password });
+        nextSession = await authSessionService.loginWithBackend({ email, password, expectedRole: role });
       } else {
         if (!fullName.trim()) {
           Alert.alert('Required Fields', 'Please enter your full name.');
@@ -120,7 +118,6 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
       await refreshAll();
       routeAfterAuth(role, nextSession);
     } catch (err) {
-      setRuntimeBackendConfig({ enabled: false });
       Alert.alert('Authentication Failed', err.message || 'Could not sign in to backend.');
     } finally {
       setSubmitting(false);

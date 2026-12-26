@@ -35,10 +35,7 @@ function mapBackendRoleToClient(role) {
 
 export const authSessionService = {
   async getSession() {
-    const storedToken = await storageService.getItem(STORAGE_KEYS.BACKEND_AUTH_TOKEN, null);
-    if (storedToken && !getAuthToken()) {
-      setAuthToken(storedToken);
-    }
+    const storedToken = getAuthToken();
     if (isRemoteEnabled() && storedToken) {
       try {
         const res = await apiRequest(API_ENDPOINTS.AUTH_ME);
@@ -46,7 +43,7 @@ export const authSessionService = {
           return {
             authenticated: true,
             role: mapBackendRoleToClient(res.user.role),
-            userId: res.user.linkedPatientId || res.user.sub,
+            userId: res.user.linkedPatientId || res.user.id || res.user.sub,
             displayName: res.user.fullName,
             doctorId: res.user.linkedDoctorId || null,
             hospitalId: res.user.linkedHospitalId || null,
@@ -61,6 +58,7 @@ export const authSessionService = {
         }
       }
     }
+    if (isRemoteEnabled()) return { authenticated: false, authMode: 'REMOTE_BEARER' };
     const existing = await storageService.getItem(STORAGE_KEYS.AUTH_SESSION, null);
     if (existing && existing.userId) {
       return existing;
@@ -69,13 +67,13 @@ export const authSessionService = {
     return DEFAULT_SESSION;
   },
 
-  async loginWithBackend({ email, password }) {
+  async loginWithBackend({ email, password, expectedRole }) {
     const data = await backendRequest(API_ENDPOINTS.AUTH_LOGIN, {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
+    if (expectedRole && data.user.role !== expectedRole) throw new Error('Choose the correct account type.');
     setAuthToken(data.token);
-    await storageService.setItem(STORAGE_KEYS.BACKEND_AUTH_TOKEN, data.token);
     const session = {
       authenticated: true,
       role: mapBackendRoleToClient(data.user.role),
@@ -99,7 +97,6 @@ export const authSessionService = {
       body: JSON.stringify(payload),
     });
     setAuthToken(data.token);
-    await storageService.setItem(STORAGE_KEYS.BACKEND_AUTH_TOKEN, data.token);
     const session = {
       authenticated: true,
       role: mapBackendRoleToClient(data.user.role),
@@ -151,7 +148,6 @@ export const authSessionService = {
   async setPatientSession({ userId = 'patient_primary', displayName = 'Patient', token = null } = {}) {
     if (token) {
       setAuthToken(token);
-      await storageService.setItem(STORAGE_KEYS.BACKEND_AUTH_TOKEN, token);
     }
     const session = {
       authenticated: true,
@@ -174,7 +170,6 @@ export const authSessionService = {
     }
     if (token) {
       setAuthToken(token);
-      await storageService.setItem(STORAGE_KEYS.BACKEND_AUTH_TOKEN, token);
     }
     const session = {
       authenticated: true,
@@ -197,7 +192,6 @@ export const authSessionService = {
     }
     if (token) {
       setAuthToken(token);
-      await storageService.setItem(STORAGE_KEYS.BACKEND_AUTH_TOKEN, token);
     }
     const session = {
       authenticated: true,
@@ -220,7 +214,6 @@ export const authSessionService = {
     }
     if (token) {
       setAuthToken(token);
-      await storageService.setItem(STORAGE_KEYS.BACKEND_AUTH_TOKEN, token);
     }
     const session = {
       authenticated: true,

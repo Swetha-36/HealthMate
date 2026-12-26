@@ -31,12 +31,11 @@ def build_engine(database_url: str | None = None) -> Engine:
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.close()
     elif url.startswith("postgresql"):
-        @event.listens_for(engine, "connect")
-        def _set_postgres_search_path(dbapi_connection, _connection_record):
-            cursor = dbapi_connection.cursor()
-            # Supabase installs PostGIS into the `extensions` schema by default
-            cursor.execute("SET search_path TO public, extensions")
-            cursor.close()
+        @event.listens_for(engine, "begin")
+        def _set_postgres_search_path(connection):
+            # A rollback can discard SET issued at first connect. Keep PostGIS
+            # visible for every transaction, including reused pool connections.
+            connection.exec_driver_sql("SET LOCAL search_path TO public, extensions")
     return engine
 
 

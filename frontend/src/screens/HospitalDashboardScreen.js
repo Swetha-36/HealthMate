@@ -158,6 +158,12 @@ export default function HospitalDashboardScreen({ navigation }) {
   }, [loadDashboard]);
 
   const handleExitPortal = async () => {
+    if (isRemoteEnabled()) {
+      await authSessionService.logoutFromBackend();
+      await refreshAll();
+      navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+      return;
+    }
     await authSessionService.clearBackendToken();
     await authSessionService.setPatientSession({
       userId: profile?.id || 'patient_primary',
