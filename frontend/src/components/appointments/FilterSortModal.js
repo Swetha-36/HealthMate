@@ -41,6 +41,7 @@ export default function FilterSortModal({
   visible,
   filters,
   specializations = [],
+  domains = [],
   onClose,
   onApply,
   onReset,
@@ -52,6 +53,7 @@ export default function FilterSortModal({
     <FilterSortSheet
       filters={filters}
       specializations={specializations}
+      domains={domains}
       onClose={onClose}
       onApply={onApply}
       onReset={onReset}
@@ -62,6 +64,7 @@ export default function FilterSortModal({
 function FilterSortSheet({
   filters,
   specializations,
+  domains = [],
   onClose,
   onApply,
   onReset,
@@ -70,6 +73,13 @@ function FilterSortSheet({
   const styles = useStyles();
   const [draft, setDraft] = useState(filters);
   const specOptions = ['All', ...specializations];
+  const activeDomains = (Array.isArray(domains) ? domains : []).filter(
+    (dom) => (dom.count ?? 1) > 0
+  );
+  const domainOptions = [
+    { value: 'All', label: 'All Domains' },
+    ...activeDomains.map((dom) => ({ value: dom.id, label: dom.label })),
+  ];
 
   return (
     <Modal
@@ -120,11 +130,33 @@ function FilterSortSheet({
               onSelect={(val) => setDraft((d) => ({ ...d, availability: val }))}
             />
 
+            {activeDomains.length > 0 ? (
+              <ChipSelector
+                label="Clinical Domain"
+                options={domainOptions}
+                selectedValue={draft.domainId || 'All'}
+                onSelect={(val) =>
+                  setDraft((d) => ({
+                    ...d,
+                    domainId: val,
+                    specialization: val === d.domainId ? d.specialization : 'All',
+                  }))
+                }
+                horizontal
+              />
+            ) : null}
+
             <ChipSelector
               label="Specialization"
               options={specOptions}
               selectedValue={draft.specialization}
-              onSelect={(val) => setDraft((d) => ({ ...d, specialization: val }))}
+              onSelect={(val) =>
+                setDraft((d) => ({
+                  ...d,
+                  specialization: val,
+                  domainId: val !== 'All' ? 'All' : d.domainId,
+                }))
+              }
               horizontal
             />
 

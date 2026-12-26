@@ -12,11 +12,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
-import { Clock, Paperclip, Plus, Sparkles, Trash2, X } from 'lucide-react-native';
+import { AlertTriangle, Clock, Paperclip, Plus, Sparkles, Trash2, X } from 'lucide-react-native';
 import { DEMO_MEDICINE_PRESETS } from '../constants/demoData';
 import { FOOD_INSTRUCTIONS, MEDICINE_CATEGORIES, MEDICINE_FREQUENCIES, MEDICINE_TYPES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { medicineService } from '../services/medicineService';
+import { isFemaleGender } from '../utils/pregnancyEngine';
+import { evaluateMedicationSafety } from '../utils/drugSafetyEngine';
 import {
   formatTime12h,
   getDefaultTimingsForFrequency,
@@ -29,6 +31,8 @@ import ChipSelector from '../components/common/ChipSelector';
 import PrimaryButton from '../components/common/PrimaryButton';
 import SecondaryButton from '../components/common/SecondaryButton';
 import Card from '../components/common/Card';
+import ConfirmationDialog from '../components/common/ConfirmationDialog';
+import MedicationSafetyBanner from '../components/safety/MedicationSafetyBanner';
 
 const QUICK_TIMES = ['07:00', '08:00', '09:00', '13:00', '14:00', '20:00', '21:30'];
 
@@ -36,7 +40,8 @@ export default function AddMedicineScreen({ navigation, route }) {
   const { COLORS } = useAppTheme();
   const styles = useStyles();
   const { scroll: guideScroll, target: guideTarget } = useGuidedSections('AddMedicine');
-  const { medicines, refreshAll } = useAppData();
+  const { profile, pregnancyProfile, medicines, refreshAll } = useAppData();
+  const isPregnant = isFemaleGender(profile?.gender) && Boolean(pregnancyProfile?.isActive);
   const editMedicineId = route?.params?.medicineId;
   const paramPatientId = route?.params?.patientId || null;
   const paramPatientName = route?.params?.patientName || null;
@@ -68,6 +73,14 @@ export default function AddMedicineScreen({ navigation, route }) {
     endDate: existingMedicine?.endDate || '',
     foodInstruction: existingMedicine?.foodInstruction || defaultPreset.foodInstruction,
     instructions: existingMedicine?.instructions || defaultPreset.instructions,
+    pillsRemaining:
+      existingMedicine?.pillsRemaining !== null && existingMedicine?.pillsRemaining !== undefined
+        ? String(existingMedicine.pillsRemaining)
+        : '',
+    refillThreshold:
+      existingMedicine?.refillThreshold !== null && existingMedicine?.refillThreshold !== undefined
+        ? String(existingMedicine.refillThreshold)
+        : '5',
     prescriptionAttachment: existingMedicine?.prescriptionAttachment || null,
   });
 
@@ -88,6 +101,14 @@ export default function AddMedicineScreen({ navigation, route }) {
             endDate: found.endDate || '',
             foodInstruction: found.foodInstruction || 'No instruction',
             instructions: found.instructions || '',
+            pillsRemaining:
+              found.pillsRemaining !== null && found.pillsRemaining !== undefined
+                ? String(found.pillsRemaining)
+                : '',
+            refillThreshold:
+              found.refillThreshold !== null && found.refillThreshold !== undefined
+                ? String(found.refillThreshold)
+                : '5',
             prescriptionAttachment: found.prescriptionAttachment || null,
           });
         }
@@ -101,6 +122,46 @@ export default function AddMedicineScreen({ navigation, route }) {
   const [customTimeInput, setCustomTimeInput] = useState('');
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const [confirmRedSafety, setConfirmRedSafety] = useState(false);
+
+  const safetyEvaluation = React.useMemo(
+    () =>
+      evaluateMedicationSafety({
+        candidateName: form.name,
+        candidateCategory: form.category,
+        candidateTimings: form.timings,
+        activeMedicines: medicines,
+        allergiesText: profile?.allergies || '',
+        conditionsText: profile?.conditions || '',
+        isPregnant,
+        editingMedicineId: existingMedicine?.id || null,
+      }),
+    [
+      form.name,
+      form.category,
+      form.timings,
+      medicines,
+      profile?.allergies,
+      profile?.conditions,
+      isPregnant,
+      existingMedicine?.id,
+    ]
+  );
+
+  const handleTestAllergyAlert = () => {
+    setForm((prev) => ({
+      ...prev,
+      name: 'Amoxicillin 500 mg',
+      category: 'Other',
+      dosage: '500 mg (1 capsule)',
+      type: 'Capsule',
+      frequency: 'Twice daily',
+      timings: ['08:00', '20:00'],
+      foodInstruction: 'After food',
+      instructions: 'Demo test entry to preview allergy safety guardrail.',
+    }));
+    setErrors({});
+  };
 
   const handleFillDemoMedicine = () => {
     const unused =
@@ -189,10 +250,16 @@ export default function AddMedicineScreen({ navigation, route }) {
     }
   };
 
-  const handleSave = async () => {
+  const commitSave = async () => {
+    setConfirmRedSafety(false);
     setSaving(true);
     try {
-      const payload = { ...form, patientId: targetPatientId };
+      const payload = {
+        ...form,
+        patientId: targetPatientId,
+        pillsRemaining: form.pillsRemaining === '' ? null : Number(form.pillsRemaining),
+        refillThreshold: form.refillThreshold === '' ? 5 : Number(form.refillThreshold),
+      };
       const saved = isEditing
         ? await medicineService.updateMedicine(existingMedicine.id, payload)
         : await medicineService.addMedicine(payload);
@@ -228,6 +295,14 @@ export default function AddMedicineScreen({ navigation, route }) {
     }
   };
 
+  const handleSave = async () => {
+    if (safetyEvaluation.level === 'RED') {
+      setConfirmRedSafety(true);
+      return;
+    }
+    await commitSave();
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <AppHeader
@@ -241,14 +316,25 @@ export default function AddMedicineScreen({ navigation, route }) {
         onBack={() => navigation.goBack()}
         rightAction={
           !isEditing ? (
-            <TouchableOpacity
-              onPress={handleFillDemoMedicine}
-              style={styles.demoFillBtn}
-              accessibilityRole="button"
-            >
-              <Sparkles size={14} color={COLORS.primary} />
-              <Text style={styles.demoFillText}>Fill Demo</Text>
-            </TouchableOpacity>
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                onPress={handleTestAllergyAlert}
+                style={styles.testAlertBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Test allergy safety guardrail with Amoxicillin"
+              >
+                <AlertTriangle size={13} color={COLORS.danger} />
+                <Text style={styles.testAlertText}>Test Alert</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleFillDemoMedicine}
+                style={styles.demoFillBtn}
+                accessibilityRole="button"
+              >
+                <Sparkles size={14} color={COLORS.primary} />
+                <Text style={styles.demoFillText}>Fill Demo</Text>
+              </TouchableOpacity>
+            </View>
           ) : null
         }
       />
@@ -419,6 +505,25 @@ export default function AddMedicineScreen({ navigation, route }) {
               multiline
             />
 
+            <View style={styles.dateRow}>
+              <CustomInput
+                label="Pills / Doses in Stock (Optional)"
+                value={form.pillsRemaining}
+                onChangeText={(v) => updateField('pillsRemaining', v.replace(/[^0-9]/g, ''))}
+                placeholder="e.g. 30"
+                keyboardType="numeric"
+                style={styles.stockInput}
+              />
+              <CustomInput
+                label="Low-Stock Alert At"
+                value={form.refillThreshold}
+                onChangeText={(v) => updateField('refillThreshold', v.replace(/[^0-9]/g, ''))}
+                placeholder="5"
+                keyboardType="numeric"
+                style={styles.stockInput}
+              />
+            </View>
+
             <Text style={styles.label}>Prescription Attachment (Optional)</Text>
             {form.prescriptionAttachment ? (
               <View style={styles.attachmentBox}>
@@ -442,6 +547,8 @@ export default function AddMedicineScreen({ navigation, route }) {
             )}
           </Card>
 
+          <MedicationSafetyBanner evaluation={safetyEvaluation} />
+
           <View {...guideTarget(3, null)}>
             <PrimaryButton
               title={isEditing ? 'Update Medicine' : 'Save Medicine'}
@@ -451,6 +558,21 @@ export default function AddMedicineScreen({ navigation, route }) {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <ConfirmationDialog
+        visible={confirmRedSafety}
+        title="Safety Alert Detected — Save Anyway?"
+        message={
+          safetyEvaluation.alerts
+            .filter((a) => a.severity === 'RED')
+            .map((a) => `• ${a.title}: ${a.detail}`)
+            .join('\n') || 'A critical medication safety alert was detected.'
+        }
+        confirmLabel="Save Anyway"
+        cancelLabel="Review"
+        onConfirm={commitSave}
+        onCancel={() => setConfirmRedSafety(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -577,6 +699,9 @@ const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.crea
     flex: 1,
     marginBottom: 0,
   },
+  stockInput: {
+    flex: 1,
+  },
   attachmentBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -604,5 +729,26 @@ const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.crea
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.primary,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  testAlertBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.dangerBg,
+    borderWidth: 1,
+    borderColor: COLORS.pinkBorder,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+  },
+  testAlertText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.danger,
   },
 }));

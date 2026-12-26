@@ -21,8 +21,15 @@ function generateBookingCode() {
 export const appointmentService = {
   async getAppointments() {
     if (isRemoteEnabled()) {
-      const res = await apiRequest(API_ENDPOINTS.APPOINTMENTS);
-      return Array.isArray(res) ? res : res?.appointments || [];
+      const [res, pedRes, childcareLocal] = await Promise.all([
+        apiRequest(API_ENDPOINTS.APPOINTMENTS),
+        apiRequest(API_ENDPOINTS.CHILDCARE_APPOINTMENTS).catch(() => ({ appointments: [] })),
+        storageService.getItem(STORAGE_KEYS.CHILDCARE_APPOINTMENTS, []),
+      ]);
+      const remoteList = Array.isArray(res) ? res : res?.appointments || [];
+      const remotePed = Array.isArray(pedRes?.appointments) ? pedRes.appointments : [];
+      const localPed = Array.isArray(childcareLocal) ? childcareLocal : [];
+      return [...remoteList, ...remotePed, ...localPed];
     }
     const list = await storageService.getItem(STORAGE_KEYS.APPOINTMENTS, []);
     return Array.isArray(list) ? list : [];
@@ -75,6 +82,84 @@ export const appointmentService = {
     }
 
     if (isRemoteEnabled()) {
+      if (String(input.doctorId || '').startsWith('doc_ped_')) {
+        try {
+          const res = await apiRequest(API_ENDPOINTS.CHILDCARE_APPOINTMENTS, {
+            method: 'POST',
+            body: JSON.stringify({
+              doctorId: input.doctorId,
+              date: input.date.trim(),
+              time: input.time.trim(),
+              consultationType: input.consultationType,
+              reason: input.reason?.trim() || '',
+              notes: input.notes?.trim() || '',
+            }),
+          });
+          return res?.appointment || res;
+        } catch (err) {
+          if (err?.statusCode !== 404) throw err;
+          // Pediatric catalog specialist is device-local; store cleanly in CHILDCARE_APPOINTMENTS
+          const existingLocal = await storageService.getItem(STORAGE_KEYS.CHILDCARE_APPOINTMENTS, []);
+          const localList = Array.isArray(existingLocal) ? existingLocal : [];
+          const hasPedConflict = localList.some(
+            (appt) =>
+              appt.status !== 'Cancelled' &&
+              appt.doctorId === input.doctorId &&
+              appt.date === input.date.trim() &&
+              appt.time === input.time.trim()
+          );
+          if (hasPedConflict) {
+            const conflictErr = new Error(
+              'This time slot was just booked and is no longer available. Please choose another slot.'
+            );
+            conflictErr.code = 'SLOT_ALREADY_BOOKED';
+            throw conflictErr;
+          }
+          const now = new Date().toISOString();
+          const bookingCode = generateBookingCode();
+          const consultationType = input.consultationType;
+          const fee = Number(input.fee || 0);
+          const payNow = input.paymentMode === 'PAY_NOW';
+          const localAppt = {
+            id: createEntityId('ped_appt'),
+            bookingCode,
+            patientId: session.userId || 'patient_primary',
+            patientName: input.patientName || session.displayName || 'Patient',
+            doctorId: input.doctorId,
+            doctorName: input.doctorName.trim(),
+            doctorPhotoUrl: input.doctorPhotoUrl || null,
+            specialty: (input.specialty || '').trim(),
+            hospitalId: input.hospitalId || null,
+            hospitalName:
+              consultationType === 'Video'
+                ? input.hospitalName?.trim() || 'MediConnect Telehealth'
+                : input.hospitalName.trim(),
+            hospitalAddress: (input.hospitalAddress || '').trim(),
+            consultationType,
+            date: input.date.trim(),
+            time: input.time.trim(),
+            reason: input.reason.trim(),
+            notes: (input.notes || '').trim(),
+            fee,
+            currency: input.currency || 'USD',
+            paymentStatus: payNow
+              ? 'Paid'
+              : consultationType === 'In-Person'
+                ? 'Pay at Clinic'
+                : 'Pending',
+            paymentMethod: input.paymentMethod || (payNow ? 'Card (Demo Checkout)' : 'Pay at Clinic'),
+            videoRoomId: consultationType === 'Video' ? `mc-room-${bookingCode.toLowerCase()}` : null,
+            policyNote: 'Saved locally on device for Pediatric Childcare catalog preview.',
+            status: 'Upcoming',
+            isChildcareLocal: true,
+            notificationId: null,
+            createdAt: now,
+            updatedAt: now,
+          };
+          await storageService.setItem(STORAGE_KEYS.CHILDCARE_APPOINTMENTS, [localAppt, ...localList]);
+          return localAppt;
+        }
+      }
       const res = await apiRequest(API_ENDPOINTS.APPOINTMENTS, {
         method: 'POST',
         body: JSON.stringify(input),
@@ -326,6 +411,42 @@ export const appointmentService = {
 
   async rescheduleAppointment(id, { date, time, reason, notes, bypassPolicy = false }) {
     if (isRemoteEnabled()) {
+      if (String(id || '').startsWith('pappt_')) {
+        return apiRequest(API_ENDPOINTS.CHILDCARE_APPOINTMENT_RESCHEDULE(id), {
+          method: 'POST',
+          body: JSON.stringify({ date, time }),
+        });
+      }
+      const localPed = await storageService.getItem(STORAGE_KEYS.CHILDCARE_APPOINTMENTS, []);
+      if (Array.isArray(localPed) && localPed.some((a) => a.id === id)) {
+        const current = localPed.find((a) => a.id === id);
+        if (!bypassPolicy) {
+          const policy = this.canModifyByPolicy(current);
+          if (!policy.allowed) throw new Error(policy.reason);
+        }
+        const conflict = localPed.some(
+          (a) => a.id !== id && a.status !== 'Cancelled' && a.doctorId === current.doctorId && a.date === date && a.time === time
+        );
+        if (conflict) {
+          const err = new Error('Selected slot is already booked. Please choose another slot.');
+          err.code = 'SLOT_ALREADY_BOOKED';
+          throw err;
+        }
+        const updatedAppt = {
+          ...current,
+          date,
+          time,
+          reason: reason !== undefined ? reason.trim() : current.reason,
+          notes: notes !== undefined ? notes.trim() : current.notes,
+          rescheduledAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        await storageService.setItem(
+          STORAGE_KEYS.CHILDCARE_APPOINTMENTS,
+          localPed.map((a) => (a.id === id ? updatedAppt : a))
+        );
+        return updatedAppt;
+      }
       const res = await apiRequest(API_ENDPOINTS.APPOINTMENT_RESCHEDULE(id), {
         method: 'POST',
         body: JSON.stringify({ date, time, reason, notes }),
@@ -384,6 +505,34 @@ export const appointmentService = {
 
   async cancelAppointment(id, cancelReason = 'Cancelled by patient', { bypassPolicy = false } = {}) {
     if (isRemoteEnabled()) {
+      if (String(id || '').startsWith('pappt_')) {
+        return apiRequest(API_ENDPOINTS.CHILDCARE_APPOINTMENT_CANCEL(id), {
+          method: 'POST',
+          body: JSON.stringify({ reason: cancelReason }),
+        });
+      }
+      const localPed = await storageService.getItem(STORAGE_KEYS.CHILDCARE_APPOINTMENTS, []);
+      if (Array.isArray(localPed) && localPed.some((a) => a.id === id)) {
+        const current = localPed.find((a) => a.id === id);
+        if (!bypassPolicy) {
+          const policy = this.canModifyByPolicy(current);
+          if (!policy.allowed) throw new Error(policy.reason);
+        }
+        const updated = localPed.map((a) =>
+          a.id === id
+            ? {
+                ...a,
+                status: 'Cancelled',
+                cancelReason: cancelReason || 'Cancelled by patient',
+                cancelledAt: new Date().toISOString(),
+                paymentStatus: a.paymentStatus === 'Paid' ? 'Refunded' : 'Cancelled',
+                updatedAt: new Date().toISOString(),
+              }
+            : a
+        );
+        await storageService.setItem(STORAGE_KEYS.CHILDCARE_APPOINTMENTS, updated);
+        return updated.find((a) => a.id === id);
+      }
       const res = await apiRequest(API_ENDPOINTS.APPOINTMENT_CANCEL(id), {
         method: 'POST',
         body: JSON.stringify({ reason: cancelReason }),
@@ -436,6 +585,16 @@ export const appointmentService = {
   },
 
   async updateAppointmentStatus(id, status) {
+    if (isRemoteEnabled()) {
+      const localPed = await storageService.getItem(STORAGE_KEYS.CHILDCARE_APPOINTMENTS, []);
+      if (Array.isArray(localPed) && localPed.some((a) => a.id === id)) {
+        const updated = localPed.map((a) =>
+          a.id === id ? { ...a, status, updatedAt: new Date().toISOString() } : a
+        );
+        await storageService.setItem(STORAGE_KEYS.CHILDCARE_APPOINTMENTS, updated);
+        return updated.find((a) => a.id === id);
+      }
+    }
     if (isRemoteEnabled() && status === 'Completed') {
       const res = await apiRequest(API_ENDPOINTS.APPOINTMENT_COMPLETE(id), { method: 'POST' });
       return res?.appointment || res;
@@ -463,6 +622,12 @@ export const appointmentService = {
   },
 
   async deleteAppointment(id) {
+    const localPed = await storageService.getItem(STORAGE_KEYS.CHILDCARE_APPOINTMENTS, []);
+    if (Array.isArray(localPed) && localPed.some((a) => a.id === id)) {
+      const updatedPed = localPed.filter((a) => a.id !== id);
+      await storageService.setItem(STORAGE_KEYS.CHILDCARE_APPOINTMENTS, updatedPed);
+      return this.getAppointments();
+    }
     const existing = await this.getAppointments();
     const current = existing.find((a) => a.id === id);
     if (current?.notificationId) {

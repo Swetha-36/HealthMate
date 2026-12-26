@@ -5,11 +5,12 @@ import { isVisualDepthEnabled } from '../../constants/featureFlags';
 import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { formatDisplayDate, formatTime12h } from '../../utils/dateUtils';
 import StatusBadge from '../common/StatusBadge';
+import RefillBadge from './RefillBadge';
 
 /**
  * Pharmaceutical-inspired MedicineCard with prescription stripe and clear dosage/timing specs.
  */
-export default function MedicineCard({ medicine, onPress }) {
+export default function MedicineCard({ medicine, onPress, onRefill = null, refilling = false }) {
   const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
@@ -81,6 +82,7 @@ export default function MedicineCard({ medicine, onPress }) {
                 {hasRx ? 'Rx Attached' : 'No Rx File'}
               </Text>
             </View>
+            <RefillBadge medicine={medicine} onRefill={onRefill} loading={refilling} compact />
           </View>
           <ChevronRight size={ICON_SIZES.sm + 2} color={COLORS.textMuted} />
         </View>

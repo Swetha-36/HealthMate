@@ -42,13 +42,14 @@ function PasswordToggle({ visible, onPress }) {
 export default function SignUpScreen({ navigation }) {
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
-  const [fullName, setFullName] = useState(DEMO_CREDENTIALS.patientName);
-  const [email, setEmail] = useState(DEMO_CREDENTIALS.email);
-  const [password, setPassword] = useState(DEMO_CREDENTIALS.password);
-  const [confirmPassword, setConfirmPassword] = useState(DEMO_CREDENTIALS.password);
+  const remoteMode = isRemoteEnabled();
+  const [fullName, setFullName] = useState(remoteMode ? '' : DEMO_CREDENTIALS.patientName);
+  const [email, setEmail] = useState(remoteMode ? '' : DEMO_CREDENTIALS.email);
+  const [password, setPassword] = useState(remoteMode ? '' : DEMO_CREDENTIALS.password);
+  const [confirmPassword, setConfirmPassword] = useState(remoteMode ? '' : DEMO_CREDENTIALS.password);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [acceptedTerms, setAcceptedTerms] = useState(true);
+  const [acceptedTerms, setAcceptedTerms] = useState(!remoteMode);
   const [termsOpen, setTermsOpen] = useState(false);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -57,7 +58,7 @@ export default function SignUpScreen({ navigation }) {
   useEffect(() => () => clearTimeout(submitTimer.current), []);
 
   const clearError = (key) => {
-    setErrors((current) => ({ ...current, [key]: undefined }));
+    setErrors((current) => ({ ...current, [key]: undefined, submit: undefined }));
   };
 
   const onCreate = async () => {
@@ -84,7 +85,20 @@ export default function SignUpScreen({ navigation }) {
         navigation.navigate('PatientDetails', { fullName: fullName.trim(), email: email.trim() });
       } catch (err) {
         setSubmitting(false);
-        setErrors((prev) => ({ ...prev, email: err.message || 'Registration failed.' }));
+        const message = err?.message || 'Registration failed.';
+        if (err?.isNetworkError || err?.statusCode >= 500 || err?.statusCode === 403 || err?.statusCode === 429) {
+          setErrors((prev) => ({ ...prev, submit: message }));
+        } else if (err?.statusCode === 409 || /email/i.test(message)) {
+          setErrors((prev) => ({
+            ...prev,
+            email:
+              err?.statusCode === 409
+                ? 'An account with this email already exists. Use Login instead.'
+                : message,
+          }));
+        } else {
+          setErrors((prev) => ({ ...prev, submit: message }));
+        }
       }
       return;
     }
@@ -118,24 +132,28 @@ export default function SignUpScreen({ navigation }) {
 
           <Text style={styles.title}>Create your account</Text>
           <Text style={styles.subtitle}>
-            Join MediConnect to organize appointments, records, and reminders.
+            {isRemoteEnabled()
+              ? 'Create a patient account on the connected HealthMate server, or use Login if you already have one.'
+              : 'Join MediConnect to organize appointments, records, and reminders.'}
           </Text>
 
-          <Button
-            title="Fill Demo Account Credentials"
-            variant="soft"
-            size="sm"
-            icon={<Sparkles size={15} color={COLORS.primary} />}
-            onPress={() => {
-              setFullName(DEMO_CREDENTIALS.patientName);
-              setEmail(DEMO_CREDENTIALS.email);
-              setPassword(DEMO_CREDENTIALS.password);
-              setConfirmPassword(DEMO_CREDENTIALS.password);
-              setAcceptedTerms(true);
-              setErrors({});
-            }}
-            style={{ marginBottom: SPACING.lg }}
-          />
+          {!isRemoteEnabled() ? (
+            <Button
+              title="Fill Demo Account Credentials"
+              variant="soft"
+              size="sm"
+              icon={<Sparkles size={15} color={COLORS.primary} />}
+              onPress={() => {
+                setFullName(DEMO_CREDENTIALS.patientName);
+                setEmail(DEMO_CREDENTIALS.email);
+                setPassword(DEMO_CREDENTIALS.password);
+                setConfirmPassword(DEMO_CREDENTIALS.password);
+                setAcceptedTerms(true);
+                setErrors({});
+              }}
+              style={{ marginBottom: SPACING.lg }}
+            />
+          ) : null}
 
           <Card>
             <InputField
@@ -231,6 +249,10 @@ export default function SignUpScreen({ navigation }) {
             </View>
             {errors.acceptedTerms ? (
               <Text style={styles.errorText}>{errors.acceptedTerms}</Text>
+            ) : null}
+
+            {errors.submit ? (
+              <Text style={styles.errorText}>{errors.submit}</Text>
             ) : null}
 
             <Button title="Create Account" onPress={onCreate} loading={submitting} />

@@ -27,6 +27,7 @@ from app.schemas.patient_family import (
     FamilyPermissionUpdate,
     MedicalDocumentCreate,
     MedicineCreate,
+    MedicineRefillRequest,
     MedicineUpdate,
     NotificationPreferencesUpdate,
 )
@@ -56,6 +57,8 @@ def _medicine_out(med: Medicine) -> dict:
         "prescriptionDocumentId": med.prescription_document_id,
         "prescriptionAttachment": med.prescription_attachment,
         "photoUri": med.photo_uri,
+        "pillsRemaining": med.pills_remaining,
+        "refillThreshold": med.refill_threshold if med.refill_threshold is not None else 5,
         "status": med.status,
         "discontinuedAt": med.discontinued_at.isoformat() if med.discontinued_at else None,
         "createdAt": med.created_at.isoformat(),
@@ -213,6 +216,8 @@ def create_medicine(
         prescription_document_id=payload.prescriptionDocumentId,
         prescription_attachment=payload.prescriptionAttachment,
         photo_uri=payload.photoUri,
+        pills_remaining=payload.pillsRemaining,
+        refill_threshold=payload.refillThreshold if payload.refillThreshold is not None else 5,
         status="Active",
     )
     db.add(med)
@@ -301,8 +306,48 @@ def update_medicine(
         if k in updates and updates[k] is not None:
             val = updates[k].strip() if isinstance(updates[k], str) else updates[k]
             setattr(med, col, val)
+    if "pillsRemaining" in updates:
+        med.pills_remaining = updates["pillsRemaining"]
+    if "refillThreshold" in updates and updates["refillThreshold"] is not None:
+        med.refill_threshold = updates["refillThreshold"]
 
     log_audit(db, "medicine", med.id, user.sub, user.role.value, "MEDICINE_UPDATED", {"fields": list(updates.keys())})
+    db.commit()
+    db.refresh(med)
+    return {"medicine": _medicine_out(med)}
+
+
+@router.post("/medicines/{medicine_id}/refill")
+def refill_medicine(
+    medicine_id: str,
+    payload: MedicineRefillRequest,
+    user: AuthPrincipal = Depends(require_roles(UserRole.PATIENT)),
+    db: Session = Depends(get_db),
+):
+    med = db.get(Medicine, medicine_id)
+    if not med or med.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Medicine not found.")
+    resolve_patient_access(db, user, med.patient_id, required_permission="can_manage_medicines")
+
+    if payload.setCount is not None:
+        med.pills_remaining = payload.setCount
+    elif payload.addCount is not None:
+        med.pills_remaining = (med.pills_remaining or 0) + payload.addCount
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Provide addCount or setCount to refill stock.",
+        )
+
+    log_audit(
+        db,
+        "medicine",
+        med.id,
+        user.sub,
+        user.role.value,
+        "MEDICINE_REFILLED",
+        {"pillsRemaining": med.pills_remaining},
+    )
     db.commit()
     db.refresh(med)
     return {"medicine": _medicine_out(med)}
@@ -389,6 +434,7 @@ def log_medicine_dose(
     )
     now = datetime.now(timezone.utc)
     snooze_until = (now + timedelta(minutes=payload.snoozeMinutes or 15)) if payload.status == "Snoozed" else None
+    prev_status = existing.status if existing else None
 
     if existing:
         existing.status = payload.status
@@ -410,10 +456,23 @@ def log_medicine_dose(
         )
         db.add(row)
 
-    log_audit(db, "medicine_dose", row.id, user.sub, user.role.value, "DOSE_LOGGED", {"status": row.status})
+    # Decrement tracked pill stock once when a dose transitions into Taken.
+    if payload.status == "Taken" and prev_status != "Taken" and med.pills_remaining is not None:
+        med.pills_remaining = max(0, med.pills_remaining - 1)
+
+    log_audit(
+        db,
+        "medicine_dose",
+        row.id,
+        user.sub,
+        user.role.value,
+        "DOSE_LOGGED",
+        {"status": row.status, "pillsRemaining": med.pills_remaining},
+    )
     db.commit()
     db.refresh(row)
-    return {"dose": _dose_out(row)}
+    db.refresh(med)
+    return {"dose": _dose_out(row), "medicine": _medicine_out(med)}
 
 
 # ---------------------------------------------------------------------------

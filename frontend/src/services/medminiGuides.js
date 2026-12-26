@@ -100,6 +100,12 @@ export const guides = {
   EmergencyServices: tour('EmergencyServices', 'Emergency', [
     'Reach Emergency SOS, Medical ID, contacts, or nearby emergency hospitals right away.',
   ]),
+  ChildcareMeds: tour('ChildcareMeds', 'Childcare OTC Meds', [
+    'Browse no-prescription pediatric relief options, confirm age & weight rules, and tap a pediatric specialist anytime.',
+  ]),
+  ChildcareVaccines: tour('ChildcareVaccines', '0–3y Vaccination Guide', [
+    'Explore newborn through age 3 immunizations, filter by age milestone or disease, and book a pediatric visit.',
+  ]),
 };
 
 /** @type {Array<[RegExp,string]>} */
@@ -117,6 +123,8 @@ const intents = [
   [/blood test|lab test|diagnostics?|mri|ct scan/, 'Diagnostics'],
   [/medical care|nearby hospitals?|show hospitals?/, 'MedicalCare'],
   [/family care/, 'FamilyCare'],
+  [/vaccin|immuniz|bcg|mmr|chickenpox|rotavirus|polio/, 'ChildcareVaccines'],
+  [/pediatric|childcare|newborn|diaper rash|teething/, 'ChildcareMeds'],
   [
     /edit.*profile|update.*profile|change.*profile|blood group|allergies|emergency contact|phone number/,
     'EditProfile',

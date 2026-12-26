@@ -8,6 +8,7 @@ import {
 import { createEntityId, STORAGE_KEYS, storageService } from './storageService';
 import { authSessionService } from './authSessionService';
 import { calculateDistanceKm, doctorService } from './doctorService';
+import { buildPediatricHospitals } from '../constants/childcareData';
 
 export const DEFAULT_HOSPITAL_FACILITIES = [
   { code: 'emergency', label: 'Emergency Department' },
@@ -147,12 +148,89 @@ export const hospitalService = {
 
   async getHospitalById(hospitalId, { userCoordinates = null } = {}) {
     if (!hospitalId) return null;
+    if (String(hospitalId).startsWith('hosp_ped_')) {
+      const pediatric = await this.getPediatricHospitals({ userCoordinates });
+      const pedMatch = pediatric.find((h) => h.id === hospitalId);
+      if (pedMatch) return pedMatch;
+    }
     if (isRemoteEnabled()) {
       const res = await apiRequest(API_ENDPOINTS.HOSPITAL_DETAIL(hospitalId));
       return res?.hospital || null;
     }
     const list = await this.getHospitals({ userCoordinates });
     return list.find((h) => h.id === hospitalId) || null;
+  },
+
+  async getPediatricHospitals({ userCoordinates = null } = {}) {
+    const [doctors, hospitals] = await Promise.all([
+      doctorService.getPediatricDoctors(),
+      doctorService.getPediatricHospitals().catch(() => buildPediatricHospitals()),
+    ]);
+    return hospitals.map((h) =>
+      hydrateLocalHospital(h, doctors, userCoordinates)
+    );
+  },
+
+  async searchPediatricHospitals({
+    query = '',
+    cityOrPin = '',
+    userCoordinates = null,
+    maxDistanceKm = null,
+    emergencyOnly = false,
+    openOnly = false,
+    minAvailableBeds = 0,
+    facilityCode = '',
+    specialization = 'All',
+  } = {}) {
+    const q = String(query || '').trim().toLowerCase();
+    const loc = String(cityOrPin || '').trim().toLowerCase();
+    const fac = String(facilityCode || '').trim().toLowerCase();
+    const spec = String(specialization || 'All').trim().toLowerCase();
+
+    const all = await this.getPediatricHospitals({ userCoordinates });
+    const filtered = all.filter((h) => {
+      if (q) {
+        const hay = [
+          h.name,
+          h.address,
+          h.city,
+          h.area,
+          h.pinCode,
+          h.description,
+          ...h.facilities.filter((f) => f.available).map((f) => f.label),
+          ...h.doctors.map((d) => `${d.fullName} ${d.specialization}`),
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (loc) {
+        const locHay = `${h.city || ''} ${h.area || ''} ${h.pinCode || ''} ${h.address || ''}`.toLowerCase();
+        if (!locHay.includes(loc)) return false;
+      }
+      if (emergencyOnly && !h.emergencyAvailable) return false;
+      if (openOnly && !h.isOpen) return false;
+      if (minAvailableBeds > 0 && (h.bedSummary?.availableBeds || 0) < minAvailableBeds) return false;
+      if (typeof maxDistanceKm === 'number' && maxDistanceKm > 0 && h.distanceKm !== null) {
+        if (h.distanceKm > maxDistanceKm) return false;
+      }
+      if (fac && fac !== 'all') {
+        const hasFac = h.facilities.some(
+          (f) => f.available && (f.code.toLowerCase() === fac || f.label.toLowerCase().includes(fac))
+        );
+        if (!hasFac) return false;
+      }
+      if (spec && spec !== 'all') {
+        const hasDoc = h.doctors.some((d) =>
+          String(d.specialization || '').toLowerCase().includes(spec)
+        );
+        if (!hasDoc) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999));
+    return filtered;
   },
 
   async searchHospitals({

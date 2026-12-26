@@ -21,7 +21,7 @@ import { validateForgotPassword } from '../../utils/onboardingValidation';
 export default function ForgotPasswordScreen({ navigation }) {
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
-  const [email, setEmail] = useState(DEMO_CREDENTIALS.email);
+  const [email, setEmail] = useState(isRemoteEnabled() ? '' : DEMO_CREDENTIALS.email);
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [error, setError] = useState('');

@@ -192,6 +192,12 @@ test('Frontend connects to Python FastAPI backend in REMOTE mode end-to-end', as
   assert.equal(health.info.backend, 'python-fastapi');
 
   // 1. Patient login & remote discovery + appointments
+  const demoSession = await authSessionService.loginDemoWithBackend();
+  assert.equal(demoSession.role, 'patient');
+  assert.equal(demoSession.isDemo, true);
+  assert.equal((await profileService.getProfile()).email, 'eleanor.vance@mediconnect.demo');
+  await authSessionService.logoutFromBackend();
+
   const patSession = await authSessionService.loginWithBackend({
     email: 'eleanor.vance@mediconnect.demo',
     password: 'DemoCare@2026',
@@ -352,5 +358,38 @@ test('Frontend connects to Python FastAPI backend in REMOTE mode end-to-end', as
   assert.equal(track.status, 'AMBULANCE_EN_ROUTE');
   assert.equal(track.ambulance.coordinates.latitude, 39.795);
 
+  // 5. Registering a brand-new remote patient stores active session state for onboarding completion
+  const regSession = await authSessionService.registerWithBackend({
+    fullName: 'New Patient',
+    email: `patient_${Date.now()}@mediconnect.demo`,
+    password: 'StrongPassword@2026',
+    role: 'PATIENT',
+  });
+  assert.equal(regSession.authenticated, true);
+  assert.equal(regSession.role, 'patient');
+  const persistedSession = await profileService.getSession();
+  assert.equal(persistedSession.signedIn, true);
+  assert.equal(persistedSession.email, regSession.email);
+
+  setRuntimeBackendConfig({ enabled: false });
+});
+
+test('Unreachable backend produces clear connection error instead of raw fetch failed', async () => {
+  const closedPort = await getFreePort();
+  setRuntimeBackendConfig({ baseUrl: `http://127.0.0.1:${closedPort}/api/v1`, enabled: true });
+  await assert.rejects(
+    () =>
+      authSessionService.registerWithBackend({
+        fullName: 'Offline Test',
+        email: 'offline@example.com',
+        password: 'Password@2026',
+        role: 'PATIENT',
+      }),
+    (err) => {
+      assert.equal(err.isNetworkError, true);
+      assert.match(err.message, /Could not connect to the HealthMate server/i);
+      return true;
+    }
+  );
   setRuntimeBackendConfig({ enabled: false });
 });

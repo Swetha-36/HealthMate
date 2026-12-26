@@ -10,6 +10,7 @@ import {
   FileText,
   Hash,
   MapPin,
+  MessageSquare,
   ShieldCheck,
   Video,
   X,
@@ -30,6 +31,7 @@ export default function AppointmentDetailModal({
   onEdit,
   onReschedule,
   onJoinVideo,
+  onOpenChat,
   onMarkCompleted,
   onMarkCancelled,
   onDelete,
@@ -173,6 +175,15 @@ export default function AppointmentDetailModal({
                     title={videoStatus.label || 'Join Video Consultation'}
                     icon={<Video size={17} color={COLORS.textInverse} />}
                     onPress={onJoinVideo}
+                  />
+                ) : null}
+
+                {onOpenChat ? (
+                  <SecondaryButton
+                    title="Message Doctor"
+                    variant="soft"
+                    icon={<MessageSquare size={16} color={COLORS.primary} />}
+                    onPress={onOpenChat}
                   />
                 ) : null}
 

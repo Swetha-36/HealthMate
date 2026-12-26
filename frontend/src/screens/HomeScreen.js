@@ -12,14 +12,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import {
+  Activity,
   AlertTriangle,
   Calendar,
   ChevronRight,
   Droplet,
+  FileText,
   HeartPulse,
   Info,
   Pill,
-  Users,
   Video,
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../constants/featureFlags';
@@ -27,9 +28,17 @@ import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '..
 import { useAppData } from '../hooks/useAppData';
 import { medicineService } from '../services/medicineService';
 import { appointmentService } from '../services/appointmentService';
-import { formatDisplayDate, formatTime12h, getGreeting } from '../utils/dateUtils';
+import { formatDisplayDate, formatTime12h } from '../utils/dateUtils';
+import { formatVitalValue } from '../utils/vitalsEngine';
+import { getRefillStatus } from '../utils/refillUtils';
+import { getLocalizedGreeting } from '../constants/i18n';
+import { useLanguage } from '../contexts/LanguageContext';
+import { useToast } from '../contexts/ToastContext';
 import DashboardHeader from '../components/dashboard/DashboardHeader';
+import CareModeToggle from '../components/common/CareModeToggle';
+import ChildcareHomeContent from '../components/childcare/ChildcareHomeContent';
 import DoseOverview from '../components/dashboard/DoseOverview';
+import CareModulesGrid from '../components/dashboard/CareModulesGrid';
 import TimelineItem from '../components/dashboard/TimelineItem';
 import QuickActionsRow from '../components/dashboard/QuickActionsRow';
 import SectionHeader from '../components/common/SectionHeader';
@@ -43,6 +52,7 @@ import ServicesDrawer from '../components/services/ServicesDrawer';
 import { useServicesDrawer } from '../hooks/useServicesDrawer';
 import { useOptionalMedmini } from '../contexts/MedminiContext';
 import { navigateToServiceDestination } from '../navigation/serviceRoutes';
+import PregnancyDashboardCard from '../components/pregnancy/PregnancyDashboardCard';
 
 export default function HomeScreen({ navigation }) {
   const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
@@ -54,21 +64,34 @@ export default function HomeScreen({ navigation }) {
     appointments,
     documents,
     familySnapshot,
+    vitalsSnapshot,
     unreadNotificationsCount,
     notificationPermission,
     refreshAll,
     requestNotificationAccess,
+    childcareEnabled,
+    childAgeBand,
+    setChildcareMode,
+    setChildAgeBand,
   } = useAppData();
 
   const [refreshing, setRefreshing] = useState(false);
   const [snoozeDose, setSnoozeDose] = useState(null);
   const [selectedAppt, setSelectedAppt] = useState(null);
   const [deleteApptId, setDeleteApptId] = useState(null);
+  const [refillBannerDismissed, setRefillBannerDismissed] = useState(false);
   const depthEnabled = isVisualDepthEnabled();
   const servicesDrawer = useServicesDrawer();
   const medmini = useOptionalMedmini();
+  const { showToast } = useToast();
+  const { language, t } = useLanguage();
+  const latestBp = vitalsSnapshot?.latestByMetric?.BP || null;
+  const latestGlucose = vitalsSnapshot?.latestByMetric?.GLUCOSE || null;
 
   const activeMedicines = medicines.filter((m) => m.status === 'Active');
+  const lowStockMeds = activeMedicines
+    .map((m) => ({ med: m, refill: getRefillStatus(m) }))
+    .filter((entry) => entry.refill.level === 'LOW' || entry.refill.level === 'OUT');
   const { width, fontScale } = useWindowDimensions();
   const wide = width >= 960 && fontScale < 1.4;
   const reducedMotion = useReducedMotion();
@@ -107,6 +130,11 @@ export default function HomeScreen({ navigation }) {
         status,
       });
       await refreshAll();
+      showToast({
+        type: status === 'Taken' ? 'success' : 'info',
+        title: status === 'Taken' ? 'Dose marked taken' : 'Dose skipped',
+        message: `${dose.medicineName} (${formatTime12h(dose.scheduledTime)}) updated.`,
+      });
     } catch (err) {
       Alert.alert('Error', err.message || 'Could not update medicine status.');
     }
@@ -124,6 +152,12 @@ export default function HomeScreen({ navigation }) {
           'Reminder Saved In-App',
           `Snoozed for ${minutes} minutes. Enable device notifications in Settings to receive an alert banner.`,
         );
+      } else {
+        showToast({
+          type: 'info',
+          title: 'Reminder snoozed',
+          message: `${dose.medicineName} will remind you in ${minutes} minutes.`,
+        });
       }
     } catch (err) {
       Alert.alert('Error', err.message || 'Failed to set snooze reminder.');
@@ -152,6 +186,18 @@ export default function HomeScreen({ navigation }) {
         onPressMenu={servicesDrawer.open}
         onPressNotifications={() => navigation.navigate('Notifications')}
         onPressProfile={() => navigation.navigate('Profile')}
+        careModeToggle={
+          <CareModeToggle
+            childcareEnabled={childcareEnabled}
+            onSelectMode={setChildcareMode}
+            onPressFindDoctor={() =>
+              navigation.navigate('Appointments', {
+                initialSection: 'discover',
+                childcareMode: true,
+              })
+            }
+          />
+        }
       />
 
       <ScrollView
@@ -167,11 +213,20 @@ export default function HomeScreen({ navigation }) {
           />
         }
       >
+        {childcareEnabled ? (
+          <ChildcareHomeContent
+            navigation={navigation}
+            childAgeBand={childAgeBand}
+            onSelectAgeBand={setChildAgeBand}
+            appointments={appointments}
+            onSelectAppt={setSelectedAppt}
+          />
+        ) : (
         <View style={[styles.columns, wide && styles.wide]}>
           <View style={wide && styles.mainColumn}>
             <View style={styles.welcome}>
               <Text style={styles.greeting}>
-                {getGreeting()}
+                {getLocalizedGreeting(language)}
                 {firstName ? ', ' + firstName : ''}
               </Text>
               <Text style={TYPOGRAPHY.body}>
@@ -189,6 +244,7 @@ export default function HomeScreen({ navigation }) {
               onAdd={() => navigation.navigate('AddMedicine')}
               onHistory={() => navigation.navigate('MedicineHistory')}
             />
+            <PregnancyDashboardCard navigation={navigation} />
             <QuickActionsRow
               onAddMedicine={() => navigation.navigate('AddMedicine')}
               onUploadReport={() => navigation.navigate('HealthRecords', { openUpload: true })}
@@ -202,6 +258,43 @@ export default function HomeScreen({ navigation }) {
               ) : null}
             </View>
             {/* B. Medication Schedule (Clinical Timeline) */}
+            {!refillBannerDismissed && lowStockMeds.length > 0 ? (
+              <View style={styles.refillAlertCard}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() =>
+                    navigation.navigate('MedicineDetails', {
+                      medicineId: lowStockMeds[0].med.id,
+                    })
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`Low stock alert for ${lowStockMeds[0].med.name}. Tap to restock.`}
+                  style={styles.refillAlertMain}
+                >
+                  <AlertTriangle size={16} color={lowStockMeds[0].refill.level === 'OUT' ? COLORS.danger : COLORS.warningText} />
+                  <Text
+                    style={[
+                      styles.refillAlertText,
+                      lowStockMeds[0].refill.level === 'OUT' && { color: COLORS.danger },
+                    ]}
+                    numberOfLines={2}
+                  >
+                    {t('home.lowStock', 'Low stock')}: {lowStockMeds[0].med.name} (
+                    {lowStockMeds[0].refill.remaining} left)
+                    {lowStockMeds.length > 1 ? ` +${lowStockMeds.length - 1} more` : ''} •{' '}
+                    {t('home.tapToRestock', 'Tap to restock')}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setRefillBannerDismissed(true)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss low stock alert"
+                >
+                  <Text style={styles.refillDismiss}>×</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
             <View
               style={styles.section}
               onLayout={(e) => {
@@ -209,8 +302,8 @@ export default function HomeScreen({ navigation }) {
               }}
             >
               <SectionHeader
-                title="Today’s schedule"
-                actionLabel="All Medicines"
+                title={t('home.todaySchedule', 'Today’s schedule')}
+                actionLabel={t('home.allMedicines', 'All Medicines')}
                 onActionPress={() => navigation.navigate('Medicines')}
               />
               {todaySchedule.length === 0 ? (
@@ -257,96 +350,20 @@ export default function HomeScreen({ navigation }) {
           </View>
           <View style={wide && styles.sideColumn}>
             <View style={styles.section}>
-              <TouchableOpacity
-                activeOpacity={0.82}
-                onPress={() => navigation.navigate('FamilyHub')}
-                accessibilityRole="button"
-                accessibilityLabel="Open Family Hub"
-                style={[styles.familyHubBanner, depthEnabled && LAYER_STYLES.card]}
-              >
-                <View style={[styles.familyHubIcon, depthEnabled && LAYER_STYLES.tileMint]}>
-                  <Users size={18} color={COLORS.primary} />
-                </View>
-                <View style={styles.familyHubBody}>
-                  <Text style={TYPOGRAPHY.h3}>Family Hub</Text>
-                  <Text style={styles.familyHubSub} numberOfLines={1}>
-                    {familySnapshot?.summary?.memberCount || 0} members •{' '}
-                    {familySnapshot?.summary?.alertsCount || 0} care alerts
-                  </Text>
-                </View>
-                <View style={[styles.apptActionPill, depthEnabled && LAYER_STYLES.btnSoftMint]}>
-                  <Text style={styles.apptActionText}>Open</Text>
-                  <ChevronRight size={14} color={COLORS.primary} />
-                </View>
-              </TouchableOpacity>
-            </View>
-            <View style={[styles.section, { flexDirection: 'row', gap: 10 }]}>
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => navigation.navigate('NearbyHospitals')}
-                accessibilityRole="button"
-                accessibilityLabel="Find nearby hospitals and beds"
-                style={[
-                  {
-                    flex: 1,
-                    backgroundColor: COLORS.surface,
-                    borderRadius: 16,
-                    borderWidth: 1,
-                    borderColor: COLORS.borderLight,
-                    padding: 12,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  },
-                  depthEnabled && LAYER_STYLES.card,
-                ]}
-              >
-                <View style={{ flex: 1, paddingRight: 6 }}>
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.textPrimary }} numberOfLines={1}>
-                    Hospitals
-                  </Text>
-                  <Text style={{ fontSize: 11, color: COLORS.textMuted, marginTop: 2 }} numberOfLines={1}>
-                    Beds, ER & map
-                  </Text>
-                </View>
-                <ChevronRight size={15} color={COLORS.primary} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => navigation.navigate('EmergencySos')}
-                accessibilityRole="button"
-                accessibilityLabel="Open Emergency SOS and Ambulance Dispatch"
-                style={[
-                  {
-                    flex: 1,
-                    backgroundColor: COLORS.dangerBg,
-                    borderRadius: 16,
-                    borderWidth: 1,
-                    borderColor: COLORS.danger,
-                    padding: 12,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  },
-                  depthEnabled && LAYER_STYLES.card,
-                ]}
-              >
-                <View style={{ flex: 1, paddingRight: 6 }}>
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.danger }} numberOfLines={1}>
-                    Emergency SOS
-                  </Text>
-                  <Text style={{ fontSize: 11, color: COLORS.danger, marginTop: 2 }} numberOfLines={1}>
-                    Ambulance & QR
-                  </Text>
-                </View>
-                <ChevronRight size={15} color={COLORS.danger} />
-              </TouchableOpacity>
+              <SectionHeader title={t('home.careModules', 'Care Modules')} />
+              <CareModulesGrid
+                navigation={navigation}
+                familyMemberCount={familySnapshot?.summary?.memberCount || 0}
+                familyAlertsCount={familySnapshot?.summary?.alertsCount || 0}
+                latestBp={latestBp}
+                latestGlucose={latestGlucose}
+              />
             </View>
             {/* C. Upcoming Appointments */}
             <View style={styles.section}>
               <SectionHeader
-                title="Upcoming Appointments"
-                actionLabel="View All"
+                title={t('home.upcomingAppointments', 'Upcoming Appointments')}
+                actionLabel={t('home.viewAll', 'View All')}
                 onActionPress={() =>
                   navigation.navigate('Appointments', {
                     initialSection: 'myAppointments',
@@ -428,11 +445,47 @@ export default function HomeScreen({ navigation }) {
             {/* D. Health Snapshot */}
             <View style={styles.section}>
               <SectionHeader
-                title="Health Snapshot"
-                actionLabel="Edit Profile"
+                title={t('home.healthSnapshot', 'Health Snapshot')}
+                actionLabel={t('home.editProfile', 'Edit Profile')}
                 onActionPress={() => navigation.navigate('EditProfile')}
               />
               <View style={[styles.snapshotPanel, depthEnabled && LAYER_STYLES.card]}>
+                <View style={styles.snapshotActionsRow}>
+                  <TouchableOpacity
+                    activeOpacity={0.84}
+                    onPress={() => navigation.navigate('VisitSummary')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open Doctor Visit Brief"
+                    style={[styles.snapshotActionChip, depthEnabled && LAYER_STYLES.btnSoftMint]}
+                  >
+                    <FileText size={14} color={COLORS.primary} />
+                    <Text style={styles.snapshotActionChipText}>
+                      {t('home.visitBrief', 'Doctor Visit Brief')}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    activeOpacity={0.84}
+                    onPress={() => navigation.navigate('Vitals')}
+                    accessibilityRole="button"
+                    accessibilityLabel="View latest vitals and trends"
+                    style={styles.vitalQuickPill}
+                  >
+                    <Activity size={13} color={COLORS.primary} />
+                    <Text style={styles.vitalQuickText} numberOfLines={1}>
+                      {latestBp || latestGlucose
+                        ? [
+                            latestBp ? `BP ${formatVitalValue(latestBp)}` : null,
+                            latestGlucose ? `Glucose ${formatVitalValue(latestGlucose)} mg/dL` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' • ')
+                        : 'Log Vitals'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.hairline} />
+
                 <View style={styles.snapshotRow}>
                   <View
                     style={[
@@ -504,6 +557,7 @@ export default function HomeScreen({ navigation }) {
             ) : null}
           </View>
         </View>
+        )}
       </ScrollView>
 
       <SnoozeModal
@@ -544,6 +598,18 @@ export default function HomeScreen({ navigation }) {
                 const id = selectedAppt.id;
                 setSelectedAppt(null);
                 navigation.navigate('VideoConsultation', {
+                  appointmentId: id,
+                  role: 'patient',
+                });
+              }
+            : null
+        }
+        onOpenChat={
+          selectedAppt
+            ? () => {
+                const id = selectedAppt.id;
+                setSelectedAppt(null);
+                navigation.navigate('ConsultationChat', {
                   appointmentId: id,
                   role: 'patient',
                 });
@@ -613,6 +679,38 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
   welcome: { gap: 4, marginBottom: 18 },
   greeting: { color: COLORS.textPrimary, fontSize: 26, fontWeight: '700', letterSpacing: -0.8 },
   notice: { marginTop: 16 },
+  refillAlertCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+    backgroundColor: COLORS.warningBg,
+    borderWidth: 1,
+    borderColor: COLORS.warningBorder,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm + 2,
+    marginBottom: SPACING.md,
+  },
+  refillAlertMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  refillAlertText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.warningText,
+    fontVariant: ['tabular-nums'],
+  },
+  refillDismiss: {
+    fontSize: 20,
+    lineHeight: 20,
+    color: COLORS.warningText,
+    paddingHorizontal: 4,
+  },
   timelineWrap: {
     marginTop: 2,
   },
@@ -703,6 +801,44 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
   snapshotRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+  },
+  snapshotActionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  snapshotActionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: RADIUS.full,
+  },
+  snapshotActionChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  vitalQuickPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: RADIUS.full,
+    maxWidth: '100%',
+  },
+  vitalQuickText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
   },
   snapshotIcon: {
     width: 36,

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -9,54 +9,125 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Eye, EyeOff, KeyRound, Lock, Mail, Sparkles } from 'lucide-react-native';
+import {
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Mail,
+  RefreshCw,
+  Sparkles,
+  Wifi,
+  WifiOff,
+} from 'lucide-react-native';
 import { DEMO_CREDENTIALS } from '../../constants/demoData';
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import Button from '../../components/common/Button';
 import InputField from '../../components/common/InputField';
 import Card from '../../components/common/Card';
 import GoogleAuthButton from '../../components/onboarding/GoogleAuthButton';
-import { isRemoteEnabled } from '../../services/apiClient';
+import {
+  DATA_SOURCE_MODE,
+  checkBackendHealth,
+  getEffectiveApiBaseUrl,
+  isRemoteEnabled,
+} from '../../services/apiClient';
 import { validateLogin } from '../../utils/onboardingValidation';
 import { useAppData } from '../../hooks/useAppData';
+
+function getServerLabel() {
+  return getEffectiveApiBaseUrl().replace(/^https?:\/\//i, '').replace(/\/api\/v1\/?$/i, '');
+}
 
 export default function LoginScreen({ navigation }) {
   const { COLORS } = useAppTheme();
   const styles = useStyles();
-  const { signIn } = useAppData();
-  // Pre-filled with demo credentials so user does not have to re-type every launch
+  const { signIn, signInDemo, enterOfflineDemo } = useAppData();
+  const remoteConfigured = DATA_SOURCE_MODE === 'REMOTE';
+  const passwordInputRef = useRef(null);
+
   const [email, setEmail] = useState(isRemoteEnabled() ? '' : DEMO_CREDENTIALS.email);
   const [password, setPassword] = useState(isRemoteEnabled() ? '' : DEMO_CREDENTIALS.password);
+  const [demoFillActive, setDemoFillActive] = useState(!isRemoteEnabled());
+  const [demoHint, setDemoHint] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
-  const submitTimer = useRef(null);
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [serverState, setServerState] = useState(
+    remoteConfigured ? 'checking' : 'local'
+  ); // 'checking' | 'connected' | 'offline' | 'local'
 
-  useEffect(() => () => clearTimeout(submitTimer.current), []);
+  const probeServer = useCallback(async () => {
+    if (!remoteConfigured) {
+      setServerState('local');
+      return;
+    }
+    setServerState('checking');
+    const health = await checkBackendHealth();
+    setServerState(health.reachable ? 'connected' : 'offline');
+  }, [remoteConfigured]);
+
+  useEffect(() => {
+    let active = true;
+    if (!remoteConfigured) {
+      return undefined;
+    }
+    checkBackendHealth().then((health) => {
+      if (active) setServerState(health.reachable ? 'connected' : 'offline');
+    });
+    return () => {
+      active = false;
+    };
+  }, [remoteConfigured]);
+
+  const navigateForRole = (role) => {
+    const routes = {
+      patient: 'MainTabs',
+      doctor: 'DoctorDashboard',
+      hospital_admin: 'HospitalDashboard',
+      ambulance_staff: 'AmbulanceDashboard',
+    };
+    navigation.reset({
+      index: 0,
+      routes: [{ name: routes[role] || 'MainTabs' }],
+    });
+  };
+
+  const handleFillDemoCredentials = () => {
+    setEmail(DEMO_CREDENTIALS.email);
+    setPassword(DEMO_CREDENTIALS.password);
+    setDemoFillActive(true);
+    setErrors({});
+    setDemoHint('Filled! Press Login (or 1-Tap Demo Login below) to enter.');
+  };
 
   const onLogin = async () => {
+    if (submitting || demoLoading) return;
     const result = validateLogin({ email, password });
     setErrors(result.errors);
     if (!result.isValid) return;
 
+    const isPublicDemoPair =
+      email.trim().toLowerCase() === DEMO_CREDENTIALS.email.toLowerCase() &&
+      password.trim() === DEMO_CREDENTIALS.password;
+
     setSubmitting(true);
     try {
-      const account = await signIn({ email, password, rememberMe: true });
-      if (isRemoteEnabled()) {
-        const routes = { patient: 'MainTabs', doctor: 'DoctorDashboard', hospital_admin: 'HospitalDashboard', ambulance_staff: 'AmbulanceDashboard' };
+      if (isRemoteEnabled() && (demoFillActive || isPublicDemoPair)) {
+        const account = await signInDemo();
         setSubmitting(false);
-        navigation.reset({ index: 0, routes: [{ name: routes[account.role] }] });
+        navigateForRole(account.role);
         return;
       }
-    } catch (err) {
-      setSubmitting(false);
-      setErrors({ password: err.message });
-      return;
-    }
 
-    submitTimer.current = setTimeout(() => {
+      const account = await signIn({ email, password, rememberMe: true });
       setSubmitting(false);
-      // If using saved demo account, go straight to the pre-seeded dashboard
+      if (isRemoteEnabled()) {
+        navigateForRole(account.role);
+        return;
+      }
       if (email.trim().toLowerCase() === DEMO_CREDENTIALS.email.toLowerCase()) {
         navigation.reset({
           index: 0,
@@ -65,28 +136,85 @@ export default function LoginScreen({ navigation }) {
       } else {
         navigation.navigate('PatientDetails', { fullName: '' });
       }
-    }, 250);
+    } catch (err) {
+      setSubmitting(false);
+      const message = err?.message || 'Unable to sign in.';
+      if (err?.isNetworkError || err?.statusCode >= 500 || err?.statusCode === 429) {
+        if (err?.isNetworkError) setServerState('offline');
+        setErrors({ submit: message });
+      } else {
+        setErrors({ password: message });
+      }
+    }
   };
 
   const onQuickDemoLogin = async () => {
+    if (submitting || demoLoading) return;
     setEmail(DEMO_CREDENTIALS.email);
     setPassword(DEMO_CREDENTIALS.password);
+    setDemoFillActive(true);
     setErrors({});
-    setSubmitting(true);
+    setDemoLoading(true);
     try {
-      await signIn({
-        email: DEMO_CREDENTIALS.email,
-        password: DEMO_CREDENTIALS.password,
-        rememberMe: true,
-      });
-      navigation.reset({
-        index: 0,
-        routes: [{ name: 'MainTabs' }],
-      });
+      if (isRemoteEnabled() && serverState !== 'offline') {
+        const account = await signInDemo();
+        navigateForRole(account.role);
+      } else {
+        await enterOfflineDemo();
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'MainTabs' }],
+        });
+      }
+    } catch (err) {
+      if (err?.isNetworkError || err?.statusCode === 404) {
+        setServerState('offline');
+        try {
+          await enterOfflineDemo();
+          navigation.reset({
+            index: 0,
+            routes: [{ name: 'MainTabs' }],
+          });
+          return;
+        } catch (fallbackErr) {
+          setErrors({ submit: fallbackErr?.message || 'Unable to open offline demo.' });
+        }
+      } else {
+        setErrors({ submit: err?.message || 'Unable to open demo.' });
+      }
     } finally {
-      setSubmitting(false);
+      setDemoLoading(false);
     }
   };
+
+  const statusPill =
+    serverState === 'connected'
+      ? {
+          bg: COLORS.primarySoft,
+          border: COLORS.mintBorder,
+          color: COLORS.primary,
+          label: `Server connected (${getServerLabel()})`,
+          Icon: Wifi,
+        }
+      : serverState === 'offline'
+        ? {
+            bg: COLORS.warningBg,
+            border: COLORS.warningBorder,
+            color: COLORS.warningText,
+            label: `Server offline (${getServerLabel()}) — Offline Demo ready`,
+            Icon: WifiOff,
+          }
+        : serverState === 'checking'
+          ? {
+              bg: COLORS.surface,
+              border: COLORS.border,
+              color: COLORS.textSecondary,
+              label: `Checking server (${getServerLabel()})...`,
+              Icon: RefreshCw,
+            }
+          : null;
+
+  const isOfflineDemo = remoteConfigured && serverState === 'offline';
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -104,29 +232,69 @@ export default function LoginScreen({ navigation }) {
           </View>
           <Text style={styles.title}>Welcome back</Text>
           <Text style={styles.subtitle}>
-            {isRemoteEnabled() ? 'Sign in with your assigned account.' : 'Demo credentials are pre-filled so you can sign in immediately without re-typing.'}
+            Sign in with your account or tap Fill Demo Credentials for instant access.
           </Text>
 
-          {/* Demo Credentials Banner */}
-          {!isRemoteEnabled() && <View style={styles.demoCard}>
+          {statusPill ? (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={probeServer}
+              disabled={serverState === 'checking'}
+              accessibilityRole="button"
+              accessibilityLabel={`${statusPill.label}. Tap to recheck server connection.`}
+              style={[
+                styles.statusPill,
+                { backgroundColor: statusPill.bg, borderColor: statusPill.border },
+              ]}
+            >
+              <statusPill.Icon size={14} color={statusPill.color} />
+              <Text style={[styles.statusPillText, { color: statusPill.color }]} numberOfLines={2}>
+                {statusPill.label}
+              </Text>
+              {serverState !== 'checking' ? (
+                <RefreshCw size={12} color={statusPill.color} />
+              ) : null}
+            </TouchableOpacity>
+          ) : null}
+
+          {/* Demo Patient Credentials Card */}
+          <View style={styles.demoCard}>
             <View style={styles.demoHeader}>
               <KeyRound size={15} color={COLORS.primary} />
               <Text style={styles.demoTitle}>Demo Patient Credentials</Text>
             </View>
-            <Text style={styles.demoText}>Email: {DEMO_CREDENTIALS.email}</Text>
-            <Text style={styles.demoText}>Password: {DEMO_CREDENTIALS.password}</Text>
+            <View style={styles.credRow}>
+              <Text style={styles.credLabel}>Email</Text>
+              <Text style={styles.credValue} selectable>
+                {DEMO_CREDENTIALS.email}
+              </Text>
+            </View>
+            <View style={styles.credRow}>
+              <Text style={styles.credLabel}>Password</Text>
+              <Text style={styles.credValue} selectable>
+                {DEMO_CREDENTIALS.password}
+              </Text>
+            </View>
             <TouchableOpacity
-              onPress={() => {
-                setEmail(DEMO_CREDENTIALS.email);
-                setPassword(DEMO_CREDENTIALS.password);
-                setErrors({});
-              }}
-              style={styles.fillChip}
+              onPress={handleFillDemoCredentials}
+              activeOpacity={0.82}
+              accessibilityRole="button"
+              accessibilityLabel="Fill demo patient credentials automatically"
+              style={[styles.fillChip, demoFillActive && styles.fillChipActive]}
             >
-              <Sparkles size={13} color={COLORS.primary} />
-              <Text style={styles.fillChipText}>Fill Demo Credentials</Text>
+              {demoFillActive ? (
+                <CheckCircle2 size={16} color={COLORS.textInverse} />
+              ) : (
+                <Sparkles size={16} color={COLORS.textInverse} />
+              )}
+              <Text style={styles.fillChipText}>
+                {demoFillActive ? 'Demo Credentials Filled' : 'Fill Demo Credentials'}
+              </Text>
             </TouchableOpacity>
-          </View>}
+            {demoHint ? (
+              <Text style={styles.demoHintText}>{demoHint}</Text>
+            ) : null}
+          </View>
 
           <Card>
             <InputField
@@ -135,27 +303,41 @@ export default function LoginScreen({ navigation }) {
               value={email}
               onChangeText={(text) => {
                 setEmail(text);
-                setErrors((current) => ({ ...current, email: undefined }));
+                setDemoFillActive(false);
+                setDemoHint('');
+                setErrors((current) => ({ ...current, email: undefined, submit: undefined }));
               }}
               placeholder="name@email.com"
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
+              autoComplete="email"
+              textContentType="emailAddress"
+              returnKeyType="next"
+              blurOnSubmit={false}
+              onSubmitEditing={() => passwordInputRef.current?.focus()}
               error={errors.email}
               leftElement={<Mail size={18} color={COLORS.textMuted} />}
             />
             <InputField
+              inputRef={passwordInputRef}
               label="Password"
               required
               value={password}
               onChangeText={(text) => {
                 setPassword(text);
-                setErrors((current) => ({ ...current, password: undefined }));
+                setDemoFillActive(false);
+                setDemoHint('');
+                setErrors((current) => ({ ...current, password: undefined, submit: undefined }));
               }}
               placeholder="Enter your password"
               secureTextEntry={!showPassword}
               autoCapitalize="none"
               autoCorrect={false}
+              autoComplete="password"
+              textContentType="password"
+              returnKeyType="go"
+              onSubmitEditing={onLogin}
               error={errors.password}
               leftElement={<Lock size={18} color={COLORS.textMuted} />}
               rightElement={
@@ -180,14 +362,17 @@ export default function LoginScreen({ navigation }) {
             >
               <Text style={styles.forgotText}>Forgot password?</Text>
             </TouchableOpacity>
-            <Button title="Login" onPress={onLogin} loading={submitting} />
-            {!isRemoteEnabled() && <Button
-              title="1-Tap Demo Dashboard"
+            {errors.submit ? <Text style={styles.submitErrorText}>{errors.submit}</Text> : null}
+            <Button title="Login" onPress={onLogin} loading={submitting} disabled={demoLoading} />
+            <Button
+              title={isOfflineDemo ? 'Open Offline Demo Dashboard' : '1-Tap Demo Login'}
               variant="soft"
               onPress={onQuickDemoLogin}
+              loading={demoLoading}
+              disabled={submitting}
               icon={<Sparkles size={16} color={COLORS.primary} />}
               style={styles.demoBtn}
-            />}
+            />
           </Card>
 
           <View style={styles.divider}>
@@ -232,21 +417,25 @@ const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.crea
     flex: 1,
   },
   content: {
-    padding: SPACING.xxl,
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.lg,
     paddingBottom: SPACING.xxxl,
+    maxWidth: 500,
+    width: '100%',
+    alignSelf: 'center',
   },
   mark: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     backgroundColor: COLORS.primaryFill,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md,
   },
   markText: {
     color: COLORS.textInverse,
-    fontSize: 24,
+    fontSize: 21,
     fontWeight: '800',
   },
   title: {
@@ -256,7 +445,22 @@ const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.crea
   subtitle: {
     ...TYPOGRAPHY.body,
     marginTop: SPACING.sm,
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md,
+  },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 8,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    marginBottom: SPACING.md,
+  },
+  statusPillText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '600',
   },
   demoCard: {
     backgroundColor: COLORS.primaryLight,
@@ -273,31 +477,63 @@ const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.crea
     marginBottom: 4,
   },
   demoTitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
     color: COLORS.primary,
   },
-  demoText: {
-    fontSize: 12,
-    fontWeight: '600',
+  credRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    borderColor: COLORS.mintBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginTop: 6,
+  },
+  credLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  credValue: {
+    fontSize: 12.5,
+    fontWeight: '700',
     color: COLORS.textPrimary,
-    marginTop: 2,
+    flexShrink: 1,
+    textAlign: 'right',
   },
   fillChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: COLORS.surface,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADIUS.full,
-    marginTop: SPACING.sm,
-    gap: 5,
+    justifyContent: 'center',
+    backgroundColor: COLORS.primaryFill,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    minHeight: 44,
+    borderRadius: RADIUS.md,
+    marginTop: SPACING.sm + 2,
+    gap: 7,
+  },
+  fillChipActive: {
+    backgroundColor: COLORS.navyPrimary,
   },
   fillChipText: {
-    fontSize: 12,
+    fontSize: 13.5,
     fontWeight: '700',
+    color: COLORS.textInverse,
+  },
+  demoHintText: {
+    fontSize: 12,
+    fontWeight: '600',
     color: COLORS.primary,
+    textAlign: 'center',
+    marginTop: 6,
   },
   forgot: {
     alignSelf: 'flex-end',
@@ -308,6 +544,12 @@ const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.crea
     color: COLORS.primary,
     fontWeight: '600',
     fontSize: 14,
+  },
+  submitErrorText: {
+    color: COLORS.danger,
+    fontSize: 12,
+    fontWeight: '500',
+    marginBottom: SPACING.md,
   },
   demoBtn: {
     marginTop: SPACING.sm,

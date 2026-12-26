@@ -24,6 +24,7 @@ import {
   stopSpokenReply,
 } from '../services/medminiSpeechService';
 import { useHasActiveOverlayBlocker } from '../utils/launcherVisibility';
+import { useLanguage } from './LanguageContext';
 
 const MedminiContext = createContext(null);
 
@@ -178,10 +179,12 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
     };
   }, [stopAllAudioAndWork]);
 
+  const { speechLang } = useLanguage();
   const speakIfEnabled = useCallback(
     (text) => {
       if (!readAloudRef.current || !ttsSupported || !text) return;
       speakReplyText(text, {
+        language: speechLang,
         onStart: () => {
           setPose(MEDMINI_STATES.SPEAKING);
           setStatusNote(null);
@@ -197,7 +200,7 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
         },
       });
     },
-    [ttsSupported],
+    [ttsSupported, speechLang],
   );
 
   const openChat = useCallback(() => {
