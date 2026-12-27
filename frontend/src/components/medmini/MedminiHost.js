@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { View, StyleSheet, Text, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X, ChevronLeft, Compass } from 'lucide-react-native';
@@ -7,6 +7,8 @@ import { useAppTheme, createThemedStyles } from '../../constants/theme';
 import { useAppData } from '../../hooks/useAppData';
 import { MedminiProvider, useMedmini } from '../../contexts/MedminiContext';
 import { guides, patientTabs } from '../../services/medminiGuides';
+import { SpotlightProvider, SPOTLIGHT_TOURS, useSpotlightRegistry } from './SpotlightRegistry';
+import MedminiSpotlightOverlay from './MedminiSpotlightOverlay';
 import MedminiChatModal from './MedminiChatModal';
 import MedminiLauncher from './MedminiLauncher';
 import CareSurface from '../common/CareSurface';
@@ -55,24 +57,80 @@ export default function MedminiHost({ children, navigation, screen }) {
   );
   if (!isMedminiEnabled()) return children;
   return (
-    <MedminiProvider readOnlyData={readOnlyData} navigation={navigation} screen={screen}>
-      <View style={{ flex: 1 }}>
-        <View style={{ flex: 1 }}>{children}</View>
-        <GuideDock />
-        <MedminiChatModal />
-      </View>
-    </MedminiProvider>
+    <SpotlightProvider>
+      <MedminiProvider readOnlyData={readOnlyData} navigation={navigation} screen={screen}>
+        <View style={hostStyles.flex}>
+          <View style={hostStyles.flex}>{children}</View>
+          <GuideDock />
+          <SpotlightTourController />
+          <MedminiChatModal />
+        </View>
+      </MedminiProvider>
+    </SpotlightProvider>
+  );
+}
+
+function SpotlightTourController() {
+  const registry = useSpotlightRegistry();
+  const {
+    screen,
+    authorized,
+    chatOpen,
+    launcherVisible,
+    spotlightTour,
+    startSpotlightTour,
+    nextSpotlightStep,
+    prevSpotlightStep,
+    closeSpotlightTour,
+  } = useMedmini();
+  const autoLaunchedRef = useRef(new Set());
+
+  // First-visit auto-launch (600ms settle delay) on Home & Appointments only when unobstructed
+  useEffect(() => {
+    if (!registry?.toursLoaded || !authorized || !launcherVisible || chatOpen || spotlightTour) {
+      return undefined;
+    }
+    const tourDef = SPOTLIGHT_TOURS[screen];
+    if (!tourDef) return undefined;
+    if (registry.hasSeenTour(tourDef.id) || autoLaunchedRef.current.has(tourDef.id)) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      autoLaunchedRef.current.add(tourDef.id);
+      startSpotlightTour(tourDef.id, 0);
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [authorized, chatOpen, launcherVisible, registry, screen, spotlightTour, startSpotlightTour]);
+
+  const activeTourDef = spotlightTour ? SPOTLIGHT_TOURS[spotlightTour.tourId] : null;
+  if (!activeTourDef) return null;
+
+  const finishTour = () => {
+    registry?.markTourSeen(activeTourDef.id);
+    closeSpotlightTour();
+  };
+
+  return (
+    <MedminiSpotlightOverlay
+      tour={activeTourDef}
+      stepIndex={spotlightTour.index}
+      onNext={nextSpotlightStep}
+      onBack={prevSpotlightStep}
+      onSkip={finishTour}
+      onComplete={finishTour}
+    />
   );
 }
 
 function GuideDock() {
   const { COLORS } = useAppTheme();
   const s = useStyles();
-  const { guide, screen, startGuide, moveGuide, endGuide, launcherVisible } = useMedmini();
+  const { guide, screen, startGuide, moveGuide, endGuide, launcherVisible, spotlightTour } =
+    useMedmini();
   const { bottom } = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
   const tab = patientTabs.includes(screen);
-  if (!launcherVisible || (tab && !guide)) return null;
+  if (!launcherVisible || spotlightTour || (tab && !guide)) return null;
   const plan = guide?.route === screen ? guide : null;
   return (
     <View style={[s.wrap, { paddingBottom: tab ? 6 : Math.max(6, bottom) }]}>
@@ -117,7 +175,7 @@ function GuideDock() {
       ) : (
         <Pressable accessibilityRole="button" onPress={() => startGuide(screen)} style={s.help}>
           <Compass size={20} color={COLORS.primary} />
-          <View style={{ flexShrink: 1 }}>
+          <View style={s.helpCopy}>
             <Text style={s.helpTitle}>Guide me here</Text>
             <Text numberOfLines={1} style={s.sub}>
               {guides[screen]?.label}
@@ -129,50 +187,58 @@ function GuideDock() {
     </View>
   );
 }
-const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
-  wrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'center',
-    width: '100%',
-    maxWidth: 800,
-    paddingHorizontal: 10,
-    paddingTop: 4,
-    gap: 4,
-    backgroundColor: COLORS.background,
-  },
-  panel: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: 18,
-    backgroundColor: COLORS.navyPrimary,
-    paddingLeft: 13,
-    paddingRight: 4,
-    paddingBottom: 12,
-  },
-  row: { flexDirection: 'row', alignItems: 'center' },
-  title: { flex: 1, fontSize: 13, fontWeight: '700', color: COLORS.tealOnDark },
-  body: { color: 'white', fontSize: 14, lineHeight: 20, paddingRight: 8 },
-  control: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  next: {
-    color: COLORS.textPrimary,
-    fontWeight: '700',
-    fontSize: 13,
-    backgroundColor: COLORS.primaryLight,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 12,
-  },
-  help: {
-    flex: 1,
-    borderRadius: 16,
-    backgroundColor: COLORS.primaryLight,
-    gap: 10,
-    paddingHorizontal: 16,
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  helpTitle: { fontSize: 14, fontWeight: '700', color: COLORS.primary },
-  sub: { fontSize: 12, color: COLORS.textSecondary },
-}));
+
+const hostStyles = StyleSheet.create({
+  flex: { flex: 1 },
+});
+
+const useStyles = createThemedStyles(({ COLORS }) =>
+  StyleSheet.create({
+    wrap: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'center',
+      width: '100%',
+      maxWidth: 800,
+      paddingHorizontal: 10,
+      paddingTop: 4,
+      gap: 4,
+      backgroundColor: COLORS.background,
+    },
+    panel: {
+      flex: 1,
+      minWidth: 0,
+      borderRadius: 18,
+      backgroundColor: COLORS.navyPrimary,
+      paddingLeft: 13,
+      paddingRight: 4,
+      paddingBottom: 12,
+    },
+    row: { flexDirection: 'row', alignItems: 'center' },
+    title: { flex: 1, fontSize: 13, fontWeight: '700', color: COLORS.tealOnDark },
+    body: { color: COLORS.textOnDark, fontSize: 14, lineHeight: 20, paddingRight: 8 },
+    control: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+    next: {
+      color: COLORS.textPrimary,
+      fontWeight: '700',
+      fontSize: 13,
+      backgroundColor: COLORS.primaryLight,
+      paddingHorizontal: 11,
+      paddingVertical: 6,
+      borderRadius: 12,
+    },
+    help: {
+      flex: 1,
+      borderRadius: 16,
+      backgroundColor: COLORS.primaryLight,
+      gap: 10,
+      paddingHorizontal: 16,
+      minHeight: 52,
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    helpCopy: { flexShrink: 1 },
+    helpTitle: { fontSize: 14, fontWeight: '700', color: COLORS.primary },
+    sub: { fontSize: 12, color: COLORS.textSecondary },
+  }),
+);
