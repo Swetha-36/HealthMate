@@ -44,13 +44,8 @@ from app.models.extended_features import (
     ServiceInquiry,
     ServiceItem,
 )
-from app.models.diagnostics_recovery import (
-    DiagnosticBooking,
-    DiagnosticLab,
-    OpdQueueState,
-    RecoveryPlan,
-)
 from app.models.home_care import CareProvider, CareShiftLog, HomeCareBooking
+from app.models.medical_systems import MedicalSystem, MedicalSystemRole
 from app.models.pharmacy import PharmacyOrder, PharmacyOrderItem, PharmacyPartner
 from app.models.pregnancy import (
     PregnancyKickSession,
@@ -103,6 +98,8 @@ __all__ = [
     "ChildhoodVaccine",
     "MedicalDomain",
     "MedicalSpecialty",
+    "MedicalSystem",
+    "MedicalSystemRole",
     "MedicineReminderSetting",
     "PatientRecentSearch",
     "PediatricDoctor",

@@ -25,6 +25,11 @@ import {
 } from 'lucide-react-native';
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
+import {
+  MULTI_SYSTEM_DOCTORS_FALLBACK,
+  getFallbackDoctorById,
+  getSystemMeta,
+} from '../features/medicalSystems/medicalSystemsCatalog';
 import OpdQueueCard from '../features/opdQueue/OpdQueueCard';
 import { opdQueueService } from '../features/opdQueue/opdQueueService';
 import { authSessionService } from '../services/authSessionService';
@@ -56,11 +61,13 @@ const TABS = [
 export default function DoctorDashboardScreen({ navigation }) {
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
-  const { doctors, profile, refreshAll } = useAppData();
+  const { doctors, profile, authSession, refreshAll } = useAppData();
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
 
-  const [selectedDoctorId, setSelectedDoctorId] = useState(null);
+  const [selectedDoctorId, setSelectedDoctorId] = useState(
+    authSession?.doctorId || null
+  );
   const [doctorAppointments, setDoctorAppointments] = useState([]);
   const [unreadByAppt, setUnreadByAppt] = useState({});
   const [emergencyAlerts, setEmergencyAlerts] = useState([]);
@@ -70,10 +77,20 @@ export default function DoctorDashboardScreen({ navigation }) {
   const [advancingQueue, setAdvancingQueue] = useState(false);
   const [authError, setAuthError] = useState(null);
 
+  const availableDoctors = React.useMemo(() => {
+    const base = Array.isArray(doctors) ? doctors : [];
+    const ids = new Set(base.map((d) => d.id));
+    const extras = MULTI_SYSTEM_DOCTORS_FALLBACK.filter((d) => !ids.has(d.id)).map((d) =>
+      getFallbackDoctorById(d.id)
+    );
+    return [...base, ...extras];
+  }, [doctors]);
+
   const selectedDoctor =
-    doctors.find((d) => d.id === selectedDoctorId) ||
-    doctors.find((d) => d.id === 'doc_amara_vance') ||
-    doctors[0] ||
+    availableDoctors.find((d) => d.id === selectedDoctorId) ||
+    availableDoctors.find((d) => d.id === authSession?.doctorId) ||
+    availableDoctors.find((d) => d.id === 'doc_amara_vance') ||
+    availableDoctors[0] ||
     null;
 
   const authorizeAndLoad = useCallback(async (targetDoc) => {
@@ -277,12 +294,29 @@ export default function DoctorDashboardScreen({ navigation }) {
               Authorized Clinician Scope (Demo Role Switcher)
             </Text>
           </View>
+          {selectedDoctor ? (
+            <View style={styles.verifiedPillRow}>
+              <Text style={styles.verifiedPillText} numberOfLines={1}>
+                {getSystemMeta(selectedDoctor.medicalSystemKey || 'allopathy').shortLabel}
+                {' · '}
+                {selectedDoctor.degreeQualification || selectedDoctor.qualifications || selectedDoctor.specialization}
+                {' · '}
+                {String(
+                  selectedDoctor.registrationCouncil ||
+                    getSystemMeta(selectedDoctor.medicalSystemKey || 'allopathy').councilName
+                )
+                  .split('—')[0]
+                  .trim()}{' '}
+                Verified
+              </Text>
+            </View>
+          ) : null}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.docSelectorScroll}
           >
-            {doctors.map((doc) => {
+            {availableDoctors.map((doc) => {
               const active = selectedDoctor?.id === doc.id;
               return (
                 <TouchableOpacity
@@ -626,6 +660,21 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontSize: 11,
     fontWeight: '700',
     color: COLORS.primary,
+  },
+  verifiedPillRow: {
+    alignSelf: 'flex-start',
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: COLORS.mintBorder,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    marginBottom: 8,
+  },
+  verifiedPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.secondaryDark,
   },
   docSelectorScroll: {
     gap: 8,

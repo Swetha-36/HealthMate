@@ -6,6 +6,7 @@ import {
   PEDIATRIC_DOMAINS,
   matchAdultDomainForSpecialization,
 } from '../constants/medicalTaxonomy';
+import { getFallbackDoctorById } from '../features/medicalSystems/medicalSystemsCatalog';
 import {
   addDays,
   combineDateAndTime,
@@ -324,7 +325,7 @@ export const doctorService = {
       return doc ? enrichAdultWithTaxonomy(doc) : null;
     }
     const doctors = await this.getDoctors();
-    return doctors.find((d) => d.id === doctorId) || null;
+    return doctors.find((d) => d.id === doctorId) || getFallbackDoctorById(doctorId) || null;
   },
 
   async getAvailableSlotsForDoctor(doctorId, dateStr, consultationType = 'All') {

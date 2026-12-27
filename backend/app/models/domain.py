@@ -107,6 +107,10 @@ class Hospital(Base):
     emergency_available: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
     verified_badge: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     google_place_id: Mapped[Optional[str]] = mapped_column(String(191))
+    facility_type: Mapped[str] = mapped_column(
+        String(64), default="Multi-Specialty Hospital", server_default="Multi-Specialty Hospital", nullable=False
+    )
+    supported_systems_json: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
@@ -208,6 +212,16 @@ class Doctor(Base):
     about: Mapped[Optional[str]] = mapped_column(Text)
     languages: Mapped[list] = mapped_column(JSON, default=lambda: ["English"], nullable=False)
     emergency_available: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
+    medical_system_key: Mapped[str] = mapped_column(
+        String(32), default="allopathy", server_default="allopathy", nullable=False, index=True
+    )
+    role_key: Mapped[Optional[str]] = mapped_column(String(64), index=True)
+    degree_qualification: Mapped[Optional[str]] = mapped_column(String(140))
+    registration_council: Mapped[Optional[str]] = mapped_column(String(120))
+    registration_number: Mapped[Optional[str]] = mapped_column(String(80))
+    languages_json: Mapped[Optional[str]] = mapped_column(Text)
+    role_summary: Mapped[Optional[str]] = mapped_column(Text)
+    treats_keywords_json: Mapped[Optional[str]] = mapped_column(Text)
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
