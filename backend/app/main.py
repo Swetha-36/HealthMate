@@ -45,6 +45,8 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+is_prod = settings.environment == "production"
+
 app = FastAPI(
     title=settings.app_name,
     version="1.0.0",
@@ -53,9 +55,9 @@ app = FastAPI(
         "hospital discovery, Google Maps proxy, Doctor & Appointment scheduling, Emergency SOS "
         "dispatch with encrypted scoped QR consent, and real-time FastAPI WebSocket ambulance tracking."
     ),
-    docs_url="/docs",
-    redoc_url="/redoc",
-    openapi_url="/openapi.json",
+    docs_url=None if is_prod else "/docs",
+    redoc_url=None if is_prod else "/redoc",
+    openapi_url=None if is_prod else "/openapi.json",
     lifespan=lifespan,
 )
 
@@ -90,6 +92,12 @@ async def request_context_middleware(request: Request, call_next):
     elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if settings.environment == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     # Never log headers, request bodies, tokens, or PHI fields
     logger.info("%s %s status=%s ms=%s req_id=%s", request.method, request.url.path, response.status_code, elapsed_ms, request_id)
     return response

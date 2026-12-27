@@ -1,6 +1,6 @@
 """Authentication, role management, patient profiles, and user notifications."""
-from datetime import datetime, timedelta, timezone
 import secrets
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
@@ -9,6 +9,7 @@ from app.core.config import get_settings
 from app.core.dependencies import AuthPrincipal, UserRole, get_current_user, require_roles
 from app.core.rate_limit import limiter
 from app.core.security import create_access_token, hash_password, hash_reset_token, verify_password
+from app.db.session import get_db
 from app.models.domain import (
     Notification,
     PasswordResetToken,
@@ -16,7 +17,6 @@ from app.models.domain import (
     RevokedToken,
     User,
 )
-from app.db.session import get_db
 from app.schemas.auth import (
     EmergencyConsentUpdate,
     LoginRequest,
@@ -278,7 +278,11 @@ def confirm_password_reset(
     if exp < now:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reset token has expired.")
 
+    if len(payload.newPassword.encode("utf-8")) > 72:
+        raise HTTPException(422, "Password exceeds 72 bytes")
+
     user.password_hash = hash_password(payload.newPassword)
+    user.password_changed_at = now
     token_row.used_at = now
     log_audit(db, "user", user.id, user.id, user.role, "PASSWORD_RESET_COMPLETED", {})
     db.commit()

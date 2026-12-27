@@ -1,4 +1,5 @@
 """FastAPI security dependencies & role-based access control."""
+from datetime import timezone
 from enum import Enum
 from typing import Iterable, Optional
 
@@ -56,6 +57,21 @@ def _principal_from_token(token: str, db: Optional[Session] = None) -> AuthPrinc
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Authentication token has been revoked.",
+                )
+        if account.password_changed_at is not None:
+            changed_at = account.password_changed_at
+            if changed_at.tzinfo is None:
+                changed_at = changed_at.replace(tzinfo=timezone.utc)
+            iat = payload.get("iat")
+            if (
+                iat is None
+                or isinstance(iat, bool)
+                or not isinstance(iat, (int, float))
+                or iat < int(changed_at.timestamp())
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Session invalidated by password change. Please sign in again.",
                 )
         return AuthPrincipal(
             sub=str(payload["sub"]),
