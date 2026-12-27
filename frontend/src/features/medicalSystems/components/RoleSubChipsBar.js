@@ -100,9 +100,9 @@ const useStyles = createThemedStyles(({ COLORS }) =>
       alignItems: 'center',
     },
     chip: {
-      minHeight: 34,
-      paddingHorizontal: 11,
-      paddingVertical: 6,
+      minHeight: 44,
+      paddingHorizontal: 13,
+      paddingVertical: 8,
       borderRadius: RADIUS.full,
       backgroundColor: COLORS.primarySoft,
       borderWidth: 1,

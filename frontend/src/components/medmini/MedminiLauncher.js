@@ -55,9 +55,8 @@ export default function MedminiLauncher() {
 
 const useStyles = createThemedStyles(({ COLORS, SHADOWS }) => StyleSheet.create({
   anchor: {
-    alignSelf: 'center',
+    alignSelf: 'flex-end',
     minWidth: 48,
-    marginLeft: 4,
   },
   button: {
     alignItems: 'center',

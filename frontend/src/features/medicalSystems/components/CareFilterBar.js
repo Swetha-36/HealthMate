@@ -1,7 +1,7 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { ArrowUpDown, Globe, RotateCcw } from 'lucide-react-native';
-import { RADIUS, SPACING, createThemedStyles, useAppTheme } from '../../../constants/theme';
+import { ArrowUpDown, Building2, Globe, RotateCcw, Video } from 'lucide-react-native';
+import { RADIUS, createThemedStyles, useAppTheme } from '../../../constants/theme';
 import { CARE_LANGUAGES_FILTER, CARE_SORT_OPTIONS } from '../medicalSystemsCatalog';
 
 export default function CareFilterBar({
@@ -9,14 +9,16 @@ export default function CareFilterBar({
   onChange,
   onReset,
   showIntegrated = true,
+  showConsultationModes = true,
   style,
 }) {
   const { COLORS } = useAppTheme();
   const styles = useStyles();
 
   const {
-    availableToday = false,
+    inPersonOnly = false,
     videoOnly = false,
+    availableToday = false,
     nearestFirst = false,
     integratedOnly = false,
     language = 'Any',
@@ -24,8 +26,9 @@ export default function CareFilterBar({
   } = filters || {};
 
   const hasAnyActive =
-    availableToday ||
+    inPersonOnly ||
     videoOnly ||
+    availableToday ||
     nearestFirst ||
     integratedOnly ||
     (language && language !== 'Any') ||
@@ -57,6 +60,50 @@ export default function CareFilterBar({
         contentContainerStyle={styles.row}
         keyboardShouldPersistTaps="handled"
       >
+        {showConsultationModes ? (
+          <>
+            <TouchableOpacity
+              onPress={() =>
+                onChange?.({
+                  inPersonOnly: !inPersonOnly,
+                  videoOnly: false,
+                })
+              }
+              accessibilityRole="button"
+              accessibilityState={{ selected: inPersonOnly }}
+              style={[styles.chip, inPersonOnly && styles.chipActive]}
+            >
+              <Building2
+                size={13}
+                color={inPersonOnly ? COLORS.textInverse : COLORS.primary}
+              />
+              <Text style={[styles.chipText, inPersonOnly && styles.chipTextActive]}>
+                In-Person
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() =>
+                onChange?.({
+                  videoOnly: !videoOnly,
+                  inPersonOnly: false,
+                })
+              }
+              accessibilityRole="button"
+              accessibilityState={{ selected: videoOnly }}
+              style={[styles.chip, videoOnly && styles.chipActive]}
+            >
+              <Video
+                size={13}
+                color={videoOnly ? COLORS.textInverse : COLORS.primary}
+              />
+              <Text style={[styles.chipText, videoOnly && styles.chipTextActive]}>
+                Video
+              </Text>
+            </TouchableOpacity>
+          </>
+        ) : null}
+
         <TouchableOpacity
           onPress={() => onChange?.({ availableToday: !availableToday })}
           accessibilityRole="button"
@@ -65,17 +112,6 @@ export default function CareFilterBar({
         >
           <Text style={[styles.chipText, availableToday && styles.chipTextActive]}>
             Available Today
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => onChange?.({ videoOnly: !videoOnly })}
-          accessibilityRole="button"
-          accessibilityState={{ selected: videoOnly }}
-          style={[styles.chip, videoOnly && styles.chipActive]}
-        >
-          <Text style={[styles.chipText, videoOnly && styles.chipTextActive]}>
-            Video Consult
           </Text>
         </TouchableOpacity>
 
@@ -116,7 +152,7 @@ export default function CareFilterBar({
           style={[styles.chip, language && language !== 'Any' && styles.chipActive]}
         >
           <Globe
-            size={12}
+            size={13}
             color={language && language !== 'Any' ? COLORS.textInverse : COLORS.primary}
           />
           <Text
@@ -136,7 +172,7 @@ export default function CareFilterBar({
           style={[styles.chip, sort && sort !== 'relevance' && styles.chipSecondaryActive]}
         >
           <ArrowUpDown
-            size={12}
+            size={13}
             color={sort && sort !== 'relevance' ? COLORS.textOnDark : COLORS.primary}
           />
           <Text
@@ -145,7 +181,7 @@ export default function CareFilterBar({
               sort && sort !== 'relevance' && styles.chipSecondaryTextActive,
             ]}
           >
-            {currentSortLabel}
+            Sort: {currentSortLabel}
           </Text>
         </TouchableOpacity>
 
@@ -156,7 +192,7 @@ export default function CareFilterBar({
             accessibilityLabel="Clear care filters"
             style={styles.clearChip}
           >
-            <RotateCcw size={12} color={COLORS.danger} />
+            <RotateCcw size={13} color={COLORS.danger} />
             <Text style={styles.clearText}>Clear</Text>
           </TouchableOpacity>
         ) : null}
@@ -168,10 +204,10 @@ export default function CareFilterBar({
 const useStyles = createThemedStyles(({ COLORS }) =>
   StyleSheet.create({
     wrap: {
-      marginTop: SPACING.xs,
+      marginTop: 0,
     },
     row: {
-      gap: 7,
+      gap: 8,
       paddingVertical: 2,
       alignItems: 'center',
     },
@@ -179,9 +215,9 @@ const useStyles = createThemedStyles(({ COLORS }) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 5,
-      minHeight: 34,
-      paddingHorizontal: 11,
-      paddingVertical: 6,
+      minHeight: 44,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
       borderRadius: RADIUS.full,
       backgroundColor: COLORS.surface,
       borderWidth: 1,
@@ -196,7 +232,7 @@ const useStyles = createThemedStyles(({ COLORS }) =>
       borderColor: COLORS.navyPrimary,
     },
     chipText: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontWeight: '600',
       color: COLORS.textSecondary,
     },
@@ -211,16 +247,16 @@ const useStyles = createThemedStyles(({ COLORS }) =>
     clearChip: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
-      minHeight: 34,
-      paddingHorizontal: 10,
+      gap: 5,
+      minHeight: 44,
+      paddingHorizontal: 12,
       borderRadius: RADIUS.full,
       backgroundColor: COLORS.dangerBg,
       borderWidth: 1,
       borderColor: COLORS.pinkBorder,
     },
     clearText: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontWeight: '700',
       color: COLORS.dangerText,
     },

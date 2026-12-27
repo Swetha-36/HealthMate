@@ -26,7 +26,7 @@ export default function DashboardHeader({
           <View style={[styles.mark, depthEnabled && LAYER_STYLES.btnPrimary]}>
             <HeartPulse size={ICON_SIZES.sm + 1} color={COLORS.textInverse} />
           </View>
-          <Text style={styles.wordmark}>MediConnect</Text>
+          <Text style={styles.wordmark}>HealthMate</Text>
         </View>
 
         <View style={styles.actionsRow}>

@@ -144,7 +144,7 @@ export default function SimpleOnboardingScreen({ navigation }) {
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       {/* Top Bar with Skip on Slides 1 & 2 */}
       <View style={styles.topBar}>
-        <Text style={styles.brandLabel}>MediConnect</Text>
+        <Text style={styles.brandLabel}>HealthMate</Text>
         {!isLastSlide ? (
           <TouchableOpacity
             onPress={completeOnboarding}
