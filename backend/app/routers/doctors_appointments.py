@@ -36,6 +36,7 @@ from app.services.patient_access import doctor_has_care_relationship
 from app.services.serializers import (
     create_id,
     hydrate_appointment,
+    hydrate_appointments,
     hydrate_doctor,
     hydrate_doctors,
     log_audit,
@@ -373,7 +374,7 @@ def get_doctor_appointments(
         .all()
     )
     return {
-        "appointments": [hydrate_appointment(db, a) for a in rows],
+        "appointments": hydrate_appointments(db, rows),
         "pagination": {"limit": limit, "offset": offset, "total": total},
     }
 
@@ -450,7 +451,7 @@ def get_authorized_patient_clinical_summary(
             }
             for d in docs
         ],
-        "appointments": [hydrate_appointment(db, a) for a in appts],
+        "appointments": hydrate_appointments(db, appts),
     }
 
 
@@ -480,7 +481,7 @@ def list_appointments(
         .all()
     )
     return {
-        "appointments": [hydrate_appointment(db, a) for a in rows],
+        "appointments": hydrate_appointments(db, rows),
         "pagination": {"limit": limit, "offset": offset, "total": total},
     }
 

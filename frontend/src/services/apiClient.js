@@ -187,8 +187,75 @@ export const API_ENDPOINTS = {
 let authToken = null;
 let onUnauthorizedCallback = null;
 
+const PUBLIC_CATALOG_TTL_MS = 60_000;
+const PUBLIC_CATALOG_MAX_ENTRIES = 50;
+const PUBLIC_CATALOG_PREFIXES = [
+  '/medical-systems',
+  '/taxonomy/',
+  '/services/categories',
+  '/childcare/specialties',
+  '/childcare/problems',
+  '/childcare/otc-medications',
+  '/childcare/vaccines',
+];
+
+const inFlightGetRequests = new Map();
+const publicCatalogCache = new Map();
+
+function isPublicCatalogUrl(url) {
+  let pathname = '';
+  try {
+    pathname = new URL(url, 'http://localhost').pathname;
+  } catch {
+    pathname = String(url || '').split('?')[0];
+  }
+  const apiIdx = pathname.indexOf('/api/v1/');
+  const relative = apiIdx >= 0 ? pathname.slice(apiIdx + '/api/v1'.length) : pathname;
+  return PUBLIC_CATALOG_PREFIXES.some((prefix) =>
+    prefix.endsWith('/')
+      ? relative.startsWith(prefix)
+      : relative === prefix || relative.startsWith(`${prefix}/`)
+  );
+}
+
+function cloneJsonValue(value) {
+  if (value === null || typeof value !== 'object') return value;
+  if (typeof structuredClone === 'function') {
+    try {
+      return structuredClone(value);
+    } catch {
+      // fall back to JSON clone
+    }
+  }
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch {
+    return value;
+  }
+}
+
+function setPublicCatalogEntry(key, entry) {
+  if (publicCatalogCache.has(key)) {
+    publicCatalogCache.delete(key);
+  } else if (publicCatalogCache.size >= PUBLIC_CATALOG_MAX_ENTRIES) {
+    const oldestKey = publicCatalogCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      publicCatalogCache.delete(oldestKey);
+    }
+  }
+  publicCatalogCache.set(key, entry);
+}
+
+export function clearApiClientCache() {
+  publicCatalogCache.clear();
+  inFlightGetRequests.clear();
+}
+
 export function setAuthToken(token) {
   authToken = token;
+  if (!token) {
+    clearApiClientCache();
+  }
 }
 
 export function setUnauthorizedHandler(handler) {
@@ -251,69 +318,131 @@ export function getBackendIntegrationStatus() {
 }
 
 async function performJsonFetch(url, options = {}, timeoutMs = 8000) {
-  const authenticated = authToken && ![API_ENDPOINTS.HEALTH, API_ENDPOINTS.AUTH_LOGIN, API_ENDPOINTS.AUTH_DEMO_LOGIN, API_ENDPOINTS.AUTH_REGISTER].some(path => url.endsWith(path)) ? authToken : null;
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
-  try {
-    const headers = {
-      'Content-Type': 'application/json',
-      ...(authenticated ? { Authorization: `Bearer ${authToken}` } : {}),
-      ...(options.headers || {}),
-    };
+  const { bypassCache = false, timeoutMs: _ignoredTimeout, ...fetchOptions } = options || {};
+  const method = String(fetchOptions.method || 'GET').toUpperCase();
+  const isGet = method === 'GET';
+  const authenticated =
+    authToken &&
+    ![
+      API_ENDPOINTS.HEALTH,
+      API_ENDPOINTS.AUTH_LOGIN,
+      API_ENDPOINTS.AUTH_DEMO_LOGIN,
+      API_ENDPOINTS.AUTH_REGISTER,
+    ].some((path) => url.endsWith(path))
+      ? authToken
+      : null;
 
-    let response;
+  const isPublic = isGet && isPublicCatalogUrl(url);
+  const cachedEntry = isPublic && !bypassCache ? publicCatalogCache.get(url) : null;
+  if (cachedEntry && Date.now() - cachedEntry.storedAt < PUBLIC_CATALOG_TTL_MS) {
+    return cloneJsonValue(cachedEntry.data);
+  }
+
+  const dedupKey = `${url}|${authenticated ? 'auth' : 'anon'}`;
+  if (isGet && !bypassCache && inFlightGetRequests.has(dedupKey)) {
+    return inFlightGetRequests.get(dedupKey).then(cloneJsonValue);
+  }
+
+  const execute = async () => {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
-      response = await fetch(url, {
-        ...options,
-        headers,
-        ...(controller ? { signal: controller.signal } : {}),
-      });
-    } catch (fetchErr) {
-      if (fetchErr?.name === 'AbortError') {
+      const headers = {
+        'Content-Type': 'application/json',
+        ...(authenticated ? { Authorization: `Bearer ${authenticated}` } : {}),
+        ...(isPublic && !bypassCache && cachedEntry?.etag
+          ? { 'If-None-Match': cachedEntry.etag }
+          : {}),
+        ...(fetchOptions.headers || {}),
+      };
+
+      let response;
+      try {
+        response = await fetch(url, {
+          ...fetchOptions,
+          method,
+          headers,
+          ...(controller ? { signal: controller.signal } : {}),
+        });
+      } catch (fetchErr) {
+        if (fetchErr?.name === 'AbortError') {
+          throw Object.assign(
+            new Error(
+              `Request timed out connecting to the HealthMate server (${getEffectiveApiBaseUrl()}).`
+            ),
+            { isNetworkError: true }
+          );
+        }
         throw Object.assign(
           new Error(
-            `Request timed out connecting to the HealthMate server (${getEffectiveApiBaseUrl()}).`
+            `Could not connect to the HealthMate server (${getEffectiveApiBaseUrl()}). Make sure the backend is running, or start the app in LOCAL mode.`
           ),
-          { isNetworkError: true }
+          { isNetworkError: true, cause: fetchErr }
         );
       }
-      throw Object.assign(
-        new Error(
-          `Could not connect to the HealthMate server (${getEffectiveApiBaseUrl()}). Make sure the backend is running, or start the app in LOCAL mode.`
-        ),
-        { isNetworkError: true, cause: fetchErr }
-      );
-    }
 
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => '');
-      let parsedMsg = errorText;
-      try {
-        const parsed = JSON.parse(errorText);
-        if (parsed?.error) {
-          parsedMsg = parsed.error;
-        } else if (parsed?.detail) {
-          parsedMsg = typeof parsed.detail === 'string' ? parsed.detail : JSON.stringify(parsed.detail);
-        }
-      } catch {
-        // plain text error
+      if (response.status === 304 && isPublic && cachedEntry) {
+        const refreshed = {
+          data: cachedEntry.data,
+          etag: cachedEntry.etag,
+          storedAt: Date.now(),
+        };
+        setPublicCatalogEntry(url, refreshed);
+        return cloneJsonValue(refreshed.data);
       }
-      if (response.status === 401 && authenticated && authenticated === authToken) {
-        authToken = null;
-        if (onUnauthorizedCallback) {
-          Promise.resolve().then(() => onUnauthorizedCallback()).catch(() => {});
-        }
-      }
-      const err = new Error(parsedMsg || `API ${response.status}: ${response.statusText}`);
-      err.statusCode = response.status;
-      throw err;
-    }
 
-    if (response.status === 204) return null;
-    return response.json();
-  } finally {
-    if (timer) clearTimeout(timer);
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => '');
+        let parsedMsg = errorText;
+        try {
+          const parsed = JSON.parse(errorText);
+          if (parsed?.error) {
+            parsedMsg = parsed.error;
+          } else if (parsed?.detail) {
+            parsedMsg = typeof parsed.detail === 'string' ? parsed.detail : JSON.stringify(parsed.detail);
+          }
+        } catch {
+          // plain text error
+        }
+        if (response.status === 401 && authenticated && authenticated === authToken) {
+          authToken = null;
+          if (onUnauthorizedCallback) {
+            Promise.resolve().then(() => onUnauthorizedCallback()).catch(() => {});
+          }
+        }
+        const err = new Error(parsedMsg || `API ${response.status}: ${response.statusText}`);
+        err.statusCode = response.status;
+        throw err;
+      }
+
+      if (response.status === 204) return null;
+      const data = await response.json();
+      if (isPublic && response.status === 200) {
+        const etag = response.headers?.get?.('etag') || response.headers?.get?.('ETag') || null;
+        setPublicCatalogEntry(url, {
+          data: cloneJsonValue(data),
+          etag,
+          storedAt: Date.now(),
+        });
+      }
+      return data;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
+  if (!isGet || bypassCache) {
+    return execute();
   }
+
+  let requestPromise;
+  requestPromise = execute().finally(() => {
+    if (inFlightGetRequests.get(dedupKey) === requestPromise) {
+      inFlightGetRequests.delete(dedupKey);
+    }
+  });
+  inFlightGetRequests.set(dedupKey, requestPromise);
+  return requestPromise.then(cloneJsonValue);
 }
 
 export async function checkBackendHealth(baseUrl = getEffectiveApiBaseUrl()) {

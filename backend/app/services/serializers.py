@@ -275,29 +275,52 @@ def hydrate_hospital(
     }
 
 
+def hydrate_appointments(db: Session, appts: List[Appointment]) -> List[Dict[str, Any]]:
+    if not appts:
+        return []
+    doctor_ids = {a.doctor_id for a in appts if a.doctor_id}
+    hospital_ids = {a.hospital_id for a in appts if a.hospital_id}
+    doctors = (
+        {d.id: d for d in db.query(Doctor).filter(Doctor.id.in_(doctor_ids)).all()}
+        if doctor_ids
+        else {}
+    )
+    hospitals = (
+        {h.id: h for h in db.query(Hospital).filter(Hospital.id.in_(hospital_ids)).all()}
+        if hospital_ids
+        else {}
+    )
+    out: List[Dict[str, Any]] = []
+    for appt in appts:
+        doc = doctors.get(appt.doctor_id)
+        hosp = hospitals.get(appt.hospital_id) if appt.hospital_id else None
+        out.append(
+            {
+                "id": appt.id,
+                "bookingCode": appt.booking_code,
+                "patientId": appt.patient_id,
+                "patientName": appt.patient_name,
+                "doctorId": appt.doctor_id,
+                "doctorName": doc.full_name if doc else "Doctor",
+                "specialization": doc.specialization if doc else "",
+                "hospitalId": appt.hospital_id,
+                "hospitalName": hosp.name if hosp else "",
+                "date": appt.appointment_date,
+                "time": appt.appointment_time,
+                "consultationType": appt.consultation_type,
+                "reason": appt.reason or "",
+                "status": appt.status,
+                "fee": appt.fee,
+                "paymentStatus": appt.payment_status,
+                "createdAt": appt.created_at.isoformat(),
+                "updatedAt": appt.updated_at.isoformat(),
+            }
+        )
+    return out
+
+
 def hydrate_appointment(db: Session, appt: Appointment) -> Dict[str, Any]:
-    doc = db.get(Doctor, appt.doctor_id)
-    hosp = db.get(Hospital, appt.hospital_id) if appt.hospital_id else None
-    return {
-        "id": appt.id,
-        "bookingCode": appt.booking_code,
-        "patientId": appt.patient_id,
-        "patientName": appt.patient_name,
-        "doctorId": appt.doctor_id,
-        "doctorName": doc.full_name if doc else "Doctor",
-        "specialization": doc.specialization if doc else "",
-        "hospitalId": appt.hospital_id,
-        "hospitalName": hosp.name if hosp else "",
-        "date": appt.appointment_date,
-        "time": appt.appointment_time,
-        "consultationType": appt.consultation_type,
-        "reason": appt.reason or "",
-        "status": appt.status,
-        "fee": appt.fee,
-        "paymentStatus": appt.payment_status,
-        "createdAt": appt.created_at.isoformat(),
-        "updatedAt": appt.updated_at.isoformat(),
-    }
+    return hydrate_appointments(db, [appt])[0]
 
 
 def hydrate_ambulance(amb: Ambulance) -> Dict[str, Any]:
