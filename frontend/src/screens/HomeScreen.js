@@ -51,6 +51,7 @@ import ConfirmationDialog from '../components/common/ConfirmationDialog';
 import ServicesDrawer from '../components/services/ServicesDrawer';
 import { useServicesDrawer } from '../hooks/useServicesDrawer';
 import { useOptionalMedmini } from '../contexts/MedminiContext';
+import { SpotlightTarget, useSpotlightRegistry } from '../components/medmini/SpotlightRegistry';
 import { navigateToServiceDestination } from '../navigation/serviceRoutes';
 import PregnancyDashboardCard from '../components/pregnancy/PregnancyDashboardCard';
 import ActiveServicesStrip from '../components/dashboard/ActiveServicesStrip';
@@ -92,6 +93,7 @@ export default function HomeScreen({ navigation }) {
   const depthEnabled = isVisualDepthEnabled();
   const servicesDrawer = useServicesDrawer();
   const medmini = useOptionalMedmini();
+  const spotlightRegistry = useSpotlightRegistry();
   const { showToast } = useToast();
   const { language, t } = useLanguage();
   const latestBp = vitalsSnapshot?.latestByMetric?.BP || null;
@@ -106,6 +108,11 @@ export default function HomeScreen({ navigation }) {
   const reducedMotion = useReducedMotion();
   const scroller = React.useRef(null);
   const offsets = React.useRef({ section: 0, row: 0, doses: new Map() });
+  React.useEffect(() => {
+    if (!spotlightRegistry) return undefined;
+    spotlightRegistry.registerScrollContainer('Home', scroller.current);
+    return () => spotlightRegistry.registerScrollContainer('Home', null);
+  }, [spotlightRegistry]);
   const [highlight, setHighlight] = useState(null);
   const review = (key) => {
     const { section, row, doses } = offsets.current;
@@ -236,6 +243,10 @@ export default function HomeScreen({ navigation }) {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onScroll={(e) =>
+          spotlightRegistry?.reportScrollOffset('Home', e.nativeEvent.contentOffset.y)
+        }
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -269,20 +280,24 @@ export default function HomeScreen({ navigation }) {
                   })}
                 </Text>
               </View>
-              <CaringForPill
-                familyMembers={familySnapshot?.members || []}
-                selectedMemberId={selectedCareMemberId}
-                onSelectMember={setSelectedCareMemberId}
-                onOpenFamilyHub={() => navigation.navigate('FamilyHub')}
-              />
+              <SpotlightTarget id="home.caring_for">
+                <CaringForPill
+                  familyMembers={familySnapshot?.members || []}
+                  selectedMemberId={selectedCareMemberId}
+                  onSelectMember={setSelectedCareMemberId}
+                  onOpenFamilyHub={() => navigation.navigate('FamilyHub')}
+                />
+              </SpotlightTarget>
             </View>
-            <DoseOverview
-              doses={todaySchedule}
-              activeCount={activeMedicines.length}
-              onReview={review}
-              onAdd={() => navigation.navigate('AddMedicine')}
-              onHistory={() => navigation.navigate('MedicineHistory')}
-            />
+            <SpotlightTarget id="home.dose_overview">
+              <DoseOverview
+                doses={todaySchedule}
+                activeCount={activeMedicines.length}
+                onReview={review}
+                onAdd={() => navigation.navigate('AddMedicine')}
+                onHistory={() => navigation.navigate('MedicineHistory')}
+              />
+            </SpotlightTarget>
             <ActiveServicesStrip
               activePharmacyOrder={activePharmacyOrder}
               activeCareBooking={activeCareBooking}
@@ -298,14 +313,16 @@ export default function HomeScreen({ navigation }) {
               onOpenRecovery={() => navigation.navigate('RecoveryAtHome')}
             />
             <PregnancyDashboardCard navigation={navigation} />
-            <QuickServicesRow
-              hasLowStock={lowStockMeds.length > 0}
-              onOpenPharmacy={() => navigation.navigate('Pharmacy', { initialTab: 'refills' })}
-              onOpenHomeCare={() => navigation.navigate('HomeHealthcare', { initialTab: 'find' })}
-              onOpenDiagnostics={() => navigation.navigate('Diagnostics', { initialTab: 'book' })}
-              onOpenRecovery={() => navigation.navigate('RecoveryAtHome')}
-              onOpenAll={servicesDrawer.open}
-            />
+            <SpotlightTarget id="home.quick_services">
+              <QuickServicesRow
+                hasLowStock={lowStockMeds.length > 0}
+                onOpenPharmacy={() => navigation.navigate('Pharmacy', { initialTab: 'refills' })}
+                onOpenHomeCare={() => navigation.navigate('HomeHealthcare', { initialTab: 'find' })}
+                onOpenDiagnostics={() => navigation.navigate('Diagnostics', { initialTab: 'book' })}
+                onOpenRecovery={() => navigation.navigate('RecoveryAtHome')}
+                onOpenAll={servicesDrawer.open}
+              />
+            </SpotlightTarget>
 
             <View style={styles.notice}>
               {!notificationPermission.granted ? (
@@ -422,13 +439,15 @@ export default function HomeScreen({ navigation }) {
           <View style={wide && styles.sideColumn}>
             <View style={styles.section}>
               <SectionHeader title={t('home.careModules', 'Care Modules')} />
-              <CareModulesGrid
-                navigation={navigation}
-                familyMemberCount={familySnapshot?.summary?.memberCount || 0}
-                familyAlertsCount={familySnapshot?.summary?.alertsCount || 0}
-                latestBp={latestBp}
-                latestGlucose={latestGlucose}
-              />
+              <SpotlightTarget id="home.care_modules">
+                <CareModulesGrid
+                  navigation={navigation}
+                  familyMemberCount={familySnapshot?.summary?.memberCount || 0}
+                  familyAlertsCount={familySnapshot?.summary?.alertsCount || 0}
+                  latestBp={latestBp}
+                  latestGlucose={latestGlucose}
+                />
+              </SpotlightTarget>
             </View>
             {/* C. Upcoming Appointments */}
             <View style={styles.section}>
@@ -725,6 +744,11 @@ export default function HomeScreen({ navigation }) {
         onOpenStaffPortal={() => {
           servicesDrawer.runActionAfterClose(() => {
             navigation.navigate('StaffPortalAuth');
+          });
+        }}
+        onReplayTour={() => {
+          servicesDrawer.runActionAfterClose(() => {
+            medmini?.startSpotlightTour?.('Home', 0);
           });
         }}
       />

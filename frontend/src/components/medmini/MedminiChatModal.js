@@ -19,6 +19,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
   ArrowLeft,
+  Compass,
   HeartPulse,
   MessageCircle,
   Mic,
@@ -38,7 +39,9 @@ import { MEDMINI_QUICK_PROMPTS } from '../../services/medminiAssistantService';
 import { MOTION, usePressMotion } from '../../utils/motion';
 import { guides } from '../../services/medminiGuides';
 import { MEDMINI_STATES } from '../../services/medminiStateMachine';
+import { SPOTLIGHT_TOURS } from './SpotlightRegistry';
 import MedminiSprite, { STATIC_PORTRAIT } from './MedminiSprite';
+import MedminiVoiceWave from './MedminiVoiceWave';
 
 /** @param {{ key?: string, msg: any, livePose: string, depthEnabled: boolean, onCancelPending: () => void, onActionTap: (type: string) => void, onRetry: (msg: any) => void }} props */
 function MessageBubble({ msg, livePose, depthEnabled, onCancelPending, onActionTap, onRetry }) {
@@ -247,8 +250,11 @@ export default function MedminiChatModal() {
     cancelDictation,
     dismissDisclosure,
     handleActionTap,
+    startSpotlightTour,
   } = useMedmini();
   void _unusedOpen;
+  const hasSpotlightTour = Boolean(SPOTLIGHT_TOURS[screen]);
+  const voiceWaveActive = pose === MEDMINI_STATES.SPEAKING || isListening;
 
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
@@ -392,11 +398,14 @@ export default function MedminiChatModal() {
                       Medmini
                     </Text>
                     {collapseHero ? (
-                      <View style={styles.compactStatusPill}>
-                        <Text style={styles.compactStatusText} numberOfLines={1}>
-                          {statusLabel}
-                        </Text>
-                      </View>
+                      <>
+                        <View style={styles.compactStatusPill}>
+                          <Text style={styles.compactStatusText} numberOfLines={1}>
+                            {statusLabel}
+                          </Text>
+                        </View>
+                        <MedminiVoiceWave active={voiceWaveActive} tone="light" />
+                      </>
                     ) : null}
                   </View>
                   <Text style={styles.headerSub} numberOfLines={1}>
@@ -405,6 +414,17 @@ export default function MedminiChatModal() {
                 </View>
 
                 <View style={styles.headerRight}>
+                  {hasSpotlightTour ? (
+                    <TouchableOpacity
+                      onPress={() => startSpotlightTour(screen, 0)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Replay interactive tour"
+                      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                      style={[styles.headerBtn, depthEnabled && LAYER_STYLES.tileMint]}
+                    >
+                      <Compass size={ICON_SIZES.sm + 2} color={COLORS.primary} />
+                    </TouchableOpacity>
+                  ) : null}
                   {messages.length > 1 ? (
                     <TouchableOpacity
                       onPress={clearHistory}
@@ -485,6 +505,7 @@ export default function MedminiChatModal() {
 
                   <View style={[styles.statePill, depthEnabled && LAYER_STYLES.cardSubtle]}>
                     <Text style={styles.statePillText}>{statusLabel}</Text>
+                    <MedminiVoiceWave active={voiceWaveActive} tone="light" />
                   </View>
                 </View>
               ) : null}
@@ -808,6 +829,9 @@ const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
   statePill: {
     position: 'absolute',
     bottom: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: COLORS.surface,
     paddingHorizontal: 14,
     paddingVertical: 3,

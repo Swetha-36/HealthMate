@@ -1,4 +1,5 @@
 import { guides, patientTabs } from '../services/medminiGuides';
+import { SPOTLIGHT_TOURS } from '../components/medmini/SpotlightRegistry';
 import React, {
   createContext,
   useCallback,
@@ -64,6 +65,7 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
   const hasBlockingOverlay = useHasActiveOverlayBlocker();
 
   const [chatOpen, setChatOpen] = useState(false);
+  const [spotlightTour, setSpotlightTour] = useState(null);
   const [pose, setPose] = useState(MEDMINI_STATES.IDLE);
   const [statusNote, setStatusNote] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -158,6 +160,7 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
     return () => {
       stopAllAudioAndWork();
       setChatOpen(false);
+      setSpotlightTour(null);
       setGuide(null);
       setPose(MEDMINI_STATES.IDLE);
       setStatusNote(null);
@@ -514,6 +517,7 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
 
     const sessionCtrl = await startVoiceDictation({
       initialDraft: draft,
+      language: speechLang || 'en-IN',
       onStart: () => {
         setIsListening(true);
         setPose(MEDMINI_STATES.LISTENING);
@@ -543,7 +547,7 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
     if (sessionCtrl) {
       dictationRef.current = sessionCtrl;
     }
-  }, [busy, draft, isListening]);
+  }, [busy, draft, isListening, speechLang]);
 
   const handleMicPress = useCallback(() => {
     if (busy) return;
@@ -633,11 +637,61 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
     [],
   );
 
+  const closeSpotlightTour = useCallback(() => {
+    stopSpokenReply();
+    setSpotlightTour(null);
+  }, []);
+
+  const startSpotlightTour = useCallback(
+    (tourId, index = 0) => {
+      const targetId = tourId && Object.hasOwn(SPOTLIGHT_TOURS, tourId) ? tourId : null;
+      if (!targetId || !snapshot.authorized || !patientScreenActive) return;
+      const tourDef = SPOTLIGHT_TOURS[targetId];
+      const clampedIndex = Math.max(0, Math.min(index, tourDef.steps.length - 1));
+      stopAllAudioAndWork();
+      setChatOpen(false);
+      setGuide(null);
+      if (targetId !== screen && navigation?.navigate) {
+        if (patientTabs.includes(targetId)) {
+          navigation.navigate('MainTabs', { screen: targetId });
+        } else {
+          navigation.navigate(targetId);
+        }
+        setTimeout(() => {
+          setSpotlightTour({ tourId: targetId, index: clampedIndex });
+        }, 320);
+        return;
+      }
+      setSpotlightTour({ tourId: targetId, index: clampedIndex });
+    },
+    [navigation, patientScreenActive, screen, snapshot.authorized, stopAllAudioAndWork],
+  );
+
+  const nextSpotlightStep = useCallback(() => {
+    setSpotlightTour((current) => {
+      if (!current) return null;
+      const tourDef = SPOTLIGHT_TOURS[current.tourId];
+      if (!tourDef || current.index + 1 >= tourDef.steps.length) return null;
+      return { ...current, index: current.index + 1 };
+    });
+  }, []);
+
+  const prevSpotlightStep = useCallback(() => {
+    setSpotlightTour((current) => {
+      if (!current) return null;
+      return { ...current, index: Math.max(0, current.index - 1) };
+    });
+  }, []);
+
   const handleActionTap = useCallback(
     (actionType) => {
       if (!snapshot.authorized || !patientScreenActive || hasBlockingOverlay) return;
       if (typeof actionType === 'string' && actionType.startsWith('guide:')) {
         const [, id, step] = actionType.split(':');
+        if (Object.hasOwn(SPOTLIGHT_TOURS, id)) {
+          startSpotlightTour(id, Number(step) || 0);
+          return;
+        }
         startGuide(id, Number(step));
         return;
       }
@@ -693,6 +747,7 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
       patientScreenActive,
       hasBlockingOverlay,
       startGuide,
+      startSpotlightTour,
     ],
   );
 
@@ -706,6 +761,11 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
 
   const value = {
     guide,
+    spotlightTour,
+    startSpotlightTour,
+    nextSpotlightStep,
+    prevSpotlightStep,
+    closeSpotlightTour,
     screen,
     startGuide,
     moveGuide,

@@ -43,6 +43,7 @@ import { doctorService } from '../services/doctorService';
 import { getBackendIntegrationStatus } from '../services/apiClient';
 import { formatDisplayDate, toLocalDateString } from '../utils/dateUtils';
 import { useRegisterOverlayBlocker } from '../utils/launcherVisibility';
+import { SpotlightTarget, useSpotlightRegistry } from '../components/medmini/SpotlightRegistry';
 import AppHeader from '../components/common/AppHeader';
 import CareModeToggle from '../components/common/CareModeToggle';
 import SmartSearchBar from '../components/appointments/SmartSearchBar';
@@ -100,6 +101,13 @@ export default function AppointmentsScreen({ route, navigation }) {
   } = useAppData();
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
+  const listRef = React.useRef(null);
+  const spotlightRegistry = useSpotlightRegistry();
+  useEffect(() => {
+    if (!spotlightRegistry) return undefined;
+    spotlightRegistry.registerScrollContainer('Appointments', listRef.current);
+    return () => spotlightRegistry.registerScrollContainer('Appointments', null);
+  }, [spotlightRegistry]);
 
   const [activeSection, setActiveSection] = useState(
     route?.params?.initialSection || 'discover'
@@ -737,27 +745,29 @@ export default function AppointmentsScreen({ route, navigation }) {
   const renderDiscoverHeader = () => (
     <View style={styles.discoverHeader}>
       {/* Row 2: Immediate Smart Doctor Search Bar */}
-      <SmartSearchBar
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-        onSubmitSearch={handleCommitSearch}
-        suggestions={suggestions}
-        recentSearches={recentSearches}
-        onSelectSuggestion={handleCommitSearch}
-        onRemoveRecent={handleRemoveRecent}
-        onClearRecent={handleClearRecent}
-        selectedLocation={selectedLocation}
-        availableLocations={filterMeta.locations}
-        onSelectLocation={setSelectedLocation}
-        activeFilterCount={activeFilterCount}
-        onOpenFilters={() => setFilterModalVisible(true)}
-        quickTopics={childcareEnabled ? CHILDCARE_QUICK_TOPICS : undefined}
-        placeholder={
-          childcareEnabled
-            ? 'Child problem, pediatric field, doctor, or hospital...'
-            : 'Symptom (panchakarma, root canal, slip disc), system, or doctor...'
-        }
-      />
+      <SpotlightTarget id="appointments.search">
+        <SmartSearchBar
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          onSubmitSearch={handleCommitSearch}
+          suggestions={suggestions}
+          recentSearches={recentSearches}
+          onSelectSuggestion={handleCommitSearch}
+          onRemoveRecent={handleRemoveRecent}
+          onClearRecent={handleClearRecent}
+          selectedLocation={selectedLocation}
+          availableLocations={filterMeta.locations}
+          onSelectLocation={setSelectedLocation}
+          activeFilterCount={activeFilterCount}
+          onOpenFilters={() => setFilterModalVisible(true)}
+          quickTopics={childcareEnabled ? CHILDCARE_QUICK_TOPICS : undefined}
+          placeholder={
+            childcareEnabled
+              ? 'Child problem, pediatric field, doctor, or hospital...'
+              : 'Symptom (panchakarma, root canal, slip disc), system, or doctor...'
+          }
+        />
+      </SpotlightTarget>
 
       {/* Row 3–5: Unified Multi-System Controls (no redundant card wrapper or mode selector) */}
       {!childcareEnabled ? (
@@ -781,14 +791,16 @@ export default function AppointmentsScreen({ route, navigation }) {
             </TouchableOpacity>
           </View>
 
-          <SystemSelectorStrip
-            systems={systemsCatalog}
-            selectedSystem={medicalSystemKey}
-            onSelect={(sysKey) => {
-              setMedicalSystemKey(sysKey);
-              setMedicalRoleKey('all');
-            }}
-          />
+          <SpotlightTarget id="appointments.systems">
+            <SystemSelectorStrip
+              systems={systemsCatalog}
+              selectedSystem={medicalSystemKey}
+              onSelect={(sysKey) => {
+                setMedicalSystemKey(sysKey);
+                setMedicalRoleKey('all');
+              }}
+            />
+          </SpotlightTarget>
 
           <RoleSubChipsBar
             systemKey={medicalSystemKey}
@@ -1173,6 +1185,7 @@ export default function AppointmentsScreen({ route, navigation }) {
 
         {activeSection === 'discover' ? (
           <FlatList
+            ref={listRef}
             key={isWide ? 'doctors_grid' : 'doctors_list'}
             data={loadingDoctors ? [] : doctorResults}
             numColumns={isWide ? 2 : 1}
@@ -1181,29 +1194,43 @@ export default function AppointmentsScreen({ route, navigation }) {
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            scrollEventThrottle={32}
+            onScroll={(e) =>
+              spotlightRegistry?.reportScrollOffset('Appointments', e.nativeEvent.contentOffset.y)
+            }
             ListHeaderComponent={renderDiscoverHeader()}
-            renderItem={({ item }) => (
-              <DoctorCard
-                doctor={item}
-                preferredConsultationType={filters.consultationType}
-                onViewProfile={() =>
-                  navigation.navigate('DoctorProfile', {
-                    doctorId: item.id,
-                    preferredConsultationType: filters.consultationType,
-                  })
-                }
-                onBookAppointment={() =>
-                  navigation.navigate('BookAppointment', {
-                    doctorId: item.id,
-                    preferredConsultationType:
-                      filters.consultationType === 'All'
-                        ? item.consultationTypes?.[0] || 'In-Person'
-                        : filters.consultationType,
-                  })
-                }
-                style={isWide ? styles.gridCard : undefined}
-              />
-            )}
+            renderItem={({ item, index }) => {
+              const card = (
+                <DoctorCard
+                  doctor={item}
+                  preferredConsultationType={filters.consultationType}
+                  onViewProfile={() =>
+                    navigation.navigate('DoctorProfile', {
+                      doctorId: item.id,
+                      preferredConsultationType: filters.consultationType,
+                    })
+                  }
+                  onBookAppointment={() =>
+                    navigation.navigate('BookAppointment', {
+                      doctorId: item.id,
+                      preferredConsultationType:
+                        filters.consultationType === 'All'
+                          ? item.consultationTypes?.[0] || 'In-Person'
+                          : filters.consultationType,
+                    })
+                  }
+                  style={isWide ? styles.gridCard : undefined}
+                />
+              );
+              if (index === 0) {
+                return (
+                  <SpotlightTarget id="appointments.results" style={isWide ? styles.gridCard : undefined}>
+                    {card}
+                  </SpotlightTarget>
+                );
+              }
+              return card;
+            }}
             ListEmptyComponent={
               loadingDoctors ? (
                 <SkeletonLoader rows={3} />

@@ -30,6 +30,7 @@ from app.routers import (
     hospitals,
     maps,
     medical_systems,
+    medmini,
     patient_family,
     pharmacy,
     pregnancy,
@@ -89,6 +90,7 @@ async def unhandled_exception_handler(request: Request, _exc: Exception):
 PUBLIC_CATALOG_CACHE_CONTROL = "public, max-age=60, stale-while-revalidate=300"
 PUBLIC_CATALOG_PREFIXES = (
     f"{settings.api_v1_prefix}/medical-systems",
+    f"{settings.api_v1_prefix}/medmini/kb-index",
     f"{settings.api_v1_prefix}/taxonomy/",
     f"{settings.api_v1_prefix}/services/categories",
     f"{settings.api_v1_prefix}/childcare/specialties",
@@ -219,6 +221,7 @@ for r in (
     hospitals.router,
     doctors_appointments.router,
     medical_systems.router,
+    medmini.router,
     maps.router,
     emergency.router,
     ambulances.router,

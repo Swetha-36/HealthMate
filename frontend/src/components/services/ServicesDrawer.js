@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronRight, Stethoscope, X } from 'lucide-react-native';
+import { ChevronRight, Compass, Stethoscope, X } from 'lucide-react-native';
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { findDirectServiceShortcut } from '../../constants/servicesConfig';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
@@ -35,6 +35,7 @@ export default function ServicesDrawer({
   onSelectCategory,
   onOpenMedmini,
   onOpenStaffPortal,
+  onReplayTour,
 }) {
   const { COLORS, SHADOWS } = useAppTheme();
   const styles = useStyles();
@@ -249,27 +250,50 @@ export default function ServicesDrawer({
                   ) : null}
                 </ScrollView>
 
-                {onOpenStaffPortal ? (
+                {onReplayTour || onOpenStaffPortal ? (
                   <View style={styles.footerWrap}>
-                    <TouchableOpacity
-                      onPress={onOpenStaffPortal}
-                      accessibilityRole="button"
-                      accessibilityLabel="Open Doctor and Hospital Staff Portal"
-                      style={styles.staffPortalRow}
-                    >
-                      <View style={styles.staffPortalIcon}>
-                        <Stethoscope size={17} color={COLORS.primary} />
-                      </View>
-                      <View style={styles.staffPortalCopy}>
-                        <Text style={styles.staffPortalTitle}>
-                          Doctor &amp; Hospital Staff Portal
-                        </Text>
-                        <Text style={styles.staffPortalSub}>
-                          Clinician, hospital admin &amp; ambulance login
-                        </Text>
-                      </View>
-                      <ChevronRight size={17} color={COLORS.textMuted} />
-                    </TouchableOpacity>
+                    {onReplayTour ? (
+                      <TouchableOpacity
+                        onPress={onReplayTour}
+                        accessibilityRole="button"
+                        accessibilityLabel="Replay interactive spotlight tour"
+                        style={[styles.staffPortalRow, styles.tourRowSpacing]}
+                      >
+                        <View style={styles.tourIcon}>
+                          <Compass size={17} color={COLORS.primary} />
+                        </View>
+                        <View style={styles.staffPortalCopy}>
+                          <Text style={styles.staffPortalTitle}>
+                            Interactive App Tour
+                          </Text>
+                          <Text style={styles.staffPortalSub}>
+                            Guided spotlight walkthrough with voice
+                          </Text>
+                        </View>
+                        <ChevronRight size={17} color={COLORS.textMuted} />
+                      </TouchableOpacity>
+                    ) : null}
+                    {onOpenStaffPortal ? (
+                      <TouchableOpacity
+                        onPress={onOpenStaffPortal}
+                        accessibilityRole="button"
+                        accessibilityLabel="Open Doctor and Hospital Staff Portal"
+                        style={styles.staffPortalRow}
+                      >
+                        <View style={styles.staffPortalIcon}>
+                          <Stethoscope size={17} color={COLORS.primary} />
+                        </View>
+                        <View style={styles.staffPortalCopy}>
+                          <Text style={styles.staffPortalTitle}>
+                            Doctor &amp; Hospital Staff Portal
+                          </Text>
+                          <Text style={styles.staffPortalSub}>
+                            Clinician, hospital admin &amp; ambulance login
+                          </Text>
+                        </View>
+                        <ChevronRight size={17} color={COLORS.textMuted} />
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                 ) : null}
               </KeyboardAvoidingView>
@@ -343,12 +367,12 @@ const useStyles = createThemedStyles(({ COLORS }) =>
       flexGrow: 1,
     },
     group: {
-      gap: 6,
+      gap: 4,
     },
     divider: {
       height: 1,
       backgroundColor: COLORS.borderLight,
-      marginVertical: SPACING.md,
+      marginVertical: SPACING.sm,
       marginHorizontal: SPACING.sm,
     },
     searchHint: {
@@ -369,9 +393,9 @@ const useStyles = createThemedStyles(({ COLORS }) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: SPACING.sm + 2,
-      minHeight: 52,
+      minHeight: 46,
       paddingHorizontal: SPACING.sm + 2,
-      paddingVertical: SPACING.sm,
+      paddingVertical: 6,
       borderRadius: RADIUS.md,
       backgroundColor: COLORS.background,
       borderWidth: 1,
@@ -384,6 +408,17 @@ const useStyles = createThemedStyles(({ COLORS }) =>
       backgroundColor: COLORS.primarySoft,
       alignItems: 'center',
       justifyContent: 'center',
+    },
+    tourIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: RADIUS.sm,
+      backgroundColor: COLORS.primaryLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tourRowSpacing: {
+      marginBottom: SPACING.xs + 2,
     },
     staffPortalCopy: {
       flex: 1,

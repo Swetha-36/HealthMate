@@ -148,6 +148,9 @@ export const API_ENDPOINTS = {
   RECENT_SEARCH_ITEM: (term) => `/patients/me/recent-searches/${encodeURIComponent(term)}`,
   MEDICINE_REMINDER_SETTINGS: '/medicines/reminder-settings',
   MEDMINI_STATUS: '/medmini/status',
+  MEDMINI_KB_INDEX: '/medmini/kb-index',
+  MEDMINI_CHAT: '/medmini/chat',
+  MEDMINI_TTS: '/medmini/tts',
   VITALS: '/vitals',
   VITAL_DETAIL: (id) => `/vitals/${encodeURIComponent(id)}`,
   CONSULTATION_UNREAD_SUMMARY: '/consultations/unread-summary',
@@ -191,6 +194,7 @@ const PUBLIC_CATALOG_TTL_MS = 60_000;
 const PUBLIC_CATALOG_MAX_ENTRIES = 50;
 const PUBLIC_CATALOG_PREFIXES = [
   '/medical-systems',
+  '/medmini/kb-index',
   '/taxonomy/',
   '/services/categories',
   '/childcare/specialties',

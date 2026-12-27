@@ -80,7 +80,14 @@ class Settings(BaseSettings):
     firebase_credentials_json: str = Field(default="", alias="FIREBASE_CREDENTIALS_JSON")
 
     gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
-    gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
+    gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
+
+    # Optional ₹0-first MedMini TTS providers (auto | sarvam | fish | edge | local)
+    medmini_tts_provider: str = Field(default="auto", alias="MEDMINI_TTS_PROVIDER")
+    sarvam_api_key: str = Field(default="", alias="SARVAM_API_KEY")
+    sarvam_tts_speaker: str = Field(default="shreya", alias="SARVAM_TTS_SPEAKER")
+    fish_api_key: str = Field(default="", alias="FISH_API_KEY")
+    fish_voice_id: str = Field(default="", alias="FISH_VOICE_ID")
 
     @field_validator("environment")
     @classmethod

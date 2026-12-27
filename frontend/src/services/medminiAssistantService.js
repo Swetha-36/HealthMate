@@ -866,9 +866,11 @@ export async function generateMedminiReply({
     };
   }
 
-  // 6. Optional disabled-by-default authenticated generative adapter check
+  // 6. Optional authenticated remote MedMini .md KB + Gemini adapter (falls back cleanly when offline)
   const remoteResult = await requestRemoteGenerativeReply({
     query: cleaned,
+    screen,
+    language: 'en-IN',
     allowedContext: {
       todayStr: snapshot.todayStr,
       upcomingCount: snapshot.futureUpcomingAppointments.length,
@@ -880,11 +882,17 @@ export async function generateMedminiReply({
   });
 
   if (remoteResult?.usedRemote && remoteResult.text) {
+    const tourAction = remoteResult.suggestedTourId
+      ? { type: `guide:${remoteResult.suggestedTourId}:0`, label: 'Start Interactive Tour' }
+      : remoteResult.suggestedAction || null;
     return {
       topic: null,
       text: remoteResult.text,
-      action: null,
-      source: 'remote',
+      voiceScript: remoteResult.voiceScript || remoteResult.text,
+      suggestedTourId: remoteResult.suggestedTourId || null,
+      kbSources: remoteResult.kbSources || [],
+      action: tourAction,
+      source: remoteResult.source || 'remote',
     };
   }
 
