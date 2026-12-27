@@ -40,7 +40,7 @@ import ChildcareHomeContent from '../components/childcare/ChildcareHomeContent';
 import DoseOverview from '../components/dashboard/DoseOverview';
 import CareModulesGrid from '../components/dashboard/CareModulesGrid';
 import TimelineItem from '../components/dashboard/TimelineItem';
-import QuickActionsRow from '../components/dashboard/QuickActionsRow';
+import CaringForPill from '../components/dashboard/CaringForPill';
 import SectionHeader from '../components/common/SectionHeader';
 import EmptyState from '../components/common/EmptyState';
 import PermissionBanner from '../components/common/PermissionBanner';
@@ -88,6 +88,7 @@ export default function HomeScreen({ navigation }) {
   const [deleteApptId, setDeleteApptId] = useState(null);
   const [refillBannerDismissed, setRefillBannerDismissed] = useState(false);
   const [todayOpdQueue, setTodayOpdQueue] = useState(null);
+  const [selectedCareMemberId, setSelectedCareMemberId] = useState('self');
   const depthEnabled = isVisualDepthEnabled();
   const servicesDrawer = useServicesDrawer();
   const medmini = useOptionalMedmini();
@@ -255,17 +256,25 @@ export default function HomeScreen({ navigation }) {
         <View style={[styles.columns, wide && styles.wide]}>
           <View style={wide && styles.mainColumn}>
             <View style={styles.welcome}>
-              <Text style={styles.greeting}>
-                {getLocalizedGreeting(language)}
-                {firstName ? ', ' + firstName : ''}
-              </Text>
-              <Text style={TYPOGRAPHY.body}>
-                {new Date().toLocaleDateString(undefined, {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                })}
-              </Text>
+              <View style={styles.welcomeCopy}>
+                <Text style={styles.greeting}>
+                  {getLocalizedGreeting(language)}
+                  {firstName ? ', ' + firstName : ''}
+                </Text>
+                <Text style={TYPOGRAPHY.body}>
+                  {new Date().toLocaleDateString(undefined, {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                  })}
+                </Text>
+              </View>
+              <CaringForPill
+                familyMembers={familySnapshot?.members || []}
+                selectedMemberId={selectedCareMemberId}
+                onSelectMember={setSelectedCareMemberId}
+                onOpenFamilyHub={() => navigation.navigate('FamilyHub')}
+              />
             </View>
             <DoseOverview
               doses={todaySchedule}
@@ -289,12 +298,6 @@ export default function HomeScreen({ navigation }) {
               onOpenRecovery={() => navigation.navigate('RecoveryAtHome')}
             />
             <PregnancyDashboardCard navigation={navigation} />
-            <QuickActionsRow
-              onAddMedicine={() => navigation.navigate('AddMedicine')}
-              onUploadReport={() => navigation.navigate('HealthRecords', { openUpload: true })}
-              onViewAppointments={() => navigation.navigate('Appointments')}
-              onEmergencyCard={() => navigation.navigate('EmergencyCard')}
-            />
             <QuickServicesRow
               hasLowStock={lowStockMeds.length > 0}
               onOpenPharmacy={() => navigation.navigate('Pharmacy', { initialTab: 'refills' })}
@@ -327,7 +330,7 @@ export default function HomeScreen({ navigation }) {
                   <Text
                     style={[
                       styles.refillAlertText,
-                      lowStockMeds[0].refill.level === 'OUT' && { color: COLORS.danger },
+                      lowStockMeds[0].refill.level === 'OUT' && styles.refillAlertTextDanger,
                     ]}
                     numberOfLines={2}
                   >
@@ -347,14 +350,9 @@ export default function HomeScreen({ navigation }) {
                   }
                   accessibilityRole="button"
                   accessibilityLabel={`Order refill for ${lowStockMeds[0].med.name}`}
-                  style={{
-                    backgroundColor: COLORS.primaryFill,
-                    paddingHorizontal: 10,
-                    paddingVertical: 5,
-                    borderRadius: RADIUS.full,
-                  }}
+                  style={styles.refillOrderBtn}
                 >
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: COLORS.textInverse }}>
+                  <Text style={styles.refillOrderBtnText}>
                     Order Refill
                   </Text>
                 </TouchableOpacity>
@@ -724,6 +722,11 @@ export default function HomeScreen({ navigation }) {
             }
           });
         }}
+        onOpenStaffPortal={() => {
+          servicesDrawer.runActionAfterClose(() => {
+            navigation.navigate('StaffPortalAuth');
+          });
+        }}
       />
     </SafeAreaView>
   );
@@ -749,7 +752,18 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
   wide: { flexDirection: 'row', gap: 26 },
   mainColumn: { flex: 1, minWidth: 0 },
   sideColumn: { width: '34%' },
-  welcome: { gap: 4, marginBottom: 18 },
+  welcome: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 18,
+  },
+  welcomeCopy: {
+    gap: 3,
+    flexShrink: 1,
+  },
   greeting: { ...TYPOGRAPHY.greeting, color: COLORS.textPrimary, letterSpacing: -0.8 },
   notice: { marginTop: 16 },
   refillAlertCard: {
@@ -777,6 +791,22 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontWeight: '700',
     color: COLORS.warningText,
     fontVariant: ['tabular-nums'],
+  },
+  refillAlertTextDanger: {
+    color: COLORS.danger,
+  },
+  refillOrderBtn: {
+    backgroundColor: COLORS.primaryFill,
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+  },
+  refillOrderBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.textInverse,
   },
   refillDismiss: {
     fontSize: 20,

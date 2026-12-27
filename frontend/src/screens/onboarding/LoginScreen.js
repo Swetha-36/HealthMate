@@ -228,7 +228,7 @@ export default function LoginScreen({ navigation }) {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.mark}>
-            <Text style={styles.markText}>M</Text>
+            <Text style={styles.markText}>H</Text>
           </View>
           <Text style={styles.title}>Welcome back</Text>
           <Text style={styles.subtitle}>
@@ -384,7 +384,7 @@ export default function LoginScreen({ navigation }) {
           <GoogleAuthButton />
 
           <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>New to MediConnect?</Text>
+            <Text style={styles.switchLabel}>New to HealthMate?</Text>
             <TouchableOpacity
               onPress={() => navigation.navigate('SignUp')}
               accessibilityRole="button"

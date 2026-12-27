@@ -44,7 +44,7 @@ export default function DoctorCard({
   const langLabel = Array.isArray(doctor.languages) && doctor.languages.length
     ? doctor.languages.slice(0, 3).join(', ')
     : '';
-  const currency = doctor.currency || 'USD';
+  const currency = doctor.currency || 'INR';
 
   return (
     <View style={[styles.card, depthEnabled && LAYER_STYLES.card, style]}>
@@ -133,17 +133,13 @@ export default function DoctorCard({
         {supportsInPerson ? (
           <View style={styles.modeBadge}>
             <Building2 size={12} color={COLORS.primary} />
-            <Text style={styles.modeBadgeText}>
-              In-Person {formatConsultFee(doctor.inPersonFee, currency)}
-            </Text>
+            <Text style={styles.modeBadgeText}>In-Person</Text>
           </View>
         ) : null}
         {supportsVideo ? (
           <View style={[styles.modeBadge, styles.videoModeBadge]}>
             <Video size={12} color={COLORS.secondaryDark} />
-            <Text style={styles.videoModeText}>
-              Video {formatConsultFee(doctor.videoFee ?? doctor.inPersonFee, currency)}
-            </Text>
+            <Text style={styles.videoModeText}>Video</Text>
           </View>
         ) : null}
         <View
@@ -196,7 +192,7 @@ export default function DoctorCard({
       {/* Action Buttons */}
       <View style={styles.actionsRow}>
         <SecondaryButton
-          title="View Profile"
+          title="Profile"
           size="sm"
           onPress={onViewProfile}
           style={styles.actionBtn}
@@ -218,14 +214,14 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: COLORS.borderLight,
-    padding: SPACING.lg,
+    padding: SPACING.md,
     marginBottom: SPACING.md,
     ...SHADOWS.card,
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: SPACING.md,
+    gap: SPACING.sm + 2,
   },
   identityCol: {
     flex: 1,
@@ -237,7 +233,7 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
   },
   doctorName: {
     ...TYPOGRAPHY.h3,
-    fontSize: 16,
+    fontSize: 15.5,
     flexShrink: 1,
   },
   specialization: {
@@ -294,11 +290,11 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     color: COLORS.textMuted,
   },
   clinicBox: {
-    marginTop: SPACING.md,
+    marginTop: SPACING.sm + 2,
     paddingTop: SPACING.sm,
     borderTopWidth: 1,
     borderTopColor: COLORS.borderLight,
-    gap: 5,
+    gap: 4,
   },
   clinicRow: {
     flexDirection: 'row',
@@ -320,7 +316,7 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
-    marginTop: SPACING.md,
+    marginTop: SPACING.sm + 2,
   },
   modeBadge: {
     flexDirection: 'row',
@@ -377,7 +373,7 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
-    marginTop: SPACING.md,
+    marginTop: SPACING.sm + 2,
   },
   nextSlotWrap: {
     flexDirection: 'row',
@@ -410,10 +406,11 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
   },
   actionsRow: {
     flexDirection: 'row',
-    gap: SPACING.sm,
-    marginTop: SPACING.md,
+    gap: SPACING.sm + 2,
+    marginTop: SPACING.sm + 2,
   },
   actionBtn: {
     flex: 1,
+    minHeight: 44,
   },
 }));

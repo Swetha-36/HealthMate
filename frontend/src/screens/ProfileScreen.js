@@ -186,7 +186,7 @@ export default function ProfileScreen({ navigation }) {
             <Users size={18} color={COLORS.primary} />
           </View>
           <View style={styles.familyHubCopy}>
-            <Text style={TYPOGRAPHY.h3}>MediConnect Family Hub</Text>
+            <Text style={TYPOGRAPHY.h3}>HealthMate Family Hub</Text>
             <Text style={styles.familyHubMeta}>
               {familySnapshot?.summary?.memberCount || 0} members • Manage profiles & consent
             </Text>

@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { X } from 'lucide-react-native';
+import { ChevronRight, Stethoscope, X } from 'lucide-react-native';
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { findDirectServiceShortcut } from '../../constants/servicesConfig';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
@@ -34,6 +34,7 @@ export default function ServicesDrawer({
   onClose,
   onSelectCategory,
   onOpenMedmini,
+  onOpenStaffPortal,
 }) {
   const { COLORS, SHADOWS } = useAppTheme();
   const styles = useStyles();
@@ -247,6 +248,30 @@ export default function ServicesDrawer({
                     </Text>
                   ) : null}
                 </ScrollView>
+
+                {onOpenStaffPortal ? (
+                  <View style={styles.footerWrap}>
+                    <TouchableOpacity
+                      onPress={onOpenStaffPortal}
+                      accessibilityRole="button"
+                      accessibilityLabel="Open Doctor and Hospital Staff Portal"
+                      style={styles.staffPortalRow}
+                    >
+                      <View style={styles.staffPortalIcon}>
+                        <Stethoscope size={17} color={COLORS.primary} />
+                      </View>
+                      <View style={styles.staffPortalCopy}>
+                        <Text style={styles.staffPortalTitle}>
+                          Doctor &amp; Hospital Staff Portal
+                        </Text>
+                        <Text style={styles.staffPortalSub}>
+                          Clinician, hospital admin &amp; ambulance login
+                        </Text>
+                      </View>
+                      <ChevronRight size={17} color={COLORS.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
               </KeyboardAvoidingView>
             </SafeAreaView>
           </Animated.View>
@@ -331,6 +356,48 @@ const useStyles = createThemedStyles(({ COLORS }) =>
       color: COLORS.textMuted,
       textAlign: 'center',
       marginTop: SPACING.md,
+    },
+    footerWrap: {
+      borderTopWidth: 1,
+      borderTopColor: COLORS.borderLight,
+      paddingHorizontal: SPACING.md,
+      paddingTop: SPACING.sm,
+      paddingBottom: SPACING.sm,
+      backgroundColor: COLORS.surface,
+    },
+    staffPortalRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: SPACING.sm + 2,
+      minHeight: 52,
+      paddingHorizontal: SPACING.sm + 2,
+      paddingVertical: SPACING.sm,
+      borderRadius: RADIUS.md,
+      backgroundColor: COLORS.background,
+      borderWidth: 1,
+      borderColor: COLORS.borderLight,
+    },
+    staffPortalIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: RADIUS.sm,
+      backgroundColor: COLORS.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    staffPortalCopy: {
+      flex: 1,
+      minWidth: 0,
+    },
+    staffPortalTitle: {
+      fontSize: 13.5,
+      fontWeight: '700',
+      color: COLORS.textPrimary,
+    },
+    staffPortalSub: {
+      fontSize: 11.5,
+      color: COLORS.textMuted,
+      marginTop: 1,
     },
   }),
 );
