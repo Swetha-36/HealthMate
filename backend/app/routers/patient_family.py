@@ -1,16 +1,17 @@
 """Patient medicines, dose logs, medical documents, family permissions, and notification preferences."""
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
 import re
 import secrets
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.dependencies import AuthPrincipal, UserRole, get_current_user, require_roles
+from app.core.security import decrypt_bytes, encrypt_bytes
 from app.db.session import get_db
 from app.models.domain import (
     FamilyAccessPermission,
@@ -19,7 +20,6 @@ from app.models.domain import (
     MedicineDoseLog,
     NotificationPreference,
     Patient,
-    User,
 )
 from app.schemas.patient_family import (
     DoseLogCreate,
@@ -38,6 +38,36 @@ router = APIRouter(tags=["Patient Care, Documents & Family Hub"])
 settings = get_settings()
 
 ALLOWED_UPLOAD_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".txt"}
+
+
+def _validate_upload_content(ext: str, content: bytes) -> None:
+    valid = False
+    if ext == ".pdf":
+        valid = content.startswith(b"%PDF-")
+    elif ext == ".png":
+        valid = content.startswith(b"\x89PNG\r\n\x1a\n")
+    elif ext in {".jpg", ".jpeg"}:
+        valid = content.startswith(b"\xff\xd8\xff")
+    elif ext == ".webp":
+        valid = len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP"
+    elif ext == ".txt":
+        if b"\x00" not in content:
+            try:
+                content.decode("utf-8")
+                valid = True
+            except UnicodeDecodeError:
+                valid = False
+    if not valid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File content does not match allowed file type.",
+        )
+
+
+def _sanitize_download_filename(name: str) -> str:
+    base = Path(name or "document").name
+    cleaned = re.sub(r'[^a-zA-Z0-9._-]', "_", base).strip("._")
+    return cleaned[:120] or "document"
 
 
 def _medicine_out(med: Medicine) -> dict:
@@ -568,13 +598,14 @@ async def upload_medical_document(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=f"Uploaded file exceeds maximum allowed size ({settings.max_upload_bytes} bytes).",
         )
+    _validate_upload_content(ext, content)
 
     safe_stem = re.sub(r"[^a-zA-Z0-9_-]", "_", Path(raw_name).stem)[:48] or "record"
     storage_key = f"{pat.id}_{secrets.token_hex(6)}_{safe_stem}{ext}"
     upload_root = Path(settings.upload_dir)
     upload_root.mkdir(parents=True, exist_ok=True)
     target_path = upload_root / storage_key
-    target_path.write_bytes(content)
+    target_path.write_bytes(encrypt_bytes(content))
 
     doc = MedicalDocument(
         id=create_id("docu"),
@@ -612,7 +643,23 @@ def download_medical_document(
     path = Path(settings.upload_dir) / Path(doc.storage_key).name
     if not path.exists():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stored file not found.")
-    return FileResponse(path=path, filename=doc.file_name, media_type=doc.mime_type)
+    try:
+        plaintext = decrypt_bytes(path.read_bytes())
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to decrypt stored document.",
+        ) from exc
+    safe_name = _sanitize_download_filename(doc.file_name)
+    return Response(
+        content=plaintext,
+        media_type=doc.mime_type or "application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.delete("/medical-documents/{doc_id}")
@@ -682,11 +729,17 @@ def add_family_member(
         )
         db.flush()
 
+    if payload.caregiverUserId and payload.caregiverUserId != user.sub:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Linking another caregiver requires an accepted invitation.",
+        )
+
     perm = FamilyAccessPermission(
         id=create_id("fperm"),
         family_group_id=family_group_id,
         patient_id=member_patient_id,
-        caregiver_user_id=payload.caregiverUserId or user.sub,
+        caregiver_user_id=user.sub,
         member_name=payload.memberName.strip(),
         relationship=payload.relationship.strip(),
         phone=(payload.phone or "").strip(),

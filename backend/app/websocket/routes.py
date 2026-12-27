@@ -1,5 +1,7 @@
 """FastAPI WebSocket channels for live emergency state, ambulance tracking & telehealth."""
 import json
+import time
+from collections import deque
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from sqlalchemy.orm import Session
@@ -18,6 +20,10 @@ from app.services.telehealth_service import (
 from app.websocket.manager import consultation_manager, ws_manager
 
 router = APIRouter(tags=["WebSockets Live Tracking"])
+
+MAX_WS_FRAME_BYTES = 65536
+WS_RATE_WINDOW_SECONDS = 10.0
+WS_RATE_MAX_FRAMES = 60
 
 
 @router.websocket("/ws/emergency/{emergency_id}")
@@ -205,8 +211,20 @@ async def ws_consultation_room(
             exclude_ws=websocket,
         )
 
+        frame_times: deque[float] = deque()
         while True:
             raw = await websocket.receive_text()
+            if len(raw.encode("utf-8")) > MAX_WS_FRAME_BYTES:
+                await websocket.close(code=status.WS_1009_MESSAGE_TOO_BIG)
+                break
+            now_mono = time.monotonic()
+            cutoff = now_mono - WS_RATE_WINDOW_SECONDS
+            while frame_times and frame_times[0] < cutoff:
+                frame_times.popleft()
+            if len(frame_times) >= WS_RATE_MAX_FRAMES:
+                await websocket.send_json({"event": "chat.error", "data": {"detail": "Rate limit exceeded."}})
+                continue
+            frame_times.append(now_mono)
             if raw == "ping":
                 await websocket.send_json({"event": "pong"})
                 continue
