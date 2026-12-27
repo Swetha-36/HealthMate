@@ -16,9 +16,12 @@ import {
   ArrowUpDown,
   Building2,
   Calendar,
+  Compass,
   Info,
+  MapPin,
   Plus,
   Search,
+  ShieldAlert,
   Sparkles,
   Stethoscope,
   Video,
@@ -56,6 +59,16 @@ import ConfirmationDialog from '../components/common/ConfirmationDialog';
 import SkeletonLoader from '../components/common/SkeletonLoader';
 import OpdQueueCard from '../features/opdQueue/OpdQueueCard';
 import { opdQueueService } from '../features/opdQueue/opdQueueService';
+import { medicalSystemsService } from '../features/medicalSystems/medicalSystemsService';
+import {
+  MEDICAL_SYSTEMS_CATALOG,
+  getSystemMeta,
+} from '../features/medicalSystems/medicalSystemsCatalog';
+import SystemSelectorStrip from '../features/medicalSystems/components/SystemSelectorStrip';
+import RoleSubChipsBar from '../features/medicalSystems/components/RoleSubChipsBar';
+import CareFilterBar from '../features/medicalSystems/components/CareFilterBar';
+import MedicalSystemsGuideModal from '../features/medicalSystems/components/MedicalSystemsGuideModal';
+import GuidedCareMapperModal from '../features/medicalSystems/components/GuidedCareMapperModal';
 
 const MY_APPT_TABS = [
   { key: 'Upcoming', label: 'Upcoming' },
@@ -109,6 +122,23 @@ export default function AppointmentsScreen({ route, navigation }) {
     locations: [],
     domains: [],
   });
+
+  // --- Multi-System Medical Care State ---
+  const [medicalSystemKey, setMedicalSystemKey] = useState('all');
+  const [medicalRoleKey, setMedicalRoleKey] = useState('all');
+  const [careFilters, setCareFilters] = useState({
+    availableToday: false,
+    videoOnly: false,
+    nearestFirst: false,
+    integratedOnly: false,
+    language: 'Any',
+    sort: 'relevance',
+  });
+  const [systemsCatalog, setSystemsCatalog] = useState(MEDICAL_SYSTEMS_CATALOG);
+  const [emergencyAlert, setEmergencyAlert] = useState(null);
+  const [nearestHospitals, setNearestHospitals] = useState([]);
+  const [showSystemsGuide, setShowSystemsGuide] = useState(false);
+  const [showCareMapper, setShowCareMapper] = useState(false);
 
   // --- My Appointments State ---
   const [statusFilter, setStatusFilter] = useState('Upcoming');
@@ -184,6 +214,26 @@ export default function AppointmentsScreen({ route, navigation }) {
       });
       return () => cancelAnimationFrame(frame);
     }
+    if (
+      route?.params?.medicalSystemKey ||
+      route?.params?.medicalRoleKey
+    ) {
+      const targetSys = route.params.medicalSystemKey || 'all';
+      const targetRole = route.params.medicalRoleKey || 'all';
+      const targetSection = route.params.initialSection || 'discover';
+      const frame = requestAnimationFrame(() => {
+        setChildcareMode(false);
+        setActiveSection(targetSection);
+        setMedicalSystemKey(targetSys);
+        setMedicalRoleKey(targetRole);
+        navigation.setParams({
+          initialSection: undefined,
+          medicalSystemKey: undefined,
+          medicalRoleKey: undefined,
+        });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     if (route?.params?.initialSection) {
       const targetSection = route.params.initialSection;
       const frame = requestAnimationFrame(() => {
@@ -220,6 +270,8 @@ export default function AppointmentsScreen({ route, navigation }) {
     route?.params?.pediatricDomainId,
     route?.params?.pediatricSpecialization,
     route?.params?.pediatricProblemQuery,
+    route?.params?.medicalSystemKey,
+    route?.params?.medicalRoleKey,
     appointments,
     navigation,
     openEditForm,
@@ -303,46 +355,28 @@ export default function AppointmentsScreen({ route, navigation }) {
     setSearchQuery('');
   };
 
+  // Load medical systems catalog (with live DB counts when remote is active)
+  useEffect(() => {
+    let active = true;
+    medicalSystemsService
+      .getSystems()
+      .then((list) => {
+        if (active && Array.isArray(list) && list.length) {
+          setSystemsCatalog(list);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [catalogDoctors]);
+
   // Run doctor discovery search
   const runSearch = useCallback(async () => {
     setSearchError(null);
     try {
-      const list = childcareEnabled
-        ? await doctorService.searchPediatricDoctors({
-            query: searchQuery,
-            location: selectedLocation,
-            ageBand: childAgeBand,
-            domainId: filters.domainId,
-            consultationType: filters.consultationType,
-            specialization: filters.specialization,
-            availability: filters.availability,
-            maxFee: filters.maxFee,
-            minRating: filters.minRating,
-            sortBy: filters.sortBy,
-          })
-        : await doctorService.searchDoctors({
-            query: searchQuery,
-            location: selectedLocation,
-            domainId: filters.domainId,
-            consultationType: filters.consultationType,
-            specialization: filters.specialization,
-            availability: filters.availability,
-            maxFee: filters.maxFee,
-            minRating: filters.minRating,
-            sortBy: filters.sortBy,
-          });
-      setDoctorResults(list);
-    } catch (err) {
-      setSearchError(err.message || 'Unable to search doctors right now.');
-    } finally {
-      setLoadingDoctors(false);
-    }
-  }, [searchQuery, selectedLocation, filters, childcareEnabled, childAgeBand]);
-
-  useEffect(() => {
-    let active = true;
-    const promise = childcareEnabled
-      ? doctorService.searchPediatricDoctors({
+      if (childcareEnabled) {
+        const list = await doctorService.searchPediatricDoctors({
           query: searchQuery,
           location: selectedLocation,
           ageBand: childAgeBand,
@@ -353,36 +387,76 @@ export default function AppointmentsScreen({ route, navigation }) {
           maxFee: filters.maxFee,
           minRating: filters.minRating,
           sortBy: filters.sortBy,
-        })
-      : doctorService.searchDoctors({
-          query: searchQuery,
-          location: selectedLocation,
-          domainId: filters.domainId,
-          consultationType: filters.consultationType,
-          specialization: filters.specialization,
-          availability: filters.availability,
-          maxFee: filters.maxFee,
-          minRating: filters.minRating,
-          sortBy: filters.sortBy,
         });
-    promise
-      .then((list) => {
-        if (active) {
-          setSearchError(null);
-          setDoctorResults(list);
-          setLoadingDoctors(false);
+        setEmergencyAlert(null);
+        setNearestHospitals([]);
+        setDoctorResults(list);
+      } else {
+        const effectiveMode = careFilters.videoOnly
+          ? 'video'
+          : filters.consultationType === 'Video'
+            ? 'video'
+            : filters.consultationType === 'In-Person'
+              ? 'in_person'
+              : 'all';
+        const res = await medicalSystemsService.searchCareDirectory({
+          q: searchQuery,
+          system: medicalSystemKey,
+          role: medicalRoleKey,
+          consultationMode: effectiveMode,
+          language: careFilters.language,
+          availableToday: careFilters.availableToday || filters.availability === 'Today',
+          integratedOnly: careFilters.integratedOnly,
+          maxFeeInr: filters.maxFee,
+          sort: careFilters.nearestFirst ? 'nearest' : careFilters.sort || filters.sortBy || 'relevance',
+        });
+        let docs = Array.isArray(res?.doctors) ? res.doctors : [];
+        if (selectedLocation) {
+          const locLow = selectedLocation.trim().toLowerCase();
+          docs = docs.filter((d) =>
+            `${d.city || ''} ${d.area || ''} ${d.hospitalName || ''} ${d.hospitalAddress || ''}`
+              .toLowerCase()
+              .includes(locLow)
+          );
         }
-      })
-      .catch((err) => {
-        if (active) {
-          setSearchError(err.message || 'Unable to search doctors right now.');
-          setLoadingDoctors(false);
+        if (filters.minRating) {
+          docs = docs.filter((d) => Number(d.rating || 0) >= Number(filters.minRating));
         }
-      });
+        setEmergencyAlert(res?.emergencyAlert?.triggered ? res.emergencyAlert : null);
+        setNearestHospitals(Array.isArray(res?.nearestHospitals) ? res.nearestHospitals : []);
+        setDoctorResults(docs);
+      }
+    } catch (err) {
+      setSearchError(err.message || 'Unable to search doctors right now.');
+    } finally {
+      setLoadingDoctors(false);
+    }
+  }, [
+    searchQuery,
+    selectedLocation,
+    filters,
+    childcareEnabled,
+    childAgeBand,
+    medicalSystemKey,
+    medicalRoleKey,
+    careFilters,
+  ]);
+
+  useEffect(() => {
+    let active = true;
+    const timer = Promise.resolve().then(() => {
+      if (active) {
+        return runSearch();
+      }
+      return undefined;
+    });
+    timer.catch(() => {
+      if (active) setLoadingDoctors(false);
+    });
     return () => {
       active = false;
     };
-  }, [searchQuery, selectedLocation, filters, appointments, childcareEnabled, childAgeBand]);
+  }, [runSearch, appointments]);
 
   const handleCommitSearch = async (term) => {
     const clean = String(term || '').trim();
@@ -406,6 +480,16 @@ export default function AppointmentsScreen({ route, navigation }) {
     setSearchQuery('');
     setSelectedLocation('');
     setFilters(DEFAULT_FILTERS);
+    setMedicalSystemKey('all');
+    setMedicalRoleKey('all');
+    setCareFilters({
+      availableToday: false,
+      videoOnly: false,
+      nearestFirst: false,
+      integratedOnly: false,
+      language: 'Any',
+      sort: 'relevance',
+    });
   };
 
   const activeFilterCount = useMemo(() => {
@@ -815,6 +899,59 @@ export default function AppointmentsScreen({ route, navigation }) {
         </View>
       ) : null}
 
+      {/* Multi-System Medical Care Ecosystem Controls (Non-Childcare) */}
+      {!childcareEnabled ? (
+        <View style={[styles.modeSelectorCard, depthEnabled && LAYER_STYLES.card]}>
+          <View style={styles.msHeaderRow}>
+            <Text style={styles.modePrompt}>Medical System &amp; Care Mapper</Text>
+            <View style={styles.msActionsRow}>
+              <TouchableOpacity
+                onPress={() => setShowSystemsGuide(true)}
+                accessibilityRole="button"
+                style={styles.msUtilityPill}
+              >
+                <Compass size={12} color={COLORS.primary} />
+                <Text style={styles.msUtilityText}>Compare Systems</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setShowCareMapper(true)}
+                accessibilityRole="button"
+                style={styles.msUtilityPillNavy}
+              >
+                <Sparkles size={12} color={COLORS.tealOnDark} />
+                <Text style={styles.msUtilityTextNavy}>Help Me Choose</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <SystemSelectorStrip
+            systems={systemsCatalog}
+            selectedSystem={medicalSystemKey}
+            onSelect={(sysKey) => {
+              setMedicalSystemKey(sysKey);
+              setMedicalRoleKey('all');
+            }}
+          />
+
+          <RoleSubChipsBar
+            systemKey={medicalSystemKey}
+            selectedRole={medicalRoleKey}
+            onSelectRole={setMedicalRoleKey}
+            rolesOverride={
+              systemsCatalog.find((s) => s.key === medicalSystemKey)?.roles || null
+            }
+          />
+
+          <CareFilterBar
+            filters={careFilters}
+            onChange={(patch) =>
+              setCareFilters((prev) => ({ ...prev, ...patch }))
+            }
+            onReset={handleResetFilters}
+          />
+        </View>
+      ) : null}
+
       {/* Smart Doctor Search Bar */}
       <SmartSearchBar
         value={searchQuery}
@@ -834,9 +971,92 @@ export default function AppointmentsScreen({ route, navigation }) {
         placeholder={
           childcareEnabled
             ? 'Child problem, pediatric field, doctor, or hospital...'
-            : undefined
+            : 'Symptom (panchakarma, root canal, slip disc), system, or doctor...'
         }
       />
+
+      {/* Vital Pink Emergency Red-Flag Routing Card */}
+      {!childcareEnabled && emergencyAlert?.triggered ? (
+        <View style={styles.emergencyInterceptCard}>
+          <View style={styles.emergencyInterceptHead}>
+            <ShieldAlert size={18} color={COLORS.dangerText} />
+            <Text style={styles.emergencyInterceptTitle}>
+              Emergency Red-Flag Detected
+            </Text>
+          </View>
+          <Text style={styles.emergencyInterceptBody}>
+            {emergencyAlert.message}
+          </Text>
+          <PrimaryButton
+            title="Open Emergency SOS (24/7 Allopathy ER)"
+            danger
+            size="sm"
+            icon={<ShieldAlert size={15} color={COLORS.textInverse} />}
+            onPress={() => navigation.navigate('EmergencySos')}
+          />
+        </View>
+      ) : null}
+
+      {/* Nearest Supporting Hospitals & Clinics Strip */}
+      {!childcareEnabled && nearestHospitals.length > 0 ? (
+        <View style={styles.nearestHospWrap}>
+          <View style={styles.nearestHospHead}>
+            <Text style={styles.nearestHospTitle}>
+              Nearest Hospitals &amp; Clinics ({nearestHospitals.length})
+            </Text>
+            <TouchableOpacity
+              onPress={() =>
+                navigation.navigate('NearbyHospitals', {
+                  medicalSystem: medicalSystemKey,
+                })
+              }
+              accessibilityRole="button"
+            >
+              <Text style={styles.nearestHospLink}>See all ›</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.nearestHospScroll}
+          >
+            {nearestHospitals.slice(0, 6).map((hosp) => (
+              <TouchableOpacity
+                key={hosp.id}
+                onPress={() =>
+                  navigation.navigate('HospitalDetails', { hospitalId: hosp.id })
+                }
+                accessibilityRole="button"
+                style={styles.nearestHospCard}
+              >
+                <View style={styles.nearestHospTop}>
+                  <Text style={styles.nearestHospName} numberOfLines={2}>
+                    {hosp.name}
+                  </Text>
+                  {typeof hosp.distanceKm === 'number' ? (
+                    <View style={styles.nearestDistPill}>
+                      <MapPin size={10} color={COLORS.infoText} />
+                      <Text style={styles.nearestDistText}>{hosp.distanceKm} km</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={styles.nearestFacilityType} numberOfLines={1}>
+                  {hosp.facilityType || (hosp.emergencyAvailable ? '24/7 Emergency Hospital' : 'Clinic / Hospital')}
+                </Text>
+                <View style={styles.nearestSysRow}>
+                  {(hosp.supportedSystems || ['allopathy']).slice(0, 3).map((sk) => (
+                    <View key={sk} style={styles.nearestSysPill}>
+                      <Text style={styles.nearestSysText}>
+                        {getSystemMeta(sk).shortLabel}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
 
       {/* Sort & Count Bar */}
       <View style={styles.resultsBar}>
@@ -1184,6 +1404,37 @@ export default function AppointmentsScreen({ route, navigation }) {
         onClose={() => setFilterModalVisible(false)}
         onApply={(nextFilters) => setFilters(nextFilters)}
         onReset={handleResetFilters}
+      />
+
+      {/* Multi-System Guide & Guided Care Mapper Modals */}
+      <MedicalSystemsGuideModal
+        visible={showSystemsGuide}
+        systems={systemsCatalog}
+        onClose={() => setShowSystemsGuide(false)}
+        onSelectSystem={(sysKey) => {
+          setChildcareMode(false);
+          setMedicalSystemKey(sysKey);
+          setMedicalRoleKey('all');
+        }}
+        onSelectRole={(sysKey, roleKey) => {
+          setChildcareMode(false);
+          setMedicalSystemKey(sysKey);
+          setMedicalRoleKey(roleKey);
+        }}
+        onViewHospitals={(sysKey) =>
+          navigation.navigate('NearbyHospitals', { medicalSystem: sysKey })
+        }
+      />
+
+      <GuidedCareMapperModal
+        visible={showCareMapper}
+        onClose={() => setShowCareMapper(false)}
+        onSelectRecommendation={(sysKey, roleKey) => {
+          setChildcareMode(false);
+          setMedicalSystemKey(sysKey);
+          setMedicalRoleKey(roleKey);
+        }}
+        onOpenEmergencySos={() => navigation.navigate('EmergencySos')}
       />
 
       {/* Manual External Visit Add / Edit Modal */}
@@ -1797,5 +2048,157 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.primary,
+  },
+  msHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 6,
+  },
+  msActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  msUtilityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: COLORS.mintBorder,
+  },
+  msUtilityText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.secondaryDark,
+  },
+  msUtilityPillNavy: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.navyPrimary,
+  },
+  msUtilityTextNavy: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.textOnDark,
+  },
+  emergencyInterceptCard: {
+    backgroundColor: COLORS.dangerBg,
+    borderWidth: 1.5,
+    borderColor: COLORS.danger,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.md,
+    gap: SPACING.sm,
+    marginBottom: SPACING.md,
+  },
+  emergencyInterceptHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  emergencyInterceptTitle: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: COLORS.dangerText,
+  },
+  emergencyInterceptBody: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: COLORS.dangerText,
+    fontWeight: '500',
+  },
+  nearestHospWrap: {
+    marginBottom: SPACING.md,
+    gap: 6,
+  },
+  nearestHospHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  nearestHospTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  nearestHospLink: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  nearestHospScroll: {
+    gap: SPACING.sm,
+    paddingVertical: 2,
+  },
+  nearestHospCard: {
+    width: 248,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    padding: SPACING.md,
+    gap: 5,
+  },
+  nearestHospTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  nearestHospName: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  nearestDistPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: COLORS.navySoft,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: RADIUS.full,
+  },
+  nearestDistText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: COLORS.infoText,
+    fontVariant: ['tabular-nums'],
+  },
+  nearestFacilityType: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.primary,
+  },
+  nearestSysRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    marginTop: 2,
+  },
+  nearestSysPill: {
+    backgroundColor: COLORS.primarySoft,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  nearestSysText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.secondaryDark,
   },
 }));

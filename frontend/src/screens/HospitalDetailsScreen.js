@@ -24,6 +24,7 @@ import { hospitalService } from '../services/hospitalService';
 import { calculateDistanceKm } from '../services/doctorService';
 import { locationService } from '../services/locationService';
 import { getHospitalGallerySources } from '../utils/hospitalMedia';
+import { getSystemMeta } from '../features/medicalSystems/medicalSystemsCatalog';
 import AppHeader from '../components/common/AppHeader';
 import Card from '../components/common/Card';
 import StatusBadge from '../components/common/StatusBadge';
@@ -199,6 +200,9 @@ export default function HospitalDetailsScreen({ navigation, route }) {
           <View style={styles.heroTop}>
             <View style={{ flex: 1 }}>
               <Text style={styles.heroName}>{hospital.name}</Text>
+              {hospital.facilityType ? (
+                <Text style={styles.heroFacilityType}>{hospital.facilityType}</Text>
+              ) : null}
               <View style={styles.heroBadges}>
                 <StatusBadge
                   label={hospital.isOpen ? 'Open' : 'Closed'}
@@ -215,6 +219,18 @@ export default function HospitalDetailsScreen({ navigation, route }) {
                   }
                   tone={hospital.emergencyAvailable ? 'danger' : 'neutral'}
                 />
+              </View>
+              <View style={styles.heroSystemsRow}>
+                {(hospital.supportedSystems?.length
+                  ? hospital.supportedSystems
+                  : ['allopathy']
+                ).map((sysKey) => (
+                  <View key={sysKey} style={styles.heroSystemPill}>
+                    <Text style={styles.heroSystemText}>
+                      {getSystemMeta(sysKey).shortLabel}
+                    </Text>
+                  </View>
+                ))}
               </View>
             </View>
           </View>
@@ -403,42 +419,48 @@ export default function HospitalDetailsScreen({ navigation, route }) {
             message="Hospital administrators can assign specialists to this hospital."
           />
         ) : (
-          hospital.doctors.map((doc) => (
-            <Card key={doc.id} style={styles.docCard}>
-              <View style={styles.docRow}>
-                <DoctorAvatar
-                  doctorId={doc.id}
-                  name={doc.fullName}
-                  photoUrl={doc.photoUrl}
-                  size={48}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={TYPOGRAPHY.h3}>{doc.fullName}</Text>
-                  <Text style={styles.docSpec}>{doc.specialization}</Text>
-                  <Text style={TYPOGRAPHY.caption}>
-                    {doc.consultationTimings || '09:00 AM - 05:00 PM'}
-                  </Text>
+          hospital.doctors.map((doc) => {
+            const docSys = getSystemMeta(doc.medicalSystemKey || 'allopathy');
+            return (
+              <Card key={doc.id} style={styles.docCard}>
+                <View style={styles.docRow}>
+                  <DoctorAvatar
+                    doctorId={doc.id}
+                    name={doc.fullName}
+                    photoUrl={doc.photoUrl}
+                    size={48}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={TYPOGRAPHY.h3}>{doc.fullName}</Text>
+                    <Text style={styles.docSpec}>
+                      {docSys.shortLabel} · {doc.specialization}
+                    </Text>
+                    <Text style={TYPOGRAPHY.caption}>
+                      {doc.degreeQualification ? `${doc.degreeQualification} • ` : ''}
+                      {doc.consultationTimings || '09:00 AM - 05:00 PM'}
+                    </Text>
+                  </View>
+                  {doc.emergencyAvailable ? (
+                    <StatusBadge label="Emergency" tone="danger" />
+                  ) : null}
                 </View>
-                {doc.emergencyAvailable ? (
-                  <StatusBadge label="Emergency" tone="danger" />
-                ) : null}
-              </View>
-              <View style={styles.docActions}>
-                <SecondaryButton
-                  title="Doctor Profile"
-                  size="sm"
-                  onPress={() => navigation.navigate('DoctorProfile', { doctorId: doc.id })}
-                  style={{ flex: 1 }}
-                />
-                <PrimaryButton
-                  title="Book Visit"
-                  size="sm"
-                  onPress={() => navigation.navigate('BookAppointment', { doctorId: doc.id })}
-                  style={{ flex: 1 }}
-                />
-              </View>
-            </Card>
-          ))
+                <View style={styles.docActions}>
+                  <SecondaryButton
+                    title="Doctor Profile"
+                    size="sm"
+                    onPress={() => navigation.navigate('DoctorProfile', { doctorId: doc.id })}
+                    style={{ flex: 1 }}
+                  />
+                  <PrimaryButton
+                    title="Book Visit"
+                    size="sm"
+                    onPress={() => navigation.navigate('BookAppointment', { doctorId: doc.id })}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </Card>
+            );
+          })
         )}
       </ScrollView>
     </SafeAreaView>
@@ -495,7 +517,30 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS }) => StyleSheet.create(
     fontSize: 18,
     fontWeight: '700',
     color: COLORS.textOnDark,
+    marginBottom: 4,
+  },
+  heroFacilityType: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: COLORS.tealOnDark,
     marginBottom: 6,
+  },
+  heroSystemsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+  },
+  heroSystemPill: {
+    backgroundColor: COLORS.navyMuted,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: RADIUS.full,
+  },
+  heroSystemText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.tealOnDark,
   },
   heroBadges: {
     flexDirection: 'row',

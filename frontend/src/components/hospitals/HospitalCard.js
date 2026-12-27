@@ -9,6 +9,7 @@ import {
   Stethoscope,
 } from 'lucide-react-native';
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
+import { getSystemMeta } from '../../features/medicalSystems/medicalSystemsCatalog';
 import Card from '../common/Card';
 import StatusBadge from '../common/StatusBadge';
 import PrimaryButton from '../common/PrimaryButton';
@@ -23,6 +24,10 @@ export default function HospitalCard({ hospital, onPress, onBookOrSos, actionLab
   );
   const availableBeds = hospital.bedSummary?.availableBeds ?? 0;
   const icuAvailable = hospital.bedSummary?.icuAvailable ?? 0;
+  const supportedSystems =
+    Array.isArray(hospital.supportedSystems) && hospital.supportedSystems.length > 0
+      ? hospital.supportedSystems
+      : ['allopathy'];
 
   return (
     <Card onPress={onPress} style={[styles.card, style]}>
@@ -39,6 +44,11 @@ export default function HospitalCard({ hospital, onPress, onBookOrSos, actionLab
           <Text style={styles.name} numberOfLines={2}>
             {hospital.name}
           </Text>
+          {hospital.facilityType ? (
+            <Text style={styles.facilityTypeText} numberOfLines={1}>
+              {hospital.facilityType}
+            </Text>
+          ) : null}
           <View style={styles.badgesRow}>
             <StatusBadge
               label={hospital.isOpen ? 'Open' : 'Closed'}
@@ -48,6 +58,15 @@ export default function HospitalCard({ hospital, onPress, onBookOrSos, actionLab
             {hospital.emergencyAvailable ? (
               <StatusBadge label="24/7 Emergency" tone="danger" showDot />
             ) : null}
+          </View>
+          <View style={styles.systemsRow}>
+            {supportedSystems.slice(0, 4).map((sysKey) => (
+              <View key={sysKey} style={styles.systemPill}>
+                <Text style={styles.systemPillText}>
+                  {getSystemMeta(sysKey).shortLabel}
+                </Text>
+              </View>
+            ))}
           </View>
         </View>
 
@@ -166,7 +185,30 @@ const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.crea
     ...TYPOGRAPHY.h3,
     fontSize: 16,
     fontWeight: '700',
-    marginBottom: 6,
+    marginBottom: 2,
+  },
+  facilityTypeText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.primary,
+    marginBottom: 5,
+  },
+  systemsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 5,
+    marginTop: 6,
+  },
+  systemPill: {
+    backgroundColor: COLORS.infoBg,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  systemPillText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: COLORS.infoText,
   },
   badgesRow: {
     flexDirection: 'row',
@@ -182,7 +224,8 @@ const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.crea
   distanceText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: COLORS.navyPrimary,
+    color: COLORS.infoText,
+    fontVariant: ['tabular-nums'],
   },
   infoBlock: {
     marginTop: SPACING.md,

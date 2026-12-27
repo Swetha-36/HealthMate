@@ -5,6 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.dependencies import AuthPrincipal, UserRole, require_roles
+from app.db.session import get_db
+from app.db.spatial import is_postgres, st_dwithin_km_expr, to_wkt_point
 from app.models.domain import (
     Doctor,
     DoctorAvailability,
@@ -16,8 +18,6 @@ from app.models.domain import (
     HospitalPhoto,
     User,
 )
-from app.db.session import get_db
-from app.db.spatial import is_postgres, st_dwithin_km_expr, to_wkt_point
 from app.schemas.hospital import (
     EquipmentCreate,
     EquipmentUpdate,
@@ -53,6 +53,7 @@ def _search_hospitals_impl(
     min_beds: int,
     facility: str,
     specialization: str,
+    medical_system: str = "",
 ) -> list[dict]:
     query = db.query(Hospital).filter(Hospital.deleted_at.is_(None))
     if emergency_only:
@@ -109,6 +110,10 @@ def _search_hospitals_impl(
         if spec_low and spec_low != "all":
             if not any(spec_low in (d.get("specialization") or "").lower() for d in h["doctors"]):
                 continue
+        sys_low = medical_system.strip().lower()
+        if sys_low and sys_low != "all":
+            if sys_low not in [str(x).lower() for x in (h.get("supportedSystems") or ["allopathy"])]:
+                continue
         filtered.append(h)
 
     if lat is not None and lng is not None:
@@ -128,12 +133,13 @@ def list_hospitals(
     minBeds: int = Query(default=0, ge=0),
     facility: str = Query(default=""),
     specialization: str = Query(default=""),
+    medical_system: str = Query(default=""),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
     results = _search_hospitals_impl(
-        db, lat, lng, q, cityOrPin, emergencyOnly, openOnly, maxDistanceKm, minBeds, facility, specialization
+        db, lat, lng, q, cityOrPin, emergencyOnly, openOnly, maxDistanceKm, minBeds, facility, specialization, medical_system
     )
     total = len(results)
     return {"hospitals": results[offset : offset + limit], "pagination": {"limit": limit, "offset": offset, "total": total}}

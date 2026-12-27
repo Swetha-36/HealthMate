@@ -10,6 +10,7 @@ import {
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
+import { formatConsultFee, getSystemMeta } from '../../features/medicalSystems/medicalSystemsCatalog';
 import PrimaryButton from '../common/PrimaryButton';
 import SecondaryButton from '../common/SecondaryButton';
 import DoctorAvatar from './DoctorAvatar';
@@ -33,6 +34,17 @@ export default function DoctorCard({
       : doctor.inPersonFee ?? doctor.videoFee ?? 0;
 
   const isAvailableToday = doctor.availabilityStatus === 'Available Today';
+  const sysMeta = getSystemMeta(doctor.medicalSystemKey || 'allopathy');
+  const councilShort = String(doctor.registrationCouncil || sysMeta.councilName || '')
+    .split('—')[0]
+    .trim();
+  const degreeShort = String(doctor.degreeQualification || doctor.qualifications || '')
+    .split('(')[0]
+    .trim();
+  const langLabel = Array.isArray(doctor.languages) && doctor.languages.length
+    ? doctor.languages.slice(0, 3).join(', ')
+    : '';
+  const currency = doctor.currency || 'USD';
 
   return (
     <View style={[styles.card, depthEnabled && LAYER_STYLES.card, style]}>
@@ -62,14 +74,24 @@ export default function DoctorCard({
           <Text style={styles.specialization} numberOfLines={1}>
             {doctor.specialization}
           </Text>
-          {doctor.domain ? (
+          {!doctor.isChildcare ? (
+            <View style={styles.systemBadge}>
+              <Text style={styles.systemBadgeText} numberOfLines={1}>
+                {sysMeta.shortLabel}
+                {degreeShort ? ` · ${degreeShort}` : ''}
+                {councilShort ? ` · ${councilShort}` : ''}
+              </Text>
+            </View>
+          ) : null}
+          {doctor.domain && doctor.isChildcare ? (
             <Text style={styles.domainMeta} numberOfLines={1}>
               {doctor.domain}
-              {doctor.isChildcare && doctor.ageRangeLabel ? ` • ${doctor.ageRangeLabel}` : ''}
+              {doctor.ageRangeLabel ? ` • ${doctor.ageRangeLabel}` : ''}
             </Text>
           ) : null}
           <Text style={styles.qualifications} numberOfLines={1}>
-            {doctor.qualifications} • {doctor.experienceYears} yrs exp.
+            {doctor.experienceYears} yrs exp.
+            {langLabel ? ` • ${langLabel}` : ''}
           </Text>
         </View>
 
@@ -100,19 +122,27 @@ export default function DoctorCard({
         </View>
       </View>
 
+      {doctor.roleSummary && !doctor.isChildcare ? (
+        <Text style={styles.roleSummary} numberOfLines={1}>
+          {doctor.roleSummary}
+        </Text>
+      ) : null}
+
       {/* Consultation Modes & Availability Status */}
       <View style={styles.badgesRow}>
         {supportsInPerson ? (
           <View style={styles.modeBadge}>
             <Building2 size={12} color={COLORS.primary} />
-            <Text style={styles.modeBadgeText}>In-Person ${doctor.inPersonFee}</Text>
+            <Text style={styles.modeBadgeText}>
+              In-Person {formatConsultFee(doctor.inPersonFee, currency)}
+            </Text>
           </View>
         ) : null}
         {supportsVideo ? (
           <View style={[styles.modeBadge, styles.videoModeBadge]}>
             <Video size={12} color={COLORS.secondaryDark} />
             <Text style={styles.videoModeText}>
-              Video ${doctor.videoFee ?? doctor.inPersonFee}
+              Video {formatConsultFee(doctor.videoFee ?? doctor.inPersonFee, currency)}
             </Text>
           </View>
         ) : null}
@@ -158,7 +188,7 @@ export default function DoctorCard({
         </View>
         <View style={styles.feeWrap}>
           <Text style={styles.feeLabel}>Consultation</Text>
-          <Text style={styles.feeValue}>${displayFee}</Text>
+          <Text style={styles.feeValue}>{formatConsultFee(displayFee, currency)}</Text>
         </View>
       </View>
       </TouchableOpacity>
@@ -221,6 +251,25 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontWeight: '600',
     color: COLORS.textSecondary,
     marginTop: 1,
+  },
+  systemBadge: {
+    alignSelf: 'flex-start',
+    marginTop: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.infoBg,
+    maxWidth: '100%',
+  },
+  systemBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: COLORS.infoText,
+  },
+  roleSummary: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: SPACING.xs + 2,
   },
   qualifications: {
     ...TYPOGRAPHY.caption,
@@ -286,6 +335,7 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontSize: 11,
     fontWeight: '700',
     color: COLORS.primary,
+    fontVariant: ['tabular-nums'],
   },
   videoModeBadge: {
     backgroundColor: COLORS.secondaryLight,
@@ -294,6 +344,7 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontSize: 11,
     fontWeight: '700',
     color: COLORS.secondaryDark,
+    fontVariant: ['tabular-nums'],
   },
   availBadge: {
     flexDirection: 'row',

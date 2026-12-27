@@ -27,6 +27,10 @@ import {
 } from 'lucide-react-native';
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { doctorService } from '../services/doctorService';
+import {
+  formatConsultFee,
+  getSystemMeta,
+} from '../features/medicalSystems/medicalSystemsCatalog';
 import { addDays, formatDisplayDate, toLocalDateString } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
 import DoctorAvatar from '../components/appointments/DoctorAvatar';
@@ -236,6 +240,9 @@ export default function DoctorProfileScreen({ navigation, route }) {
 
   const supportsVideo = doctor.consultationTypes?.includes('Video');
   const supportsInPerson = doctor.consultationTypes?.includes('In-Person');
+  const systemMeta = getSystemMeta(doctor.medicalSystemKey || 'allopathy');
+  const isNonAllopathy = systemMeta.key !== 'allopathy';
+  const currency = doctor.currency || 'USD';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -281,6 +288,12 @@ export default function DoctorProfileScreen({ navigation, route }) {
                 </Text>
               ) : null}
               <Text style={styles.specialization}>{doctor.specialization}</Text>
+              <View style={styles.systemMetaPill}>
+                <Text style={styles.systemMetaPillText}>
+                  {systemMeta.shortLabel}
+                  {doctor.degreeQualification ? ` · ${doctor.degreeQualification}` : ''}
+                </Text>
+              </View>
               <Text style={styles.qualifications}>{doctor.qualifications}</Text>
               <View style={styles.statRow}>
                 <View style={styles.statPill}>
@@ -316,6 +329,16 @@ export default function DoctorProfileScreen({ navigation, route }) {
           </View>
         </View>
 
+        {/* Calm Respectful Scope Notice for Non-Allopathy Practitioners */}
+        {isNonAllopathy ? (
+          <View style={styles.scopeDisclaimerCard}>
+            <ShieldCheck size={16} color={COLORS.infoText} />
+            <Text style={styles.scopeDisclaimerText}>
+              {doctor.scopeDisclaimer || systemMeta.scopeDisclaimer}
+            </Text>
+          </View>
+        ) : null}
+
         {/* Consultation Fees */}
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Consultation Fees</Text>
@@ -331,7 +354,7 @@ export default function DoctorProfileScreen({ navigation, route }) {
                 <Text style={styles.feeCardTitle}>In-Person Visit</Text>
               </View>
               <Text style={styles.feeAmount}>
-                {supportsInPerson ? `$${doctor.inPersonFee}` : 'Unavailable'}
+                {supportsInPerson ? formatConsultFee(doctor.inPersonFee, currency) : 'Unavailable'}
               </Text>
               <Text style={styles.feeSub}>{doctor.hospitalName}</Text>
             </View>
@@ -349,7 +372,7 @@ export default function DoctorProfileScreen({ navigation, route }) {
               </View>
               <Text style={styles.feeAmount}>
                 {supportsVideo
-                  ? `$${doctor.videoFee ?? doctor.inPersonFee}`
+                  ? formatConsultFee(doctor.videoFee ?? doctor.inPersonFee, currency)
                   : 'Unavailable'}
               </Text>
               <Text style={styles.feeSub}>
@@ -558,7 +581,10 @@ export default function DoctorProfileScreen({ navigation, route }) {
               {selectedMode} Fee
             </Text>
             <Text style={styles.footerFeeVal}>
-              ${selectedMode === 'Video' ? (doctor.videoFee ?? doctor.inPersonFee) : doctor.inPersonFee}
+              {formatConsultFee(
+                selectedMode === 'Video' ? (doctor.videoFee ?? doctor.inPersonFee) : doctor.inPersonFee,
+                currency
+              )}
             </Text>
           </View>
           <PrimaryButton
@@ -643,6 +669,36 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontWeight: '700',
     color: COLORS.primary,
     marginTop: 2,
+  },
+  systemMetaPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: COLORS.infoBg,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    marginTop: 4,
+  },
+  systemMetaPillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.infoText,
+  },
+  scopeDisclaimerCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: COLORS.infoBg,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.md,
+  },
+  scopeDisclaimerText: {
+    flex: 1,
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: COLORS.infoText,
   },
   qualifications: {
     ...TYPOGRAPHY.caption,
@@ -743,6 +799,7 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontWeight: '700',
     color: COLORS.primary,
     marginTop: 6,
+    fontVariant: ['tabular-nums'],
   },
   feeSub: {
     fontSize: 11,
@@ -1066,6 +1123,7 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontSize: 20,
     fontWeight: '700',
     color: COLORS.primary,
+    fontVariant: ['tabular-nums'],
   },
   bookBtn: {
     flex: 1,

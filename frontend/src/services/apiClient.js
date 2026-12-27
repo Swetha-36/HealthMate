@@ -178,6 +178,10 @@ export const API_ENDPOINTS = {
     `/opd-queue/appointment/${encodeURIComponent(appointmentId)}`,
   OPD_QUEUE_ADVANCE: (appointmentId) =>
     `/opd-queue/appointment/${encodeURIComponent(appointmentId)}/advance`,
+  MEDICAL_SYSTEMS: '/medical-systems',
+  MEDICAL_SYSTEM_DETAIL: (systemKey) =>
+    `/medical-systems/${encodeURIComponent(systemKey)}`,
+  CARE_DIRECTORY_SEARCH: '/search/care-directory',
 };
 
 let authToken = null;

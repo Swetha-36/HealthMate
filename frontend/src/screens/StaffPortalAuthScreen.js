@@ -10,8 +10,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ambulance, Building2, RefreshCw, Server, ShieldCheck } from 'lucide-react-native';
+import { Ambulance, Building2, RefreshCw, Server, ShieldCheck, Stethoscope } from 'lucide-react-native';
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
+import { DEMO_DOCTOR_LOGINS } from '../features/medicalSystems/medicalSystemsCatalog';
 import { useAppData } from '../hooks/useAppData';
 import {
   checkBackendHealth,
@@ -29,9 +30,10 @@ import SecondaryButton from '../components/common/SecondaryButton';
 import StatusBadge from '../components/common/StatusBadge';
 
 const PORTAL_ROLES = [
-  { key: 'HOSPITAL_ADMIN', label: 'Hospital Admin', Icon: Building2 },
-  { key: 'AMBULANCE_STAFF', label: 'Ambulance Crew', Icon: Ambulance },
-  { key: 'PATIENT', label: 'Patient Sync', Icon: ShieldCheck },
+  { key: 'DOCTOR', label: 'Doctor', Icon: Stethoscope },
+  { key: 'HOSPITAL_ADMIN', label: 'Hospital', Icon: Building2 },
+  { key: 'AMBULANCE_STAFF', label: 'Ambulance', Icon: Ambulance },
+  { key: 'PATIENT', label: 'Patient', Icon: ShieldCheck },
 ];
 
 export default function StaffPortalAuthScreen({ navigation, route }) {
@@ -76,7 +78,9 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
   }, []);
 
   const routeAfterAuth = (userRole, sessionObj) => {
-    if (userRole === 'HOSPITAL_ADMIN' || sessionObj?.role === 'hospital_admin') {
+    if (userRole === 'DOCTOR' || sessionObj?.role === 'doctor') {
+      navigation.replace('DoctorDashboard');
+    } else if (userRole === 'HOSPITAL_ADMIN' || sessionObj?.role === 'hospital_admin') {
       navigation.replace('HospitalDashboard');
     } else if (userRole === 'AMBULANCE_STAFF' || sessionObj?.role === 'ambulance_staff') {
       navigation.replace('AmbulanceDashboard');
@@ -124,7 +128,27 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
     }
   };
 
+  const handleDemoDoctorSelect = (preset) => {
+    setMode('login');
+    setEmail(preset.email);
+    setPassword('DemoCare@2026');
+  };
+
   const handleLocalPortalEntry = async () => {
+    if (role === 'DOCTOR') {
+      const matchedPreset =
+        DEMO_DOCTOR_LOGINS.find(
+          (d) => d.email.toLowerCase() === email.trim().toLowerCase()
+        ) || DEMO_DOCTOR_LOGINS[0];
+      await authSessionService.setDoctorSession({
+        doctorId: matchedPreset.doctorId,
+        doctorName: matchedPreset.name,
+      });
+      await refreshAll();
+      navigation.replace('DoctorDashboard');
+      return;
+    }
+
     if (role === 'HOSPITAL_ADMIN') {
       const targetHospital = hospitals?.[0];
       if (!targetHospital) {
@@ -270,6 +294,48 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
               </>
             ) : null}
 
+            {role === 'DOCTOR' && mode === 'login' ? (
+              <View style={styles.demoDocWrap}>
+                <Text style={styles.demoDocTitle}>
+                  Multi-System Demo Doctors (Prefills DemoCare@2026)
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.demoDocScroll}
+                >
+                  {DEMO_DOCTOR_LOGINS.map((preset) => {
+                    const active = email.trim().toLowerCase() === preset.email.toLowerCase();
+                    return (
+                      <TouchableOpacity
+                        key={preset.doctorId}
+                        onPress={() => handleDemoDoctorSelect(preset)}
+                        accessibilityRole="button"
+                        style={[styles.demoDocChip, active && styles.demoDocChipActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.demoDocChipLabel,
+                            active && styles.demoDocChipLabelActive,
+                          ]}
+                        >
+                          {preset.label}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.demoDocChipBadge,
+                            active && styles.demoDocChipBadgeActive,
+                          ]}
+                        >
+                          {preset.badge}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            ) : null}
+
             <CustomInput
               label="Email Address"
               required
@@ -348,9 +414,11 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
               </Text>
               <SecondaryButton
                 title={
-                  role === 'HOSPITAL_ADMIN'
-                    ? 'Open Local Hospital Management'
-                    : 'Open Local Ambulance Setup'
+                  role === 'DOCTOR'
+                    ? 'Open Local Doctor Dashboard'
+                    : role === 'HOSPITAL_ADMIN'
+                      ? 'Open Local Hospital Management'
+                      : 'Open Local Ambulance Setup'
                 }
                 size="sm"
                 onPress={handleLocalPortalEntry}
@@ -449,5 +517,47 @@ const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
     fontSize: 12.5,
     color: COLORS.textSecondary,
     lineHeight: 18,
+  },
+  demoDocWrap: {
+    gap: 6,
+    marginBottom: SPACING.xs,
+  },
+  demoDocTitle: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  demoDocScroll: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  demoDocChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: COLORS.mintBorder,
+    gap: 1,
+  },
+  demoDocChipActive: {
+    backgroundColor: COLORS.navyPrimary,
+    borderColor: COLORS.navyPrimary,
+  },
+  demoDocChipLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  demoDocChipLabelActive: {
+    color: COLORS.textOnDark,
+  },
+  demoDocChipBadge: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: COLORS.secondaryDark,
+  },
+  demoDocChipBadgeActive: {
+    color: COLORS.tealOnDark,
   },
 }));

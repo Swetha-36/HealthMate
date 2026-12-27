@@ -1,6 +1,7 @@
 """Doctors, availability, emergency standby alerts, appointments, and video consultation metadata."""
-from datetime import date as date_cls, datetime, timezone
 import secrets
+from datetime import date as date_cls
+from datetime import datetime, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -9,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import AuthPrincipal, UserRole, get_current_user, require_roles
+from app.db.session import get_db
 from app.models.domain import (
     Appointment,
     Doctor,
@@ -22,7 +24,6 @@ from app.models.domain import (
     Patient,
     VideoConsultationSession,
 )
-from app.db.session import get_db
 from app.schemas.doctor_appointment import (
     AppointmentCancel,
     AppointmentCreate,
@@ -32,7 +33,13 @@ from app.schemas.doctor_appointment import (
     VideoSessionEnd,
 )
 from app.services.patient_access import doctor_has_care_relationship
-from app.services.serializers import create_id, hydrate_appointment, hydrate_doctor, hydrate_doctors, log_audit
+from app.services.serializers import (
+    create_id,
+    hydrate_appointment,
+    hydrate_doctor,
+    hydrate_doctors,
+    log_audit,
+)
 
 router = APIRouter(tags=["Doctors & Appointments"])
 
@@ -69,6 +76,8 @@ def _video_session_out(row: VideoConsultationSession) -> dict:
 def list_doctors(
     q: str = Query(default=""),
     specialization: str = Query(default=""),
+    medical_system: str = Query(default=""),
+    role_key: str = Query(default=""),
     emergencyOnly: bool = Query(default=False),
     lat: Optional[float] = Query(default=None, ge=-90, le=90),
     lng: Optional[float] = Query(default=None, ge=-180, le=180),
@@ -79,6 +88,12 @@ def list_doctors(
     query = db.query(Doctor).filter(Doctor.deleted_at.is_(None))
     if emergencyOnly:
         query = query.filter(Doctor.emergency_available.is_(True))
+    sys_low = medical_system.strip().lower()
+    if sys_low and sys_low != "all":
+        query = query.filter(Doctor.medical_system_key == sys_low)
+    rk_low = role_key.strip().lower()
+    if rk_low and rk_low != "all":
+        query = query.filter(Doctor.role_key == rk_low)
     docs = hydrate_doctors(db, query.order_by(Doctor.full_name.asc()).all(), lat, lng)
 
     q_low = q.strip().lower()
