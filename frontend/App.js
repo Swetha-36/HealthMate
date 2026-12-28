@@ -1,14 +1,40 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Platform, useColorScheme } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { AppDataProvider } from './src/hooks/useAppData';
+import { AppDataProvider, useAppData } from './src/hooks/useAppData';
+import { LanguageProvider } from './src/contexts/LanguageContext';
+import { ToastProvider } from './src/contexts/ToastContext';
+import ToastHost from './src/components/common/ToastHost';
 import AppNavigator from './src/navigation/AppNavigator';
-import { ThemeContext, lightTheme, darkTheme } from './src/constants/theme';
+import {
+  ThemeContext,
+  darkLargeTheme,
+  darkTheme,
+  lightLargeTheme,
+  lightTheme,
+} from './src/constants/theme';
 
-export default function App() {
-  const theme = useColorScheme() === 'dark' ? darkTheme : lightTheme;
+function ThemedAppShell() {
+  const systemScheme = useColorScheme();
+  const { preferences } = useAppData();
+  const appearanceMode = preferences?.appearanceMode || 'system';
+  const largeTextMode = Boolean(preferences?.largeTextMode);
+
+  const theme = useMemo(() => {
+    const useDark =
+      appearanceMode === 'dark'
+        ? true
+        : appearanceMode === 'light'
+          ? false
+          : systemScheme === 'dark';
+    if (useDark) {
+      return largeTextMode ? darkLargeTheme : darkTheme;
+    }
+    return largeTextMode ? lightLargeTheme : lightTheme;
+  }, [appearanceMode, largeTextMode, systemScheme]);
+
   useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
       document.documentElement.style.colorScheme = theme.dark ? 'dark' : 'light';
@@ -20,12 +46,23 @@ export default function App() {
 
   return (
     <ThemeContext.Provider value={theme}>
-      <SafeAreaProvider>
-        <AppDataProvider>
+      <LanguageProvider>
+        <ToastProvider>
           <StatusBar style={theme.dark ? 'light' : 'dark'} />
           <AppNavigator />
-        </AppDataProvider>
-      </SafeAreaProvider>
+          <ToastHost />
+        </ToastProvider>
+      </LanguageProvider>
     </ThemeContext.Provider>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppDataProvider>
+        <ThemedAppShell />
+      </AppDataProvider>
+    </SafeAreaProvider>
   );
 }

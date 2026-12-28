@@ -12,6 +12,7 @@ export default function DashboardHeader({
   onPressMenu,
   onPressNotifications,
   onPressProfile,
+  careModeToggle = null,
 }) {
   const { COLORS, LAYER_STYLES } = useAppTheme();
   const styles = useStyles();
@@ -59,6 +60,7 @@ export default function DashboardHeader({
         </View>
       </View>
 
+      {careModeToggle ? <View style={styles.toggleRow}>{careModeToggle}</View> : null}
     </View>
   );
 }
@@ -99,6 +101,12 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS }) => StyleSheet.create(
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  toggleRow: {
+    marginTop: SPACING.sm + 2,
+    maxWidth: 1160,
+    width: '100%',
+    alignSelf: 'center',
   },
   iconBtn: {
     width: 44,

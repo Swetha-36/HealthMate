@@ -153,6 +153,51 @@ def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)
     return {"token": token, "user": _user_out(user)}
 
 
+@router.post("/auth/demo-login")
+@limiter.limit(settings.rate_limit_auth)
+def demo_patient_login(request: Request, db: Session = Depends(get_db)):
+    if settings.environment != "development":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
+    client_host = (request.client.host if request.client else "").strip().lower()
+    if client_host not in {"127.0.0.1", "::1", "localhost", "testclient"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo sign-in is only available from localhost in development mode.",
+        )
+    user = (
+        db.query(User)
+        .filter(
+            User.id == "usr_patient_primary",
+            User.email == "eleanor.vance@mediconnect.demo",
+            User.role == "PATIENT",
+            User.active.is_(True),
+            User.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Demo patient account is not seeded in this database.",
+        )
+
+    log_audit(db, "user", user.id, user.id, user.role, "USER_DEMO_LOGIN", {"mode": "dev_loopback"})
+    db.commit()
+    token = create_access_token(
+        {
+            "sub": user.id,
+            "email": user.email,
+            "role": user.role,
+            "full_name": user.full_name,
+            "linked_patient_id": user.linked_patient_id,
+            "linked_doctor_id": user.linked_doctor_id,
+            "linked_hospital_id": user.linked_hospital_id,
+            "linked_ambulance_id": user.linked_ambulance_id,
+        }
+    )
+    return {"token": token, "user": _user_out(user)}
+
+
 @router.post("/auth/logout")
 def logout(user: AuthPrincipal = Depends(get_current_user), db: Session = Depends(get_db)):
     if user.jti and db.get(RevokedToken, user.jti) is None:

@@ -88,6 +88,47 @@ export const authSessionService = {
       updatedAt: new Date().toISOString(),
     };
     await storageService.setItem(STORAGE_KEYS.AUTH_SESSION, session);
+    await storageService.setItem(STORAGE_KEYS.SESSION, {
+      signedIn: true,
+      isDemo: false,
+      email: data.user.email,
+      rememberMe: true,
+      role: session.role,
+      userId: session.userId,
+      signedInAt: session.updatedAt,
+    });
+    return session;
+  },
+
+  async loginDemoWithBackend() {
+    const data = await backendRequest(API_ENDPOINTS.AUTH_DEMO_LOGIN, {
+      method: 'POST',
+    });
+    setAuthToken(data.token);
+    const session = {
+      authenticated: true,
+      role: mapBackendRoleToClient(data.user.role),
+      userId: data.user.linkedPatientId || data.user.id,
+      backendUserId: data.user.id,
+      email: data.user.email,
+      displayName: data.user.fullName,
+      doctorId: data.user.linkedDoctorId || null,
+      hospitalId: data.user.linkedHospitalId || null,
+      ambulanceId: data.user.linkedAmbulanceId || null,
+      authMode: 'REMOTE_BEARER',
+      isDemo: true,
+      updatedAt: new Date().toISOString(),
+    };
+    await storageService.setItem(STORAGE_KEYS.AUTH_SESSION, session);
+    await storageService.setItem(STORAGE_KEYS.SESSION, {
+      signedIn: true,
+      isDemo: true,
+      email: data.user.email,
+      rememberMe: true,
+      role: session.role,
+      userId: session.userId,
+      signedInAt: session.updatedAt,
+    });
     return session;
   },
 
@@ -111,6 +152,15 @@ export const authSessionService = {
       updatedAt: new Date().toISOString(),
     };
     await storageService.setItem(STORAGE_KEYS.AUTH_SESSION, session);
+    await storageService.setItem(STORAGE_KEYS.SESSION, {
+      signedIn: true,
+      isDemo: false,
+      email: data.user.email,
+      rememberMe: true,
+      role: session.role,
+      userId: session.userId,
+      signedInAt: session.updatedAt,
+    });
     return session;
   },
 

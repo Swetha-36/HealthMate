@@ -8,6 +8,8 @@ import Avatar from '../../components/profile/Avatar';
 import Button from '../../components/common/Button';
 import { DEMO_CREDENTIALS } from '../../constants/demoData';
 import { useAppData } from '../../hooks/useAppData';
+import { getAuthToken, isRemoteEnabled } from '../../services/apiClient';
+import { STORAGE_KEYS, storageService } from '../../services/storageService';
 
 const FEATURES = [
   {
@@ -39,7 +41,7 @@ const FEATURES = [
 export default function OnboardingHomeScreen({ navigation, route }) {
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
-  const { signIn } = useAppData();
+  const { signIn, refreshAll } = useAppData();
   const profile = route.params?.profile;
   const { width } = useWindowDimensions();
   const cardWidth = (width - SPACING.lg * 2 - SPACING.md) / 2;
@@ -134,11 +136,20 @@ export default function OnboardingHomeScreen({ navigation, route }) {
           title="Open saved health tools"
           variant="outline"
           onPress={async () => {
-            await signIn({
-              email: DEMO_CREDENTIALS.email,
-              password: DEMO_CREDENTIALS.password,
-              rememberMe: true,
-            });
+            if (isRemoteEnabled()) {
+              if (!getAuthToken()) {
+                navigation.navigate('Login');
+                return;
+              }
+              await storageService.setItem(STORAGE_KEYS.HAS_COMPLETED_ONBOARDING, true);
+              await refreshAll();
+            } else {
+              await signIn({
+                email: DEMO_CREDENTIALS.email,
+                password: DEMO_CREDENTIALS.password,
+                rememberMe: true,
+              });
+            }
             navigation.reset({
               index: 0,
               routes: [{ name: 'MainTabs' }],

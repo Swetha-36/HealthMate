@@ -22,6 +22,7 @@ import {
 } from 'lucide-react-native';
 import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
+import { useToast } from '../contexts/ToastContext';
 import { medicineService } from '../services/medicineService';
 import { formatDisplayDate, formatTime12h, toLocalDateString } from '../utils/dateUtils';
 import AppHeader from '../components/common/AppHeader';
@@ -32,11 +33,13 @@ import PrimaryButton from '../components/common/PrimaryButton';
 import ConfirmationDialog from '../components/common/ConfirmationDialog';
 import TimelineItem from '../components/dashboard/TimelineItem';
 import SnoozeModal from '../components/medicines/SnoozeModal';
+import RefillBadge from '../components/medicines/RefillBadge';
 
 export default function MedicineDetailsScreen({ navigation, route }) {
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
   const { medicines, todaySchedule, refreshAll } = useAppData();
+  const { showToast } = useToast();
   const medicineId = route?.params?.medicineId;
   const primaryMed = medicines.find((m) => m.id === medicineId);
   const [familyMed, setFamilyMed] = useState(null);
@@ -45,8 +48,32 @@ export default function MedicineDetailsScreen({ navigation, route }) {
 
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [refilling, setRefilling] = useState(false);
   const [snoozeDose, setSnoozeDose] = useState(null);
   const [historyStats, setHistoryStats] = useState(null);
+
+  const handleRefillStock = async () => {
+    if (!medicine) return;
+    setRefilling(true);
+    try {
+      const updated = await medicineService.restockMedicine(medicine.id, { addCount: 30 });
+      if (!primaryMed) setFamilyMed(updated);
+      await refreshAll();
+      showToast({
+        type: 'success',
+        title: 'Restocked +30 doses',
+        message: `${medicine.name} now has ${updated?.pillsRemaining ?? ''} left.`,
+      });
+    } catch (err) {
+      showToast({
+        type: 'danger',
+        title: 'Refill failed',
+        message: err.message || 'Could not update stock.',
+      });
+    } finally {
+      setRefilling(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -234,6 +261,15 @@ export default function MedicineDetailsScreen({ navigation, route }) {
             <View style={styles.notesBand}>
               <FileText size={15} color={COLORS.textSecondary} />
               <Text style={styles.notesText}>{medicine.instructions}</Text>
+            </View>
+          ) : null}
+          {medicine.pillsRemaining !== null && medicine.pillsRemaining !== undefined ? (
+            <View style={styles.stockBand}>
+              <RefillBadge
+                medicine={medicine}
+                onRefill={isActive ? handleRefillStock : null}
+                loading={refilling}
+              />
             </View>
           ) : null}
         </View>
@@ -511,6 +547,13 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     flex: 1,
     ...TYPOGRAPHY.body,
     fontSize: 13,
+  },
+  stockBand: {
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm + 2,
+    backgroundColor: COLORS.surfaceSubtle,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderLight,
   },
   section: {
     marginBottom: SPACING.xl,

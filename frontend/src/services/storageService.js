@@ -30,6 +30,17 @@ export const STORAGE_KEYS = {
   AMBULANCE_ASSIGNMENTS: '@mediconnect/ambulance_assignments_v1',
   LAST_KNOWN_LOCATION: '@mediconnect/last_known_location_v1',
   BACKEND_AUTH_TOKEN: '@mediconnect/backend_auth_token_v1',
+  CHILDCARE_MODE: '@mediconnect/childcare_mode_v1',
+  CHILDCARE_AGE_BAND: '@mediconnect/childcare_age_band_v1',
+  CHILDCARE_APPOINTMENTS: '@mediconnect/childcare_appointments_v1',
+  CHILDCARE_VACCINE_REVIEWED: '@mediconnect/childcare_vaccine_reviewed_v1',
+  PREGNANCY_PROFILE: '@mediconnect/pregnancy_profile_v1',
+  PREGNANCY_VISITS: '@mediconnect/pregnancy_visits_v1',
+  PREGNANCY_SUPPLEMENTS: '@mediconnect/pregnancy_supplements_v1',
+  PREGNANCY_SYMPTOMS: '@mediconnect/pregnancy_symptoms_v1',
+  PREGNANCY_KICKS: '@mediconnect/pregnancy_kicks_v1',
+  VITALS: '@mediconnect/vitals_v1',
+  CONSULTATION_CHAT: '@mediconnect/consultation_chat_v1',
 };
 
 export const storageService = {

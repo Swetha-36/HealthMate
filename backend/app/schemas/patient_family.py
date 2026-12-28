@@ -21,6 +21,8 @@ class MedicineCreate(BaseModel):
     prescriptionDocumentId: Optional[str] = None
     prescriptionAttachment: Optional[Dict[str, Any]] = None
     photoUri: Optional[str] = None
+    pillsRemaining: Optional[int] = Field(default=None, ge=0, le=10000)
+    refillThreshold: Optional[int] = Field(default=5, ge=1, le=500)
 
 
 class MedicineUpdate(BaseModel):
@@ -37,6 +39,13 @@ class MedicineUpdate(BaseModel):
     prescriptionDocumentId: Optional[str] = None
     prescriptionAttachment: Optional[Dict[str, Any]] = None
     photoUri: Optional[str] = None
+    pillsRemaining: Optional[int] = Field(default=None, ge=0, le=10000)
+    refillThreshold: Optional[int] = Field(default=None, ge=1, le=500)
+
+
+class MedicineRefillRequest(BaseModel):
+    addCount: Optional[int] = Field(default=None, ge=1, le=5000)
+    setCount: Optional[int] = Field(default=None, ge=0, le=10000)
 
 
 class DoseLogCreate(BaseModel):

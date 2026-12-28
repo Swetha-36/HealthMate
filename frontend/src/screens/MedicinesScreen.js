@@ -13,6 +13,8 @@ import { BarChart3, BellRing, Pill, Plus } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../constants/featureFlags';
 import { ICON_SIZES, MEDICINE_CATEGORIES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
+import { useToast } from '../contexts/ToastContext';
+import { medicineService } from '../services/medicineService';
 import AppHeader from '../components/common/AppHeader';
 import SearchBar from '../components/common/SearchBar';
 import MedicineCard from '../components/medicines/MedicineCard';
@@ -26,11 +28,34 @@ export default function MedicinesScreen({ navigation }) {
   const { COLORS, LAYER_STYLES } = useAppTheme();
   const styles = useStyles();
   const highlight = useGuideHighlight('Medicines');
-  const { medicines, notificationPermission, requestNotificationAccess } = useAppData();
+  const { medicines, notificationPermission, requestNotificationAccess, refreshAll } = useAppData();
+  const { showToast } = useToast();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('Active');
   const [categoryFilter, setCategoryFilter] = useState('All');
+  const [refillingId, setRefillingId] = useState(null);
   const depthEnabled = isVisualDepthEnabled();
+
+  const handleRefill = async (med) => {
+    setRefillingId(med.id);
+    try {
+      await medicineService.restockMedicine(med.id, { addCount: 30 });
+      await refreshAll();
+      showToast({
+        type: 'success',
+        title: 'Restocked +30 doses',
+        message: `${med.name} inventory updated.`,
+      });
+    } catch (err) {
+      showToast({
+        type: 'danger',
+        title: 'Could not restock',
+        message: err.message || 'Try again.',
+      });
+    } finally {
+      setRefillingId(null);
+    }
+  };
 
   const activeCount = medicines.filter((m) => m.status === 'Active').length;
   const discontinuedCount = medicines.filter((m) => m.status === 'Discontinued').length;
@@ -166,6 +191,12 @@ export default function MedicinesScreen({ navigation }) {
           renderItem={({ item }) => (
             <MedicineCard
               medicine={item}
+              refilling={refillingId === item.id}
+              onRefill={
+                item.status === 'Active' && item.pillsRemaining !== null && item.pillsRemaining !== undefined
+                  ? () => handleRefill(item)
+                  : null
+              }
               onPress={() =>
                 navigation.navigate('MedicineDetails', { medicineId: item.id })
               }

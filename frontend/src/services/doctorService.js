@@ -1,5 +1,11 @@
-import { API_ENDPOINTS, apiRequest, isRemoteEnabled } from './apiClient';
+import { API_ENDPOINTS, apiRequest, getAuthToken, isRemoteEnabled } from './apiClient';
 import { STORAGE_KEYS, storageService } from './storageService';
+import { buildPediatricDoctors, buildPediatricHospitals } from '../constants/childcareData';
+import {
+  ADULT_MEDICAL_DOMAINS,
+  PEDIATRIC_DOMAINS,
+  matchAdultDomainForSpecialization,
+} from '../constants/medicalTaxonomy';
 import {
   addDays,
   combineDateAndTime,
@@ -10,6 +16,43 @@ import {
 } from '../utils/dateUtils';
 
 const MAX_RECENT_SEARCHES = 8;
+
+const ADULT_SPECIALTY_SUBTAGS = [
+  { match: /cardiolog/i, tags: ['chest pain', 'palpitations', 'blood pressure', 'cholesterol', 'ECG', 'echo', 'heart'] },
+  { match: /pulmon|respirat/i, tags: ['asthma', 'COPD', 'chronic cough', 'shortness of breath', 'sleep apnea', 'wheezing'] },
+  { match: /endocrin|diabet/i, tags: ['diabetes', 'thyroid', 'PCOS', 'hormones', 'insulin', 'metabolism'] },
+  { match: /orthoped/i, tags: ['knee pain', 'back pain', 'joint replacement', 'fracture', 'arthritis', 'sciatica', 'sports injury'] },
+  { match: /neurolog/i, tags: ['migraine', 'severe headache', 'epilepsy', 'seizure', 'stroke', 'vertigo', 'nerve tingling'] },
+  { match: /psychiatr|mental/i, tags: ['anxiety', 'depression', 'insomnia', 'stress', 'panic', 'memory care'] },
+  { match: /dermat/i, tags: ['skin rash', 'eczema', 'psoriasis', 'acne', 'hair fall', 'fungal infection'] },
+  { match: /ophthalm/i, tags: ['blurred vision', 'cataract', 'glaucoma', 'eye checkup', 'dry eyes'] },
+  { match: /ent|otolaryng/i, tags: ['sinusitis', 'ear pain', 'hearing loss', 'tonsillitis', 'vertigo', 'snoring'] },
+  { match: /dent/i, tags: ['toothache', 'root canal', 'braces', 'gum care', 'dental cleaning'] },
+  { match: /gynecol|obstet|ob\/gyn/i, tags: ['pregnancy', 'maternity', 'PCOS', 'IVF', 'fertility', 'menopause'] },
+  { match: /general|internal|family/i, tags: ['fever', 'fatigue', 'preventive checkup', 'diabetes', 'hypertension', 'infections'] },
+];
+
+function enrichAdultWithTaxonomy(doc) {
+  if (!doc) return doc;
+  const domainObj = matchAdultDomainForSpecialization(doc.specialization);
+  const specText = String(doc.specialization || '');
+  const matchedEntry = ADULT_SPECIALTY_SUBTAGS.find((entry) => entry.match.test(specText));
+  const inheritedTags = matchedEntry ? matchedEntry.tags : (domainObj?.subTags || []);
+  const subTags = Array.from(
+    new Set([
+      ...(Array.isArray(doc.subTags) ? doc.subTags : []),
+      ...inheritedTags,
+    ])
+  );
+  return {
+    ...doc,
+    category: doc.category || domainObj?.category || 'Internal Medicine',
+    domainId: doc.domainId || domainObj?.id || 'internal_medicine',
+    domain: doc.domain || domainObj?.label || 'Internal Medicine',
+    specialty: doc.specialty || doc.specialization,
+    subTags,
+  };
+}
 
 /**
  * Haversine distance between two { latitude, longitude } coordinates in km.
@@ -147,6 +190,8 @@ function scoreDoctorRelevance(doctor, queryTokens) {
     subSpecs: (doctor.subSpecialties || []).map(normalizeText).join(' '),
     diseases: (doctor.diseasesTreated || []).map(normalizeText).join(' '),
     symptoms: (doctor.symptomsHandled || []).map(normalizeText).join(' '),
+    subTags: (doctor.subTags || []).map(normalizeText).join(' '),
+    focus: `${normalizeText(doctor.clinicalFocus)} ${normalizeText(doctor.domain)} ${normalizeText(doctor.category)}`,
     hospital: normalizeText(doctor.hospitalName),
     location: `${normalizeText(doctor.city)} ${normalizeText(doctor.area)} ${normalizeText(doctor.hospitalAddress)}`,
   };
@@ -170,12 +215,20 @@ function scoreDoctorRelevance(doctor, queryTokens) {
       totalScore += 7;
       tokenMatched = true;
     }
+    if (fields.subTags.includes(token)) {
+      totalScore += 6;
+      tokenMatched = true;
+    }
     if (fields.hospital.includes(token)) {
       totalScore += 6;
       tokenMatched = true;
     }
     if (fields.location.includes(token)) {
       totalScore += 5;
+      tokenMatched = true;
+    }
+    if (fields.focus.includes(token)) {
+      totalScore += 4;
       tokenMatched = true;
     }
     if (!tokenMatched) {
@@ -190,10 +243,11 @@ export const doctorService = {
   async getDoctors() {
     if (isRemoteEnabled()) {
       const res = await apiRequest(API_ENDPOINTS.DOCTORS);
-      return Array.isArray(res) ? res : res?.doctors || [];
+      const list = Array.isArray(res) ? res : res?.doctors || [];
+      return list.map(enrichAdultWithTaxonomy);
     }
     const list = await storageService.getItem(STORAGE_KEYS.DOCTORS, []);
-    return Array.isArray(list) ? list : [];
+    return Array.isArray(list) ? list.map(enrichAdultWithTaxonomy) : [];
   },
 
   async getHospitals() {
@@ -205,18 +259,76 @@ export const doctorService = {
     return Array.isArray(list) ? list : [];
   },
 
+  async getPediatricDoctors() {
+    const basePediatric = buildPediatricDoctors();
+    if (!isRemoteEnabled()) return basePediatric;
+    try {
+      const pedRes = await apiRequest(API_ENDPOINTS.CHILDCARE_DOCTORS);
+      const pedList = Array.isArray(pedRes?.doctors) ? pedRes.doctors : [];
+      if (pedList.length > 0) {
+        return pedList;
+      }
+    } catch {
+      // Fallback cleanly to local catalog if endpoint/table not yet seeded
+    }
+    try {
+      const res = await apiRequest(API_ENDPOINTS.DOCTORS);
+      const remoteList = Array.isArray(res) ? res : res?.doctors || [];
+      const remotePediatric = remoteList.filter((d) =>
+        /pediat|neonat|child/i.test(`${d.specialization || ''} ${(d.subSpecialties || []).join(' ')}`)
+      );
+      const merged = [...basePediatric];
+      remotePediatric.forEach((doc) => {
+        if (!merged.some((p) => p.id === doc.id)) {
+          merged.push({
+            ...doc,
+            isChildcare: true,
+            category: doc.category || 'Pediatrics',
+            domainId: doc.domainId || 'primary_age',
+            domain: doc.domain || 'Primary & Age-Specific Pediatrics',
+            subTags: Array.isArray(doc.subTags) ? doc.subTags : [],
+            ageBands: doc.ageBands || ['0-1y', '1-3y', '3-6y', '6-14y'],
+          });
+        }
+      });
+      return merged;
+    } catch {
+      return basePediatric;
+    }
+  },
+
+  async getPediatricHospitals() {
+    if (isRemoteEnabled()) {
+      try {
+        const res = await apiRequest(API_ENDPOINTS.CHILDCARE_HOSPITALS);
+        if (Array.isArray(res?.hospitals) && res.hospitals.length > 0) {
+          return res.hospitals;
+        }
+      } catch {
+        // Safe local fallback
+      }
+    }
+    return buildPediatricHospitals();
+  },
+
   async getDoctorById(doctorId) {
     if (!doctorId) return null;
+    if (String(doctorId).startsWith('doc_ped_')) {
+      const pedDoctors = await this.getPediatricDoctors();
+      const pedMatch = pedDoctors.find((d) => d.id === doctorId);
+      if (pedMatch) return pedMatch;
+    }
     if (isRemoteEnabled()) {
       const res = await apiRequest(API_ENDPOINTS.DOCTOR_DETAIL(doctorId));
-      return res?.doctor || res || null;
+      const doc = res?.doctor || res || null;
+      return doc ? enrichAdultWithTaxonomy(doc) : null;
     }
     const doctors = await this.getDoctors();
     return doctors.find((d) => d.id === doctorId) || null;
   },
 
   async getAvailableSlotsForDoctor(doctorId, dateStr, consultationType = 'All') {
-    if (isRemoteEnabled()) {
+    if (isRemoteEnabled() && !String(doctorId || '').startsWith('doc_ped_')) {
       const qs = new URLSearchParams({ date: dateStr, consultationType }).toString();
       const res = await apiRequest(`${API_ENDPOINTS.DOCTOR_AVAILABILITY(doctorId)}?${qs}`);
       if (Array.isArray(res?.availableSlots)) {
@@ -227,18 +339,226 @@ export const doctorService = {
       }
       return Array.isArray(res) ? res : [];
     }
-    const [doctor, appointments] = await Promise.all([
+    const [doctor, appointments, childcareAppointments] = await Promise.all([
       this.getDoctorById(doctorId),
       storageService.getItem(STORAGE_KEYS.APPOINTMENTS, []),
+      storageService.getItem(STORAGE_KEYS.CHILDCARE_APPOINTMENTS, []),
     ]);
     if (!doctor) return [];
-    const bookedSet = buildBookedSet(Array.isArray(appointments) ? appointments : []);
+    const combinedAppts = [
+      ...(Array.isArray(appointments) ? appointments : []),
+      ...(Array.isArray(childcareAppointments) ? childcareAppointments : []),
+    ];
+    const bookedSet = buildBookedSet(combinedAppts);
     return computeSlotsForDate(doctor, dateStr, consultationType, bookedSet);
+  },
+
+  async searchPediatricDoctors({
+    query = '',
+    location = '',
+    ageBand = 'all',
+    domainId = 'All',
+    consultationType = 'All',
+    specialization = 'All',
+    availability = 'Any',
+    maxFee = null,
+    minRating = null,
+    maxDistanceKm = null,
+    sortBy = 'relevance',
+    userCoordinates = null,
+  } = {}) {
+    const [doctors, appointments, childcareAppointments] = await Promise.all([
+      this.getPediatricDoctors(),
+      storageService.getItem(STORAGE_KEYS.APPOINTMENTS, []),
+      storageService.getItem(STORAGE_KEYS.CHILDCARE_APPOINTMENTS, []),
+    ]);
+
+    const bookedSet = buildBookedSet([
+      ...(Array.isArray(appointments) ? appointments : []),
+      ...(Array.isArray(childcareAppointments) ? childcareAppointments : []),
+    ]);
+    const queryTokens = normalizeText(query)
+      .split(/\s+/)
+      .filter((t) => t.length > 0);
+    const locationFilter = normalizeText(location);
+
+    const enriched = doctors
+      .map((doc) => {
+        if (ageBand && ageBand !== 'all') {
+          const bands = Array.isArray(doc.ageBands) ? doc.ageBands : ['0-1y', '1-3y', '3-6y', '6-14y'];
+          if (!bands.includes(ageBand)) return null;
+        }
+
+        if (domainId && domainId !== 'All' && doc.domainId !== domainId) {
+          return null;
+        }
+
+        const relevanceScore = scoreDoctorRelevance(doc, queryTokens);
+        if (queryTokens.length > 0 && relevanceScore === 0) return null;
+
+        if (
+          consultationType !== 'All' &&
+          (!Array.isArray(doc.consultationTypes) ||
+            !doc.consultationTypes.includes(consultationType))
+        ) {
+          return null;
+        }
+
+        if (
+          specialization !== 'All' &&
+          normalizeText(doc.specialization) !== normalizeText(specialization)
+        ) {
+          return null;
+        }
+
+        if (locationFilter) {
+          const locHaystack = `${normalizeText(doc.city)} ${normalizeText(doc.area)} ${normalizeText(doc.hospitalAddress)} ${normalizeText(doc.hospitalName)}`;
+          if (!locHaystack.includes(locationFilter)) {
+            return null;
+          }
+        }
+
+        const effectiveFee =
+          consultationType === 'Video'
+            ? doc.videoFee ?? doc.inPersonFee
+            : consultationType === 'In-Person'
+              ? doc.inPersonFee
+              : Math.min(doc.inPersonFee ?? 0, doc.videoFee ?? doc.inPersonFee ?? 0);
+
+        if (typeof maxFee === 'number' && maxFee > 0 && effectiveFee > maxFee) {
+          return null;
+        }
+
+        if (typeof minRating === 'number' && minRating > 0 && (doc.rating || 0) < minRating) {
+          return null;
+        }
+
+        const distanceKm = userCoordinates
+          ? calculateDistanceKm(userCoordinates, doc.coordinates)
+          : doc.defaultDistanceKm ?? null;
+
+        if (
+          typeof maxDistanceKm === 'number' &&
+          maxDistanceKm > 0 &&
+          distanceKm !== null &&
+          distanceKm > maxDistanceKm
+        ) {
+          return null;
+        }
+
+        const nextSlot = computeNextAvailable(doc, consultationType, bookedSet);
+
+        if (availability === 'Today' && nextSlot.daysOffset !== 0) return null;
+        if (availability === 'Tomorrow' && nextSlot.daysOffset > 1) return null;
+        if (availability === 'This Week' && nextSlot.daysOffset > 6) return null;
+
+        return {
+          ...doc,
+          effectiveFee,
+          distanceKm,
+          relevanceScore,
+          nextSlot,
+          availabilityStatus: nextSlot.availabilityStatus,
+        };
+      })
+      .filter(Boolean);
+
+    enriched.sort((a, b) => {
+      switch (sortBy) {
+        case 'rating':
+          return (b.rating || 0) - (a.rating || 0) || (b.reviewCount || 0) - (a.reviewCount || 0);
+        case 'experience':
+          return (b.experienceYears || 0) - (a.experienceYears || 0);
+        case 'fee_asc':
+          return (a.effectiveFee || 0) - (b.effectiveFee || 0);
+        case 'distance':
+          return (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999);
+        case 'availability':
+          return (a.nextSlot?.daysOffset ?? 99) - (b.nextSlot?.daysOffset ?? 99);
+        case 'relevance':
+        default:
+          return (
+            (b.relevanceScore || 0) - (a.relevanceScore || 0) ||
+            (b.rating || 0) - (a.rating || 0) ||
+            (a.nextSlot?.daysOffset ?? 99) - (b.nextSlot?.daysOffset ?? 99)
+          );
+      }
+    });
+
+    return enriched;
+  },
+
+  async getPediatricFilterMetadata() {
+    const doctors = await this.getPediatricDoctors();
+    const specializations = Array.from(
+      new Set(doctors.map((d) => d.specialization).filter(Boolean))
+    ).sort();
+    const locations = Array.from(
+      new Set(doctors.map((d) => d.area || d.city).filter(Boolean))
+    ).sort();
+    const domains = PEDIATRIC_DOMAINS.map((dom) => ({
+      id: dom.id,
+      label: dom.label,
+      fullLabel: dom.fullLabel,
+      shortDesc: dom.shortDesc,
+      count: doctors.filter((d) => d.domainId === dom.id).length,
+    }));
+    return { specializations, locations, domains };
+  },
+
+  async getPediatricSearchSuggestions(query = '') {
+    const q = normalizeText(query);
+    const doctors = await this.getPediatricDoctors();
+    const seen = new Set();
+    const suggestions = [];
+
+    const pushSuggestion = (label, category, searchValue) => {
+      const key = `${category}|${normalizeText(label)}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      suggestions.push({ label, category, searchValue: searchValue || label });
+    };
+
+    PEDIATRIC_DOMAINS.forEach((dom) => {
+      if (!q || normalizeText(dom.label).includes(q) || normalizeText(dom.fullLabel).includes(q)) {
+        pushSuggestion(dom.label, 'Pediatric Domain', dom.label);
+      }
+    });
+
+    doctors.forEach((doc) => {
+      if (!q || normalizeText(doc.fullName).includes(q)) {
+        pushSuggestion(doc.fullName, 'Pediatric Doctor', doc.fullName);
+      }
+      if (!q || normalizeText(doc.specialization).includes(q)) {
+        pushSuggestion(doc.specialization, 'Pediatric Field', doc.specialization);
+      }
+      (doc.subTags || []).forEach((tag) => {
+        if (!q || normalizeText(tag).includes(q)) {
+          pushSuggestion(tag, 'Symptom / Triage', tag);
+        }
+      });
+      (doc.diseasesTreated || []).forEach((disease) => {
+        if (!q || normalizeText(disease).includes(q)) {
+          pushSuggestion(disease, 'Child Condition', disease);
+        }
+      });
+      (doc.symptomsHandled || []).forEach((symptom) => {
+        if (!q || normalizeText(symptom).includes(q)) {
+          pushSuggestion(symptom, 'Child Symptom', symptom);
+        }
+      });
+      if (!q || normalizeText(doc.hospitalName).includes(q)) {
+        pushSuggestion(doc.hospitalName, 'Children’s Hospital', doc.hospitalName);
+      }
+    });
+
+    return suggestions.slice(0, 12);
   },
 
   async searchDoctors({
     query = '',
     location = '',
+    domainId = 'All',
     consultationType = 'All',
     specialization = 'All',
     availability = 'Any',
@@ -260,7 +580,10 @@ export const doctorService = {
       if (maxDistanceKm) params.set('maxDistanceKm', String(maxDistanceKm));
       if (sortBy) params.set('sortBy', sortBy);
       const res = await apiRequest(`${API_ENDPOINTS.DOCTOR_SEARCH}?${params.toString()}`);
-      return Array.isArray(res) ? res : res?.doctors || [];
+      const list = (Array.isArray(res) ? res : res?.doctors || []).map(enrichAdultWithTaxonomy);
+      return domainId && domainId !== 'All'
+        ? list.filter((doc) => doc.domainId === domainId)
+        : list;
     }
 
     const [doctors, appointments] = await Promise.all([
@@ -276,6 +599,9 @@ export const doctorService = {
 
     const enriched = doctors
       .map((doc) => {
+        if (domainId && domainId !== 'All' && doc.domainId !== domainId) {
+          return null;
+        }
         const relevanceScore = scoreDoctorRelevance(doc, queryTokens);
         if (queryTokens.length > 0 && relevanceScore === 0) return null;
 
@@ -384,6 +710,19 @@ export const doctorService = {
       suggestions.push({ label, category, searchValue: searchValue || label });
     };
 
+    ADULT_MEDICAL_DOMAINS.forEach((dom) => {
+      if (!q || normalizeText(dom.label).includes(q)) {
+        pushSuggestion(dom.label, 'Medical Domain', dom.label);
+      }
+      if (q) {
+        dom.deepSubspecialties.forEach((sub) => {
+          if (normalizeText(sub).includes(q)) {
+            pushSuggestion(sub, 'Subspecialty', dom.label);
+          }
+        });
+      }
+    });
+
     doctors.forEach((doc) => {
       if (!q || normalizeText(doc.fullName).includes(q)) {
         pushSuggestion(doc.fullName, 'Doctor', doc.fullName);
@@ -391,6 +730,11 @@ export const doctorService = {
       if (!q || normalizeText(doc.specialization).includes(q)) {
         pushSuggestion(doc.specialization, 'Specialization', doc.specialization);
       }
+      (doc.subTags || []).forEach((tag) => {
+        if (!q || normalizeText(tag).includes(q)) {
+          pushSuggestion(tag, 'Symptom / Triage', tag);
+        }
+      });
       (doc.diseasesTreated || []).forEach((disease) => {
         if (!q || normalizeText(disease).includes(q)) {
           pushSuggestion(disease, 'Condition', disease);
@@ -409,7 +753,7 @@ export const doctorService = {
       }
     });
 
-    return suggestions.slice(0, 10);
+    return suggestions.slice(0, 12);
   },
 
   async getFilterMetadata() {
@@ -420,10 +764,26 @@ export const doctorService = {
     const locations = Array.from(
       new Set(doctors.map((d) => d.area || d.city).filter(Boolean))
     ).sort();
-    return { specializations, locations };
+    const domains = ADULT_MEDICAL_DOMAINS.map((dom) => ({
+      id: dom.id,
+      label: dom.label,
+      fullLabel: dom.label,
+      coreSpecialties: dom.coreSpecialties,
+      deepSubspecialties: dom.deepSubspecialties,
+      count: doctors.filter((d) => d.domainId === dom.id).length,
+    }));
+    return { specializations, locations, domains };
   },
 
   async getRecentSearches() {
+    if (isRemoteEnabled() && getAuthToken()) {
+      try {
+        const res = await apiRequest(API_ENDPOINTS.RECENT_SEARCHES);
+        return Array.isArray(res?.searches) ? res.searches : [];
+      } catch {
+        // Fallback to local
+      }
+    }
     const list = await storageService.getItem(STORAGE_KEYS.RECENT_SEARCHES, []);
     return Array.isArray(list) ? list : [];
   },
@@ -431,6 +791,17 @@ export const doctorService = {
   async addRecentSearch(term) {
     const trimmed = String(term || '').trim();
     if (!trimmed) return this.getRecentSearches();
+    if (isRemoteEnabled() && getAuthToken()) {
+      try {
+        const res = await apiRequest(API_ENDPOINTS.RECENT_SEARCHES, {
+          method: 'POST',
+          body: JSON.stringify({ query: trimmed, scope: 'doctors' }),
+        });
+        return Array.isArray(res?.searches) ? res.searches : [];
+      } catch {
+        // Fallback to local
+      }
+    }
     const existing = await this.getRecentSearches();
     const filtered = existing.filter((item) => item.toLowerCase() !== trimmed.toLowerCase());
     const next = [trimmed, ...filtered].slice(0, MAX_RECENT_SEARCHES);
@@ -439,6 +810,16 @@ export const doctorService = {
   },
 
   async removeRecentSearch(term) {
+    if (isRemoteEnabled() && getAuthToken()) {
+      try {
+        const res = await apiRequest(API_ENDPOINTS.RECENT_SEARCH_ITEM(term), {
+          method: 'DELETE',
+        });
+        return Array.isArray(res?.searches) ? res.searches : [];
+      } catch {
+        // Fallback to local
+      }
+    }
     const existing = await this.getRecentSearches();
     const next = existing.filter((item) => item !== term);
     await storageService.setItem(STORAGE_KEYS.RECENT_SEARCHES, next);
@@ -446,6 +827,14 @@ export const doctorService = {
   },
 
   async clearRecentSearches() {
+    if (isRemoteEnabled() && getAuthToken()) {
+      try {
+        await apiRequest(API_ENDPOINTS.RECENT_SEARCHES, { method: 'DELETE' });
+        return [];
+      } catch {
+        // Fallback to local
+      }
+    }
     await storageService.setItem(STORAGE_KEYS.RECENT_SEARCHES, []);
     return [];
   },

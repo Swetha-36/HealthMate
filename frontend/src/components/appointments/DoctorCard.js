@@ -62,6 +62,12 @@ export default function DoctorCard({
           <Text style={styles.specialization} numberOfLines={1}>
             {doctor.specialization}
           </Text>
+          {doctor.domain ? (
+            <Text style={styles.domainMeta} numberOfLines={1}>
+              {doctor.domain}
+              {doctor.isChildcare && doctor.ageRangeLabel ? ` • ${doctor.ageRangeLabel}` : ''}
+            </Text>
+          ) : null}
           <Text style={styles.qualifications} numberOfLines={1}>
             {doctor.qualifications} • {doctor.experienceYears} yrs exp.
           </Text>
@@ -208,6 +214,12 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontWeight: '600',
     color: COLORS.primary,
     marginTop: 2,
+  },
+  domainMeta: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+    marginTop: 1,
   },
   qualifications: {
     ...TYPOGRAPHY.caption,

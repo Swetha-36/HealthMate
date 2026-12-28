@@ -1,13 +1,21 @@
-"""FastAPI WebSocket channels for live emergency state & ambulance tracking."""
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, status
+"""FastAPI WebSocket channels for live emergency state, ambulance tracking & telehealth."""
+import json
+
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import UserRole, authenticate_websocket
-from app.websocket.manager import ws_manager
-from app.models.domain import Ambulance, EmergencyRequest
 from app.db.session import get_db
+from app.models.domain import Ambulance, EmergencyRequest
 from app.services.emergency_service import build_tracking_snapshot
 from app.services.serializers import hydrate_ambulance
+from app.services.telehealth_service import (
+    create_chat_message,
+    mark_messages_read,
+    message_to_dict,
+    resolve_appointment_participant,
+)
+from app.websocket.manager import consultation_manager, ws_manager
 
 router = APIRouter(tags=["WebSockets Live Tracking"])
 
@@ -138,3 +146,242 @@ async def ws_hospital_dispatch(
         await ws_manager.disconnect(room, websocket)
     except Exception:
         await ws_manager.disconnect(room, websocket)
+
+
+@router.websocket("/ws/consultations/{appointment_id}")
+async def ws_consultation_room(
+    websocket: WebSocket,
+    appointment_id: str,
+    db: Session = Depends(get_db),
+):
+    try:
+        user = authenticate_websocket(
+            websocket,
+            allowed_roles=[UserRole.PATIENT, UserRole.DOCTOR],
+            db=db,
+        )
+    except PermissionError:
+        await websocket.close(code=4403)
+        return
+
+    try:
+        appt, participant_role, actor_name, peer_name = resolve_appointment_participant(
+            db, appointment_id, user
+        )
+    except HTTPException:
+        await websocket.close(code=4403)
+        return
+
+    initial_state = await consultation_manager.connect(
+        appointment_id,
+        websocket,
+        user_id=user.sub,
+        role=participant_role,
+        name=actor_name,
+    )
+    try:
+        await websocket.send_json(
+            {
+                "event": "room.state",
+                "data": {
+                    **initial_state,
+                    "selfRole": participant_role,
+                    "selfName": actor_name,
+                    "peerName": peer_name,
+                },
+            }
+        )
+        await consultation_manager.broadcast_room(
+            appointment_id,
+            "presence.update",
+            {
+                "appointmentId": appointment_id,
+                "userId": user.sub,
+                "role": participant_role,
+                "name": actor_name,
+                "peerOnline": True,
+                "peerInCall": False,
+            },
+            exclude_ws=websocket,
+        )
+
+        while True:
+            raw = await websocket.receive_text()
+            if raw == "ping":
+                await websocket.send_json({"event": "pong"})
+                continue
+            try:
+                frame = json.loads(raw)
+            except Exception:
+                continue
+            event = str(frame.get("event") or frame.get("type") or "")
+            data = frame.get("data") if isinstance(frame.get("data"), dict) else {}
+
+            if event == "rtc.join":
+                _entry, peer_state = await consultation_manager.update_participant(
+                    appointment_id,
+                    websocket,
+                    inCall=True,
+                    audioEnabled=bool(data.get("audioEnabled", True)),
+                    videoEnabled=bool(data.get("videoEnabled", True)),
+                )
+                # Deterministic offerer rule: doctor initiates SDP offer to avoid WebRTC glare.
+                both_in_call = bool(peer_state.get("peerInCall"))
+                await consultation_manager.broadcast_room(
+                    appointment_id,
+                    "rtc.peer_joined",
+                    {
+                        "appointmentId": appointment_id,
+                        "role": participant_role,
+                        "name": actor_name,
+                        "audioEnabled": bool(data.get("audioEnabled", True)),
+                        "videoEnabled": bool(data.get("videoEnabled", True)),
+                        "shouldCreateOffer": both_in_call and participant_role == "patient",
+                    },
+                    exclude_ws=websocket,
+                )
+                if both_in_call and participant_role == "doctor":
+                    await websocket.send_json(
+                        {
+                            "event": "rtc.peer_joined",
+                            "data": {
+                                "appointmentId": appointment_id,
+                                "role": "patient",
+                                "name": peer_name,
+                                "shouldCreateOffer": True,
+                            },
+                        }
+                    )
+            elif event in {"rtc.offer", "rtc.answer", "rtc.ice_candidate"}:
+                await consultation_manager.broadcast_room(
+                    appointment_id,
+                    event,
+                    {
+                        **data,
+                        "fromRole": participant_role,
+                        "fromName": actor_name,
+                    },
+                    exclude_ws=websocket,
+                )
+            elif event == "rtc.media_state":
+                audio_on = bool(data.get("audioEnabled", True))
+                video_on = bool(data.get("videoEnabled", True))
+                await consultation_manager.update_participant(
+                    appointment_id,
+                    websocket,
+                    audioEnabled=audio_on,
+                    videoEnabled=video_on,
+                )
+                await consultation_manager.broadcast_room(
+                    appointment_id,
+                    "rtc.media_state",
+                    {
+                        "appointmentId": appointment_id,
+                        "role": participant_role,
+                        "name": actor_name,
+                        "audioEnabled": audio_on,
+                        "videoEnabled": video_on,
+                    },
+                    exclude_ws=websocket,
+                )
+            elif event == "rtc.leave":
+                await consultation_manager.update_participant(
+                    appointment_id, websocket, inCall=False
+                )
+                await consultation_manager.broadcast_room(
+                    appointment_id,
+                    "rtc.peer_left",
+                    {
+                        "appointmentId": appointment_id,
+                        "role": participant_role,
+                        "name": actor_name,
+                    },
+                    exclude_ws=websocket,
+                )
+            elif event == "chat.typing":
+                await consultation_manager.broadcast_room(
+                    appointment_id,
+                    "chat.typing",
+                    {
+                        "appointmentId": appointment_id,
+                        "role": participant_role,
+                        "name": actor_name,
+                        "isTyping": bool(data.get("isTyping", False)),
+                    },
+                    exclude_ws=websocket,
+                )
+            elif event == "chat.message":
+                peer_online = await consultation_manager.is_peer_online(appointment_id, user.sub)
+                try:
+                    msg_row, _created = create_chat_message(
+                        db,
+                        appt=appt,
+                        user=user,
+                        sender_role=participant_role,
+                        sender_name=actor_name,
+                        message_type=str(data.get("messageType") or "text"),
+                        body=data.get("body"),
+                        payload=data.get("payload"),
+                        reply_to_message_id=data.get("replyToMessageId"),
+                        client_temp_id=data.get("clientTempId"),
+                        session_id=data.get("sessionId"),
+                        peer_online=peer_online,
+                    )
+                except HTTPException as exc:
+                    await websocket.send_json({"event": "chat.error", "data": {"detail": exc.detail}})
+                    continue
+                msg_dict = message_to_dict(msg_row)
+                await consultation_manager.broadcast_room(
+                    appointment_id,
+                    "chat.message",
+                    msg_dict,
+                )
+            elif event == "chat.read":
+                updated, read_at, ids = mark_messages_read(
+                    db,
+                    appointment_id=appointment_id,
+                    reader_user_id=user.sub,
+                    up_to_message_id=data.get("upToMessageId"),
+                )
+                if updated > 0:
+                    await consultation_manager.broadcast_room(
+                        appointment_id,
+                        "chat.read",
+                        {
+                            "appointmentId": appointment_id,
+                            "readerRole": participant_role,
+                            "readAt": read_at,
+                            "messageIds": ids,
+                            "updatedCount": updated,
+                        },
+                    )
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        pass
+    finally:
+        removed = await consultation_manager.disconnect(appointment_id, websocket)
+        if removed:
+            remaining = await consultation_manager.get_state(appointment_id, exclude_user_id=user.sub)
+            await consultation_manager.broadcast_room(
+                appointment_id,
+                "presence.update",
+                {
+                    "appointmentId": appointment_id,
+                    "userId": user.sub,
+                    "role": participant_role,
+                    "name": actor_name,
+                    "peerOnline": bool(remaining.get("peerOnline")),
+                    "peerInCall": bool(remaining.get("peerInCall")),
+                },
+            )
+            if removed.get("inCall"):
+                await consultation_manager.broadcast_room(
+                    appointment_id,
+                    "rtc.peer_left",
+                    {
+                        "appointmentId": appointment_id,
+                        "role": participant_role,
+                        "name": actor_name,
+                    },
+                )

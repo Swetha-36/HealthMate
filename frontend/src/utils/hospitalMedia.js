@@ -6,6 +6,11 @@ const LOCAL_HOSPITAL_PHOTO_MAP = {
   hosp_clearview: require('../../assets/images/hospitals/hosp_clearview.jpg'),
   hosp_vitalis: require('../../assets/images/hospitals/hosp_vitalis.jpg'),
   hosp_meadowbrook: require('../../assets/images/hospitals/hosp_meadowbrook.jpg'),
+  hosp_ped_rainbow: require('../../assets/images/hospitals/hosp_heartcare.jpg'),
+  hosp_ped_st_jude_kids: require('../../assets/images/hospitals/hosp_st_jude.jpg'),
+  hosp_ped_brightsteps: require('../../assets/images/hospitals/hosp_meadowbrook.jpg'),
+  hosp_ped_vitalis_children: require('../../assets/images/hospitals/hosp_vitalis.jpg'),
+  hosp_ped_littlesmiles: require('../../assets/images/hospitals/hosp_clearview.jpg'),
 };
 
 function resolveAbsoluteMediaUrl(uriOrPath) {

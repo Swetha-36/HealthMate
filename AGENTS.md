@@ -1,41 +1,73 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+# HealthMate / MediConnect — Agent Guide
 
-## Expo has changed — do not trust your training data
+HealthMate is a **split monorepo** with two independent apps:
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+- **`frontend/`**: React Native `0.88.2` + Expo `~58.1.3` (React `19.3.0`, **JavaScript `.js`**, NOT TypeScript; `react-native-web` supported).
+- **`backend/`**: Python `3.14` FastAPI (`/api/v1`) + SQLAlchemy 2.0 + Alembic + PostgreSQL/PostGIS (and SQLite for `pytest`).
 
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+Always run frontend commands inside `frontend/` and backend commands inside `backend/`. Ignore any stale root-level `node_modules/`, `android/`, or `.expo/` leftovers.
 
-## Commands
+## Navigation & Architecture (Critical)
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+- Use **React Navigation**, **NOT Expo Router**.
+  - Native stack routes live in `frontend/src/navigation/AppNavigator.js`.
+  - 5-tab bottom bar lives in `frontend/src/navigation/TabNavigator.js` (`frontend/src/components/common/BottomNavigation.js`).
+  - Do **not** add `src/app/` or import from `expo-router`.
+- **Dual Persistence Mode (`LOCAL` + `REMOTE`):**
+  - Services check `isRemoteEnabled()` from `frontend/src/services/apiClient.js`.
+  - Every new stateful feature must work identically in `LOCAL` (`AsyncStorage` via `frontend/src/services/storageService.js`) and `REMOTE` (FastAPI `/api/v1/*`) with camelCase JSON contracts.
+  - `frontend/.env.local` sets `EXPO_PUBLIC_DATA_SOURCE_MODE=REMOTE` and `EXPO_PUBLIC_API_BASE_URL=http://127.0.0.1:8019/api/v1`. Never put secrets or database URLs in `EXPO_PUBLIC_*`.
+- **Styling & Theme System (`DESIGN.md`):**
+  - Use `createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => ...)` and `useAppTheme()` from `frontend/src/constants/theme.js` (4 precompiled variants: light/dark × normal/largeText).
+  - Never place white text on Soft Mint (`#DFF6F1` / `#EFFAF7`) or `#55E2C8`.
+
+## Expo SDK Version Rule
+
+Expo ships breaking changes every release. Before writing code that touches any Expo, EAS, or React Native API:
+
+1. Read the major version of `expo` in `frontend/package.json` (currently `58`).
+2. Check the matching versioned docs: `https://docs.expo.dev/versions/v58.0.0/` (or check installed `.d.ts` types in `frontend/node_modules/<pkg>/`).
+3. For broader lookups, consult `https://docs.expo.dev/llms.txt` instead of relying on memory.
+4. Keep `frontend/ios/` and `frontend/android/` unedited if generated (configure native behavior in `frontend/app.json` / `app.config.js`). Expo Go only bundles built-in native modules.
+
+## Frontend Commands (`cd frontend`)
 
 ```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
+npx expo install <package>                              # Always use instead of npm install for Expo/RN packages
+npx expo start --web --localhost --port 8081 --clear    # Dev server (web)
+npx expo lint --no-cache                                # ESLint (must pass with 0 errors before finishing)
+npm test                                                # Runs node --test tests/*.test.mjs
+npx expo export --platform web --output-dir /tmp/hm-web # Web bundle smoke check
+npx expo-doctor                                         # Diagnose dependency/config issues
 ```
 
-Run lint and typecheck before declaring any task done.
+For EAS cloud builds, run `npx eas-cli@latest <command>` rather than assuming a global `eas` binary.
 
-## Navigation & Routing
+## Backend Commands (`cd backend`)
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+The virtualenv `backend/.venv` is managed by **`uv`** (there is no `.venv/bin/pip`):
 
-## Building with EAS
+```bash
+uv pip install --python .venv/bin/python <package>                         # Install into backend/.venv
+.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8019 --no-access-log
+.venv/bin/ruff check .                                                     # Fast Python lint
+.venv/bin/mypy app                                                         # Static type check
+.venv/bin/pytest -v                                                        # Full backend test suite (SQLite)
+```
 
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
+## Database & Safety Rules
 
-## Rules
+- Local PostgreSQL runs in Docker container **`healthmate-ceo-db`** on **`127.0.0.1:55489`**. Do **not** run `docker compose up` with default ports (`5432`/`6379` are used by another stack on this Mac).
+- Alembic migrations must remain **additive** and compatible with **both PostgreSQL/PostGIS and SQLite** (`checkfirst=True` / `sa.inspect(...)` column guards).
+- Current Alembic head: `0006_medicine_refill_stock`.
+- Run schema migrations against `healthmate-ceo-db` using `~/.healthmate-local-admin.env` when `hm_runtime` lacks DDL permissions, and grant `SELECT, INSERT, UPDATE, DELETE` on any newly created tables to `hm_runtime`.
+- **Never** print, log, commit, or expose values from `backend/.env`, `~/.healthmate-local-admin.env`, or `~/.healthmate-ceo-credentials.tsv`.
+- **Demo login:** `POST /api/v1/auth/demo-login` is dev-only, loopback-only, and patient-only.
+- **Clinical safety:** Preserve strict RBAC, ownership checks, female-only gating on `/api/v1/pregnancy/*` (HTTP `403` for non-female profiles), and deterministic educational disclaimers across clinical features.
 
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+## Verification Checklist
+
+Before declaring any code task done:
+- Frontend changes: run `npx expo lint --no-cache` and `npm test` inside `frontend/`.
+- Backend changes: run `.venv/bin/ruff check .` (on touched files) and `.venv/bin/pytest -v` inside `backend/`.
+- Never commit, push, reset, or drop database volumes unless explicitly asked.

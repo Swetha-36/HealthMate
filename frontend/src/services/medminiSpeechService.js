@@ -90,6 +90,11 @@ export function speakReplyText(text, callbacks = {}) {
     return null;
   }
 
+  const requestedLang =
+    typeof callbacks.language === 'string' && callbacks.language.trim()
+      ? callbacks.language.trim()
+      : null;
+
   stopSpokenReply();
   const epoch = activeSpeechEpoch;
 
@@ -119,9 +124,10 @@ export function speakReplyText(text, callbacks = {}) {
       const Utterance = /** @type {any} */ (window).SpeechSynthesisUtterance;
       const u = new Utterance(cleaned);
       u.lang =
-        typeof navigator !== 'undefined' && navigator.language?.startsWith('en')
+        requestedLang ||
+        (typeof navigator !== 'undefined' && navigator.language?.startsWith('en')
           ? navigator.language
-          : 'en-US';
+          : 'en-US');
       u.rate = 0.96;
       u.pitch = 1.04;
       u.onstart = safeStart;
@@ -136,7 +142,7 @@ export function speakReplyText(text, callbacks = {}) {
     pendingStop.then(() => {
       if (epoch !== activeSpeechEpoch) return;
       Speech.speak(cleaned, {
-        language: 'en-US',
+        language: requestedLang || 'en-US',
         rate: 0.96,
         pitch: 1.04,
         volume: 1,

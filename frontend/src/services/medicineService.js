@@ -9,6 +9,7 @@ import {
   toLocalDateString,
 } from '../utils/dateUtils';
 import { validateMedicineForm } from '../utils/validators';
+import { normalizeStockCount, normalizeThreshold } from '../utils/refillUtils';
 
 const GRACE_WINDOW_MINUTES = 90;
 
@@ -113,6 +114,8 @@ export const medicineService = {
           foodInstruction: input.foodInstruction || 'No instruction',
           instructions: (input.instructions || '').trim(),
           prescriptionAttachment: input.prescriptionAttachment || null,
+          pillsRemaining: normalizeStockCount(input.pillsRemaining),
+          refillThreshold: normalizeThreshold(input.refillThreshold, 5),
         }),
       });
       const created = res?.medicine || res;
@@ -135,6 +138,8 @@ export const medicineService = {
       foodInstruction: input.foodInstruction || 'No instruction',
       instructions: (input.instructions || '').trim(),
       prescriptionAttachment: input.prescriptionAttachment || null,
+      pillsRemaining: normalizeStockCount(input.pillsRemaining),
+      refillThreshold: normalizeThreshold(input.refillThreshold, 5),
       status: 'Active',
       notificationIds: [],
       createdAt: now,
@@ -181,6 +186,12 @@ export const medicineService = {
             input.prescriptionAttachment !== undefined
               ? input.prescriptionAttachment
               : current.prescriptionAttachment,
+          ...(input.pillsRemaining !== undefined
+            ? { pillsRemaining: normalizeStockCount(input.pillsRemaining) }
+            : {}),
+          ...(input.refillThreshold !== undefined
+            ? { refillThreshold: normalizeThreshold(input.refillThreshold, 5) }
+            : {}),
         }),
       });
       const updatedRemote = res?.medicine || res;
@@ -232,6 +243,14 @@ export const medicineService = {
         input.prescriptionAttachment !== undefined
           ? input.prescriptionAttachment
           : current.prescriptionAttachment,
+      pillsRemaining:
+        input.pillsRemaining !== undefined
+          ? normalizeStockCount(input.pillsRemaining)
+          : current.pillsRemaining ?? null,
+      refillThreshold:
+        input.refillThreshold !== undefined
+          ? normalizeThreshold(input.refillThreshold, 5)
+          : current.refillThreshold ?? 5,
       updatedAt: new Date().toISOString(),
       notificationIds: [],
     };
@@ -457,6 +476,7 @@ export const medicineService = {
       (r) => makeDoseKey(r.medicineId, r.date, r.scheduledTime) === key
     );
 
+    const prevStatus = existingIndex >= 0 ? intakes[existingIndex].status : null;
     const record = {
       id: existingIndex >= 0 ? intakes[existingIndex].id : createEntityId('intake'),
       patientId: resolvedPatientId,
@@ -479,7 +499,74 @@ export const medicineService = {
     }
 
     await storageService.setItem(STORAGE_KEYS.INTAKES, next);
+
+    // Auto-decrement tracked stock once when a dose transitions into Taken.
+    if (status === 'Taken' && prevStatus !== 'Taken') {
+      const allMeds = await this.getAllMedicines();
+      const targetIdx = allMeds.findIndex((m) => m.id === medicineId);
+      if (targetIdx >= 0) {
+        const targetMed = allMeds[targetIdx];
+        const currentStock = normalizeStockCount(targetMed.pillsRemaining);
+        if (currentStock !== null && currentStock > 0) {
+          const nextStock = Math.max(0, currentStock - 1);
+          const threshold = normalizeThreshold(targetMed.refillThreshold, 5);
+          allMeds[targetIdx] = {
+            ...targetMed,
+            pillsRemaining: nextStock,
+            updatedAt: nowIso,
+          };
+          await storageService.setItem(STORAGE_KEYS.MEDICINES, allMeds);
+          if (nextStock <= threshold) {
+            await notificationService
+              .addNotification({
+                type: 'REFILL_ALERT',
+                title: nextStock === 0 ? `Out of stock: ${targetMed.name}` : `Low stock: ${targetMed.name}`,
+                body:
+                  nextStock === 0
+                    ? '0 doses remaining. Restock to stay on schedule.'
+                    : `${nextStock} dose${nextStock === 1 ? '' : 's'} left. Consider refilling soon.`,
+                relatedId: targetMed.id,
+                dedupeKey: `refill_${targetMed.id}_${nextStock}`,
+              })
+              .catch(() => {});
+          }
+        }
+      }
+    }
+
     return record;
+  },
+
+  async restockMedicine(id, { addCount = 30, setCount = null } = {}) {
+    if (isRemoteEnabled() && getAuthToken()) {
+      const body =
+        setCount !== null && setCount !== undefined
+          ? { setCount: normalizeStockCount(setCount) ?? 0 }
+          : { addCount: Math.max(1, Math.floor(Number(addCount) || 30)) };
+      const res = await apiRequest(API_ENDPOINTS.MEDICINE_REFILL(id), {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+      return res?.medicine || res;
+    }
+
+    const allMeds = await this.getAllMedicines();
+    const idx = allMeds.findIndex((m) => m.id === id);
+    if (idx < 0) throw new Error('Medicine not found');
+    const current = allMeds[idx];
+    const base = normalizeStockCount(current.pillsRemaining) ?? 0;
+    const nextStock =
+      setCount !== null && setCount !== undefined
+        ? normalizeStockCount(setCount) ?? 0
+        : base + Math.max(1, Math.floor(Number(addCount) || 30));
+    const updated = {
+      ...current,
+      pillsRemaining: nextStock,
+      updatedAt: new Date().toISOString(),
+    };
+    allMeds[idx] = updated;
+    await storageService.setItem(STORAGE_KEYS.MEDICINES, allMeds);
+    return updated;
   },
 
   async snoozeDose(dose, delayMinutes = 15) {

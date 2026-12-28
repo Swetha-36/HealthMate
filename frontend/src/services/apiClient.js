@@ -35,6 +35,7 @@ export const API_ENDPOINTS = {
   MEDICINES: '/medicines',
   MEDICINE_DETAIL: (id) => `/medicines/${id}`,
   MEDICINE_DISCONTINUE: (id) => `/medicines/${id}/discontinue`,
+  MEDICINE_REFILL: (id) => `/medicines/${encodeURIComponent(id)}/refill`,
   MEDICINE_DOSES: (id) => `/medicines/${id}/doses`,
   MEDICINE_ADHERENCE: '/medicines/adherence',
   MEDICINE_INTAKES: '/medicines/adherence',
@@ -75,6 +76,7 @@ export const API_ENDPOINTS = {
   HEALTH: '/health',
   EVENTS: '/events',
   AUTH_LOGIN: '/auth/login',
+  AUTH_DEMO_LOGIN: '/auth/demo-login',
   AUTH_REGISTER: '/auth/register',
   AUTH_ME: '/auth/me',
   AUTH_LOGOUT: '/auth/logout',
@@ -113,6 +115,46 @@ export const API_ENDPOINTS = {
   MAPS_COMPUTE_ROUTE: '/maps/compute-route',
   MAPS_GEOCODE: '/maps/geocode',
   MAPS_RESOLVE_HOSPITAL: '/maps/resolve-hospital',
+  PREGNANCY_PROFILE: '/pregnancy/profile',
+  PREGNANCY_WEEK: '/pregnancy/week',
+  PREGNANCY_GUIDANCE: '/pregnancy/guidance',
+  PREGNANCY_VISITS: '/pregnancy/visits',
+  PREGNANCY_VISITS_TOGGLE: '/pregnancy/visits/toggle',
+  PREGNANCY_SUPPLEMENTS: '/pregnancy/supplements',
+  PREGNANCY_SUPPLEMENTS_TOGGLE: '/pregnancy/supplements/toggle',
+  PREGNANCY_SYMPTOMS: '/pregnancy/symptoms',
+  PREGNANCY_KICKS: '/pregnancy/kicks',
+  TAXONOMY_DOMAINS: '/taxonomy/domains',
+  TAXONOMY_SPECIALTIES: '/taxonomy/specialties',
+  CHILDCARE_PREFERENCES: '/childcare/preferences',
+  CHILDCARE_SPECIALTIES: '/childcare/specialties',
+  CHILDCARE_PROBLEMS: '/childcare/problems',
+  CHILDCARE_OTC_MEDICATIONS: '/childcare/otc-medications',
+  CHILDCARE_VACCINES: '/childcare/vaccines',
+  CHILDCARE_VACCINE_REVIEWS: '/childcare/vaccine-reviews',
+  CHILDCARE_VACCINE_REVIEWS_TOGGLE: '/childcare/vaccine-reviews/toggle',
+  CHILDCARE_HOSPITALS: '/childcare/hospitals',
+  CHILDCARE_DOCTORS: '/childcare/doctors',
+  CHILDCARE_DOCTOR_DETAIL: (id) => `/childcare/doctors/${encodeURIComponent(id)}`,
+  CHILDCARE_DOCTOR_AVAILABILITY: (id) => `/childcare/doctors/${encodeURIComponent(id)}/availability`,
+  CHILDCARE_APPOINTMENTS: '/childcare/appointments',
+  CHILDCARE_APPOINTMENT_RESCHEDULE: (id) => `/childcare/appointments/${encodeURIComponent(id)}/reschedule`,
+  CHILDCARE_APPOINTMENT_CANCEL: (id) => `/childcare/appointments/${encodeURIComponent(id)}/cancel`,
+  SERVICES_CATEGORIES: '/services/categories',
+  SERVICES_CATEGORY_DETAIL: (slug) => `/services/categories/${encodeURIComponent(slug)}`,
+  SERVICES_SEARCH: '/services/search',
+  SERVICES_INQUIRIES: '/services/inquiries',
+  RECENT_SEARCHES: '/patients/me/recent-searches',
+  RECENT_SEARCH_ITEM: (term) => `/patients/me/recent-searches/${encodeURIComponent(term)}`,
+  MEDICINE_REMINDER_SETTINGS: '/medicines/reminder-settings',
+  MEDMINI_STATUS: '/medmini/status',
+  VITALS: '/vitals',
+  VITAL_DETAIL: (id) => `/vitals/${encodeURIComponent(id)}`,
+  CONSULTATION_UNREAD_SUMMARY: '/consultations/unread-summary',
+  CONSULTATION_RTC_CONFIG: (appointmentId) => `/consultations/${encodeURIComponent(appointmentId)}/rtc-config`,
+  CONSULTATION_MESSAGES: (appointmentId) => `/consultations/${encodeURIComponent(appointmentId)}/messages`,
+  CONSULTATION_READ: (appointmentId) => `/consultations/${encodeURIComponent(appointmentId)}/messages/read`,
+  CONSULTATION_CALL_EVENTS: (appointmentId) => `/consultations/${encodeURIComponent(appointmentId)}/call-events`,
 };
 
 let authToken = null;
@@ -182,7 +224,7 @@ export function getBackendIntegrationStatus() {
 }
 
 async function performJsonFetch(url, options = {}, timeoutMs = 8000) {
-  const authenticated = authToken && ![API_ENDPOINTS.HEALTH, API_ENDPOINTS.AUTH_LOGIN, API_ENDPOINTS.AUTH_REGISTER].some(path => url.endsWith(path)) ? authToken : null;
+  const authenticated = authToken && ![API_ENDPOINTS.HEALTH, API_ENDPOINTS.AUTH_LOGIN, API_ENDPOINTS.AUTH_DEMO_LOGIN, API_ENDPOINTS.AUTH_REGISTER].some(path => url.endsWith(path)) ? authToken : null;
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
@@ -192,11 +234,29 @@ async function performJsonFetch(url, options = {}, timeoutMs = 8000) {
       ...(options.headers || {}),
     };
 
-    const response = await fetch(url, {
-      ...options,
-      headers,
-      ...(controller ? { signal: controller.signal } : {}),
-    });
+    let response;
+    try {
+      response = await fetch(url, {
+        ...options,
+        headers,
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } catch (fetchErr) {
+      if (fetchErr?.name === 'AbortError') {
+        throw Object.assign(
+          new Error(
+            `Request timed out connecting to the HealthMate server (${getEffectiveApiBaseUrl()}).`
+          ),
+          { isNetworkError: true }
+        );
+      }
+      throw Object.assign(
+        new Error(
+          `Could not connect to the HealthMate server (${getEffectiveApiBaseUrl()}). Make sure the backend is running, or start the app in LOCAL mode.`
+        ),
+        { isNetworkError: true, cause: fetchErr }
+      );
+    }
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => '');

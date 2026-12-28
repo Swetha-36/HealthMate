@@ -33,77 +33,80 @@ export const ICON_SIZES = {
   xl: 26,
 };
 
-function buildTheme(COLORS, dark) {
+function buildTheme(COLORS, dark, largeText = false) {
+  const scale = (value) => (largeText ? Math.round(value * 1.14) : value);
   const TYPOGRAPHY = {
     greeting: {
-      fontSize: 22,
+      fontSize: scale(22),
       fontWeight: '700',
       color: COLORS.textPrimary,
       letterSpacing: -0.3,
-      lineHeight: 28,
+      lineHeight: scale(28),
     },
     h1: {
-      fontSize: 20,
+      fontSize: scale(20),
       fontWeight: '700',
       color: COLORS.textPrimary,
       letterSpacing: -0.2,
-      lineHeight: 26,
+      lineHeight: scale(26),
     },
     h2: {
-      fontSize: 17,
+      fontSize: scale(17),
       fontWeight: '700',
       color: COLORS.textPrimary,
       letterSpacing: -0.1,
-      lineHeight: 23,
+      lineHeight: scale(23),
     },
     h3: {
-      fontSize: 15,
+      fontSize: scale(15),
       fontWeight: '600',
       color: COLORS.textPrimary,
-      lineHeight: 21,
+      lineHeight: scale(21),
     },
     bodyLarge: {
-      fontSize: 16,
+      fontSize: scale(16),
       fontWeight: '400',
       color: COLORS.textPrimary,
-      lineHeight: 23,
+      lineHeight: scale(23),
     },
     body: {
-      fontSize: 14,
+      fontSize: scale(14),
       fontWeight: '400',
       color: COLORS.textSecondary,
-      lineHeight: 20,
+      lineHeight: scale(20),
     },
     bodyMedium: {
-      fontSize: 14,
+      fontSize: scale(14),
       fontWeight: '600',
       color: COLORS.textPrimary,
-      lineHeight: 20,
+      lineHeight: scale(20),
     },
     caption: {
-      fontSize: 12,
+      fontSize: scale(12),
       fontWeight: '500',
       color: COLORS.textMuted,
-      lineHeight: 16,
+      lineHeight: scale(16),
     },
     overline: {
-      fontSize: 11,
+      fontSize: scale(11),
       fontWeight: '700',
       color: COLORS.textMuted,
       letterSpacing: 0.7,
       textTransform: 'uppercase',
+      lineHeight: scale(15),
     },
     label: {
-      fontSize: 13,
+      fontSize: scale(13),
       fontWeight: '600',
       color: COLORS.textPrimary,
-      lineHeight: 18,
+      lineHeight: scale(18),
     },
     metricValue: {
-      fontSize: 20,
+      fontSize: scale(20),
       fontWeight: '700',
       color: COLORS.textPrimary,
       fontVariant: ['tabular-nums'],
+      lineHeight: scale(26),
     },
   };
 
@@ -405,23 +408,31 @@ function buildTheme(COLORS, dark) {
     subtle: COLORS.textMuted,
     border: COLORS.border,
   };
-  return { dark, COLORS, TYPOGRAPHY, SHADOWS, LAYER_STYLES, ONBOARDING_COLORS };
+  return { dark, largeText, COLORS, TYPOGRAPHY, SHADOWS, LAYER_STYLES, ONBOARDING_COLORS };
 }
 
-export const lightTheme = buildTheme(daylight, false);
-export const darkTheme = buildTheme(night, true);
+export const lightTheme = buildTheme(daylight, false, false);
+export const darkTheme = buildTheme(night, true, false);
+export const lightLargeTheme = buildTheme(daylight, false, true);
+export const darkLargeTheme = buildTheme(night, true, true);
 export const ThemeContext = createContext(lightTheme);
 export function useAppTheme() {
   return useContext(ThemeContext);
 }
 
-// Compile each sheet once per palette. A theme switch changes references, never component keys.
+// Compile each sheet once per (palette x text scale) variant. Switching changes references only.
 /** @template T @param {(theme: typeof lightTheme) => T} build */
 export function createThemedStyles(build) {
   const day = build(lightTheme);
   const evening = build(darkTheme);
+  const dayLarge = build(lightLargeTheme);
+  const eveningLarge = build(darkLargeTheme);
   return function useStyles() {
-    return useAppTheme().dark ? evening : day;
+    const theme = useAppTheme();
+    if (theme.dark) {
+      return theme.largeText ? eveningLarge : evening;
+    }
+    return theme.largeText ? dayLarge : day;
   };
 }
 

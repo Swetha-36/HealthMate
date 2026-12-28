@@ -273,6 +273,13 @@ export default function DoctorProfileScreen({ navigation, route }) {
                 <Text style={TYPOGRAPHY.h1}>{doctor.fullName}</Text>
                 <ShieldCheck size={18} color={COLORS.primary} />
               </View>
+              {doctor.domain ? (
+                <Text style={styles.domainOverline} numberOfLines={1}>
+                  {doctor.category && doctor.category !== doctor.domain
+                    ? `${doctor.category} • ${doctor.domain}`
+                    : doctor.domain}
+                </Text>
+              ) : null}
               <Text style={styles.specialization}>{doctor.specialization}</Text>
               <Text style={styles.qualifications}>{doctor.qualifications}</Text>
               <View style={styles.statRow}>
@@ -390,6 +397,19 @@ export default function DoctorProfileScreen({ navigation, route }) {
                 {doctor.symptomsHandled.map((item) => (
                   <View key={item} style={styles.chip}>
                     <Text style={styles.chipText}>{item}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          {doctor.subTags?.length ? (
+            <View style={styles.tagBlock}>
+              <Text style={styles.tagHeading}>Searchable Conditions & Triage Tags</Text>
+              <View style={styles.chipWrap}>
+                {doctor.subTags.map((tag) => (
+                  <View key={tag} style={styles.chip}>
+                    <Text style={styles.chipText}>{tag}</Text>
                   </View>
                 ))}
               </View>
@@ -611,6 +631,12 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  domainOverline: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+    marginTop: 3,
   },
   specialization: {
     fontSize: 14,

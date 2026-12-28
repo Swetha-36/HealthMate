@@ -18,10 +18,12 @@ import {
   SlidersHorizontal,
 } from 'lucide-react-native';
 import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
+import { PEDIATRIC_SPECIALTIES } from '../constants/childcareData';
 import { useAppData } from '../hooks/useAppData';
 import { DEFAULT_HOSPITAL_FACILITIES, hospitalService } from '../services/hospitalService';
 import { locationService } from '../services/locationService';
 import AppHeader from '../components/common/AppHeader';
+import CareModeToggle from '../components/common/CareModeToggle';
 import SearchBar from '../components/common/SearchBar';
 import CustomInput from '../components/common/CustomInput';
 import EmptyState from '../components/common/EmptyState';
@@ -37,10 +39,14 @@ const DISTANCE_OPTIONS = [
   { label: '≤ 15 km', value: 15 },
 ];
 
-export default function NearbyHospitalsScreen({ navigation }) {
+export default function NearbyHospitalsScreen({ navigation, route }) {
   const { COLORS } = useAppTheme();
   const styles = useStyles();
-  const { hospitals: seededHospitals } = useAppData();
+  const {
+    hospitals: seededHospitals,
+    childcareEnabled,
+    setChildcareMode,
+  } = useAppData();
 
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'map'
   const [searchQuery, setSearchQuery] = useState('');
@@ -64,6 +70,9 @@ export default function NearbyHospitalsScreen({ navigation }) {
   const [selectedRoute, setSelectedRoute] = useState(null);
 
   const specializations = useMemo(() => {
+    if (childcareEnabled) {
+      return ['All', ...PEDIATRIC_SPECIALTIES.map((s) => s.specialization)];
+    }
     const set = new Set();
     (seededHospitals || []).forEach((h) => {
       (h.doctors || []).forEach((d) => {
@@ -71,7 +80,19 @@ export default function NearbyHospitalsScreen({ navigation }) {
       });
     });
     return ['All', ...Array.from(set).sort()];
-  }, [seededHospitals]);
+  }, [seededHospitals, childcareEnabled]);
+
+  useEffect(() => {
+    if (route?.params?.childcareMode !== undefined) {
+      const target = Boolean(route.params.childcareMode);
+      const frame = requestAnimationFrame(() => {
+        setChildcareMode(target);
+        setSpecialization('All');
+        navigation.setParams({ childcareMode: undefined });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [route?.params?.childcareMode, navigation, setChildcareMode]);
 
   const loadInitialLocationOnce = useCallback(async () => {
     const saved = await locationService.getSavedLocation();
@@ -102,7 +123,10 @@ export default function NearbyHospitalsScreen({ navigation }) {
   const fetchHospitals = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await hospitalService.searchHospitals({
+      const searchFn = childcareEnabled
+        ? hospitalService.searchPediatricHospitals.bind(hospitalService)
+        : hospitalService.searchHospitals.bind(hospitalService);
+      const list = await searchFn({
         query: searchQuery,
         cityOrPin,
         userCoordinates: userLocation
@@ -123,6 +147,7 @@ export default function NearbyHospitalsScreen({ navigation }) {
       setLoading(false);
     }
   }, [
+    childcareEnabled,
     searchQuery,
     cityOrPin,
     userLocation,
@@ -201,8 +226,8 @@ export default function NearbyHospitalsScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <AppHeader
-        overline="Hospital Discovery"
-        title="Nearby Hospitals"
+        overline={childcareEnabled ? 'Childcare Hospitals' : 'Hospital Discovery'}
+        title={childcareEnabled ? 'Children’s Hospitals' : 'Nearby Hospitals'}
         subtitle={
           userLocation?.label
             ? `Near ${userLocation.label}`
@@ -220,6 +245,16 @@ export default function NearbyHospitalsScreen({ navigation }) {
           </TouchableOpacity>
         }
       />
+
+      <View style={{ paddingHorizontal: SPACING.lg, paddingTop: SPACING.sm + 2 }}>
+        <CareModeToggle
+          childcareEnabled={childcareEnabled}
+          onSelectMode={(next) => {
+            setChildcareMode(next);
+            setSpecialization('All');
+          }}
+        />
+      </View>
 
       <FlatList
         data={loading ? [] : results}
