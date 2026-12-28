@@ -14,6 +14,8 @@ const hooks = registerHooks({
     const stubs = {
       'react-native':
         'export const Platform = { OS: "android" }; export const Dimensions = { get: () => ({ width: 390, height: 844 }) };',
+      'expo-notifications':
+        'export const SchedulableTriggerInputTypes = { DATE: "date" }; export async function getPermissionsAsync() { return { status: "granted", canAskAgain: true }; } export async function requestPermissionsAsync() { return { status: "granted", canAskAgain: true }; } export async function setNotificationChannelAsync() {} export async function scheduleNotificationAsync(req) { return req.identifier || "mock_id"; } export async function cancelScheduledNotificationAsync() {}',
       '@react-native-async-storage/async-storage':
         'const s = globalThis.__HM_NBS_STORE__; export default { getItem: async (k) => (s.has(k) ? s.get(k) : null), setItem: async (k, v) => { s.set(k, String(v)); }, removeItem: async (k) => { s.delete(k); }, clear: async () => { s.clear(); } };',
     };
@@ -37,9 +39,16 @@ globalThis.__HM_NBS_STORE__ = memStore;
 
 const { setRuntimeBackendConfig } = await import('../src/services/apiClient.js');
 const {
+  NBS_DISCHARGE_CHECKLIST_ITEMS,
+  NBS_RISK_FLAGS,
   NEWBORN_SCREENING_GROUPS,
   STOOL_COLOR_SWATCHES,
 } = await import('../src/features/newbornScreening/newbornScreeningCatalog.js');
+const {
+  buildBirthClockReminders,
+  computeDischargeChecklistState,
+  formatNbsShareSummary,
+} = await import('../src/features/newbornScreening/nbsReminderService.js');
 const {
   buildLocalInitialTestCodes,
   evaluateLocalScreeningResult,
@@ -166,4 +175,98 @@ test('NBS local mode birth-clock, auto-flagging, G6PD, stool card, and MedMini g
   assert.equal(findGuide('how do I check pale stool', 'Home'), 'NewbornScreening');
   assert.equal(findGuide('open heel prick test', 'Home'), 'NewbornScreening');
   assert.equal(findGuide('where is cchd test', 'Home'), 'NewbornScreening');
+});
+
+test('NBS upgrades: ABO/Rh & NICU transfusion notes, birth-clock reminders, discharge gate & share summary', async () => {
+  setRuntimeBackendConfig({ enabled: false });
+
+  // Catalog includes the 2 new risk flags & 6 discharge gate items
+  const riskKeys = NBS_RISK_FLAGS.map((r) => r.key);
+  assert.ok(riskKeys.includes('maternal_abo_rh_mismatch'));
+  assert.ok(riskKeys.includes('nicu_transfusion'));
+  assert.equal(NBS_DISCHARGE_CHECKLIST_ITEMS.length, 6);
+
+  // Local createProfile mirrors backend ABO/Rh & NICU transfusion summary notes
+  const riskBaby = await newbornScreeningService.createProfile({
+    babyName: 'Baby Tara',
+    birthDatetime: '2026-12-27T08:00:00Z',
+    gestationalWeeks: 38,
+    birthWeightGrams: 2950,
+    riskFlags: ['maternal_abo_rh_mismatch', 'nicu_transfusion'],
+  });
+  const byCode = Object.fromEntries(riskBaby.records.map((r) => [r.testCode, r]));
+  assert.equal(
+    byCode.tsb_direct_bilirubin.resultSummary,
+    'Mother Rh-/O mismatch noted — prioritize Cord Blood Direct Coombs Test (DCT) and early <24h bilirubin check.',
+  );
+  assert.equal(
+    byCode.dbs_blood_immune.resultSummary,
+    'NICU transfusion noted — G6PD & Sickle Cell (HPLC) screens can be false-normal; schedule mandatory 90–120 day repeat.',
+  );
+
+  // buildBirthClockReminders skips past & NORMAL windows, includes ROP only when rop_eye present
+  const fixedNow = new Date('2026-12-28T20:00:00Z'); // 36h after 2026-12-27T08:00:00Z
+  const termReminders = buildBirthClockReminders(riskBaby, fixedNow);
+  assert.equal(termReminders.some((r) => r.key === 'hour_24'), false); // past (24h < 36h)
+  assert.equal(termReminders.some((r) => r.key === 'hour_48_dbs'), true);
+  assert.equal(termReminders.some((r) => r.key === 'day_14_stool'), true);
+  assert.equal(termReminders.some((r) => r.key === 'day_21_rop'), false); // term baby has no rop_eye
+  assert.equal(termReminders.some((r) => r.key === 'day_42_ddh'), true);
+
+  const pretermBaby = {
+    id: 'nbs_preterm',
+    babyName: 'Baby Neil',
+    birthDatetime: '2026-12-28T10:00:00Z', // 10h old -> all future
+    gestationalWeeks: 32,
+    birthWeightGrams: 1650,
+    riskFlags: ['preterm', 'lbw', 'maternal_abo_rh_mismatch'],
+    g6pdAlertActive: true,
+    scidAlertActive: true,
+    records: [
+      { testCode: 'cchd_pulse_ox', title: 'CCHD', status: 'NORMAL' },
+      { testCode: 'oae_hearing', title: 'OAE', status: 'NORMAL' },
+      { testCode: 'tsb_direct_bilirubin', title: 'Jaundice', status: 'NORMAL' },
+      { testCode: 'rop_eye', title: 'ROP Retinal Screen', status: 'PENDING' },
+      { testCode: 'ddh_hip', title: 'DDH Hip Check', status: 'PENDING' },
+      {
+        testCode: 'dbs_core_ch_cah_g6pd',
+        title: 'Core DBS',
+        status: 'SCREEN_POSITIVE_PRIORITY',
+        confirmatoryTest: 'Venous TSH + FT4',
+        recommendedSpecialist: 'Pediatric Endocrinologist',
+      },
+    ],
+    stoolChecks: [
+      {
+        swatchNumber: 4,
+        swatchLabel: 'Golden Mustard',
+        babyAgeDays: 14,
+        flaggedBiliaryAtresiaRisk: false,
+      },
+    ],
+  };
+  const pretermReminders = buildBirthClockReminders(pretermBaby, fixedNow);
+  assert.equal(pretermReminders.some((r) => r.key === 'hour_24'), false); // all 24h checks NORMAL
+  assert.equal(pretermReminders.some((r) => r.key === 'hour_48_dbs'), true);
+  assert.equal(pretermReminders.some((r) => r.key === 'day_21_rop'), true); // ROP present
+
+  // Discharge checklist auto-ticks NORMAL/BOOKED and honors manual overrides
+  const autoChecklist = computeDischargeChecklistState(pretermBaby, {});
+  assert.equal(autoChecklist.totalCount, 6);
+  assert.equal(autoChecklist.completedCount, 3); // CCHD, OAE, Jaundice
+  const manualChecklist = computeDischargeChecklistState(pretermBaby, {
+    cchd_done: false,
+    dbs_plan_done: true,
+  });
+  assert.equal(manualChecklist.completedCount, 3); // -1 manual uncheck, +1 manual check
+
+  // formatNbsShareSummary includes G6PD/SCID alerts, discharge count, flagged/normal, stool & disclaimer
+  const summary = formatNbsShareSummary(pretermBaby, manualChecklist, fixedNow);
+  assert.ok(summary.includes('Baby Neil'));
+  assert.ok(summary.includes('G6PD Alert ACTIVE'));
+  assert.ok(summary.includes('SCID Hold Live Vaccines ACTIVE'));
+  assert.ok(summary.includes('3/6 completed'));
+  assert.ok(summary.includes('Venous TSH + FT4'));
+  assert.ok(summary.includes('Golden Mustard'));
+  assert.ok(summary.includes('not a final diagnosis'));
 });

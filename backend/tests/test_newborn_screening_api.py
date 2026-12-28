@@ -243,3 +243,34 @@ def test_preterm_birth_clock_dual_alerts_emergency_g6pd_and_stool_card(nbs_env):
     assert alerts[0]["status"] == "EMERGENCY_RED_FLAG"
     assert alerts[0]["scidAlertActive"] is True
     assert any(a["alertType"] == "stool_check" for a in alerts)
+
+
+def test_maternal_abo_rh_and_nicu_transfusion_initial_notes(nbs_env):
+    client, _ = nbs_env
+    headers, _ = _login(client, "eleanor.vance@mediconnect.demo")
+
+    res = client.post(
+        "/api/v1/newborn-screening/profiles",
+        headers=headers,
+        json={
+            "babyName": "Baby Arjun",
+            "birthDatetime": "2026-12-27T08:00:00+00:00",
+            "gestationalWeeks": 38.0,
+            "birthWeightGrams": 2950,
+            "riskFlags": ["maternal_abo_rh_mismatch", "nicu_transfusion"],
+        },
+    )
+    assert res.status_code == 201, res.text
+    profile = res.json()
+    assert "maternal_abo_rh_mismatch" in profile["riskFlags"]
+    assert "nicu_transfusion" in profile["riskFlags"]
+
+    recs = {r["testCode"]: r for r in profile["records"]}
+    assert (
+        recs["tsb_direct_bilirubin"]["resultSummary"]
+        == "Mother Rh-/O mismatch noted — prioritize Cord Blood Direct Coombs Test (DCT) and early <24h bilirubin check."
+    )
+    assert (
+        recs["dbs_blood_immune"]["resultSummary"]
+        == "NICU transfusion noted — G6PD & Sickle Cell (HPLC) screens can be false-normal; schedule mandatory 90–120 day repeat."
+    )

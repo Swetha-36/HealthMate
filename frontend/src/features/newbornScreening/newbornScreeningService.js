@@ -540,7 +540,11 @@ export const newbornScreeningService = {
             ? 'Auto-scheduled because gestational age <34 weeks or birth weight <1,750 g.'
             : code === 'ddh_hip' && risks.has('breech')
               ? 'Breech risk factor noted — prioritize Infant Hip Ultrasound at 6 weeks.'
-              : null,
+              : code === 'tsb_direct_bilirubin' && risks.has('maternal_abo_rh_mismatch')
+                ? 'Mother Rh-/O mismatch noted — prioritize Cord Blood Direct Coombs Test (DCT) and early <24h bilirubin check.'
+                : code === 'dbs_blood_immune' && risks.has('nicu_transfusion')
+                  ? 'NICU transfusion noted — G6PD & Sickle Cell (HPLC) screens can be false-normal; schedule mandatory 90–120 day repeat.'
+                  : null,
         flagReason: null,
         confirmatoryTest: meta.confirmatoryTest || null,
         recommendedSpecialist: meta.recommendedSpecialist || null,

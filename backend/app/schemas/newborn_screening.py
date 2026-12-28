@@ -10,6 +10,8 @@ RISK_FLAG_VALUES = Literal[
     "diabetic_mother",
     "nicu_stay",
     "family_history",
+    "maternal_abo_rh_mismatch",
+    "nicu_transfusion",
 ]
 
 NBS_STATUS_VALUES = Literal[
@@ -27,7 +29,7 @@ class NewbornProfileCreateRequest(BaseModel):
     birthDatetime: str = Field(..., min_length=10, max_length=64)
     gestationalWeeks: float = Field(..., ge=22.0, le=44.0)
     birthWeightGrams: int = Field(..., ge=400, le=6500)
-    riskFlags: list[RISK_FLAG_VALUES] = Field(default_factory=list, max_length=6)
+    riskFlags: list[RISK_FLAG_VALUES] = Field(default_factory=list, max_length=8)
     linkedPediatricianId: Optional[str] = Field(default=None, max_length=64)
     linkedHospitalId: Optional[str] = Field(default=None, max_length=64)
 
@@ -35,7 +37,7 @@ class NewbornProfileCreateRequest(BaseModel):
 class NewbornProfileUpdateRequest(BaseModel):
     linkedPediatricianId: Optional[str] = Field(default=None, max_length=64)
     linkedHospitalId: Optional[str] = Field(default=None, max_length=64)
-    riskFlags: Optional[list[RISK_FLAG_VALUES]] = Field(default=None, max_length=6)
+    riskFlags: Optional[list[RISK_FLAG_VALUES]] = Field(default=None, max_length=8)
 
 
 class NewbornScreeningResultRequest(BaseModel):
