@@ -25,6 +25,47 @@ export const NBS_RISK_FLAGS = [
   { key: 'diabetic_mother', label: 'Diabetic Mother' },
   { key: 'nicu_stay', label: 'NICU Stay' },
   { key: 'family_history', label: 'Family History' },
+  { key: 'maternal_abo_rh_mismatch', label: 'Mother Rh- / O Blood Group' },
+  { key: 'nicu_transfusion', label: 'NICU Blood Transfusion' },
+];
+
+export const NBS_DISCHARGE_CHECKLIST_ITEMS = [
+  {
+    key: 'cchd_done',
+    title: 'CCHD Pulse Oximetry',
+    detail: 'Right hand & foot oxygen check >24h',
+    linkedTestCodes: ['cchd_pulse_ox'],
+  },
+  {
+    key: 'oae_done',
+    title: 'OAE Hearing Screen',
+    detail: 'Both ears checked before discharge',
+    linkedTestCodes: ['oae_hearing'],
+  },
+  {
+    key: 'jaundice_done',
+    title: 'Pre-Discharge Jaundice Check',
+    detail: 'TcB/TSB + ABO/Rh DCT if mismatch',
+    linkedTestCodes: ['tsb_direct_bilirubin'],
+  },
+  {
+    key: 'red_reflex_done',
+    title: 'Eye Red Reflex Check',
+    detail: 'Bruckner light check',
+    linkedTestCodes: ['red_reflex_eye'],
+  },
+  {
+    key: 'hip_done',
+    title: 'Hip Check (Barlow / Ortolani)',
+    detail: 'Plus 6w ultrasound plan if breech',
+    linkedTestCodes: ['ddh_hip'],
+  },
+  {
+    key: 'dbs_plan_done',
+    title: '48–72h Heel-Prick DBS Plan',
+    detail: 'Done at hospital after 48h, or Home DBS kit booked',
+    linkedTestCodes: ['dbs_core_ch_cah_g6pd', 'dbs_expanded_iem', 'dbs_blood_immune'],
+  },
 ];
 
 export const NBS_STATUS_META = {

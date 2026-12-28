@@ -803,6 +803,16 @@ def create_newborn_profile(
             summary = "Auto-scheduled because gestational age <34 weeks or birth weight <1,750 g."
         elif code == "hypoglycemia_bg":
             summary = "Auto-scheduled due to preterm / low birth weight / diabetic mother risk."
+        elif code == "tsb_direct_bilirubin" and "maternal_abo_rh_mismatch" in risks:
+            summary = (
+                "Mother Rh-/O mismatch noted — prioritize Cord Blood Direct Coombs Test (DCT) "
+                "and early <24h bilirubin check."
+            )
+        elif code == "dbs_blood_immune" and "nicu_transfusion" in risks:
+            summary = (
+                "NICU transfusion noted — G6PD & Sickle Cell (HPLC) screens can be false-normal; "
+                "schedule mandatory 90–120 day repeat."
+            )
         rec = NewbornScreeningRecord(
             id=create_id("nbs_rec"),
             newborn_profile_id=profile.id,

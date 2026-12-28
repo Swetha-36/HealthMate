@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -14,13 +16,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AlertTriangle,
   Baby,
+  Bell,
+  BellOff,
   Building2,
   CalendarClock,
+  CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
+  Circle,
   Clock,
   FilePlus2,
   FlaskConical,
   HeartPulse,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -48,6 +57,16 @@ import {
   STOOL_COLOR_SWATCHES,
 } from '../features/newbornScreening/newbornScreeningCatalog';
 import { newbornScreeningService } from '../features/newbornScreening/newbornScreeningService';
+import {
+  buildBirthClockReminders,
+  cancelBirthClockReminders,
+  computeDischargeChecklistState,
+  formatNbsShareSummary,
+  getDischargeChecklistOverrides,
+  getReminderState,
+  saveDischargeChecklistOverrides,
+  scheduleBirthClockReminders,
+} from '../features/newbornScreening/nbsReminderService';
 import { documentService } from '../services/documentService';
 
 const BIRTH_TIME_PRESETS = [
@@ -147,16 +166,35 @@ export default function NewbornScreeningScreen({ navigation, route }) {
   const [providers, setProviders] = useState({ nbsLabs: [], tertiaryHospitals: [], specialists: [] });
   const [providerFilterCode, setProviderFilterCode] = useState('');
 
+  const initialPrefillRisks = Array.isArray(route?.params?.prefillRiskFlags)
+    ? [...new Set(route.params.prefillRiskFlags.filter(Boolean))]
+    : [];
+  const validRiskKeys = useMemo(() => new Set(NBS_RISK_FLAGS.map((r) => r.key)), []);
+
   // Quick Baby Profile Form
-  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(() => Boolean(route?.params?.openCreateForm));
   const [babyName, setBabyName] = useState('');
   const [birthDateText, setBirthDateText] = useState(defaultBirthIso);
   const [gestWeeks, setGestWeeks] = useState('39');
   const [weightGrams, setWeightGrams] = useState('3100');
-  const [selectedRisks, setSelectedRisks] = useState([]);
+  const [selectedRisks, setSelectedRisks] = useState(() =>
+    initialPrefillRisks.filter((k) => NBS_RISK_FLAGS.some((r) => r.key === k)),
+  );
+  const [prefilledFromPregnancy, setPrefilledFromPregnancy] = useState(() =>
+    Boolean(route?.params?.openCreateForm && initialPrefillRisks.length > 0),
+  );
   const [selectedPedId, setSelectedPedId] = useState('');
   const [selectedHospId, setSelectedHospId] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
+
+  // Birth-Clock reminders & Discharge checklist
+  const [reminderState, setReminderState] = useState({ enabled: false, count: 0 });
+  const [togglingReminders, setTogglingReminders] = useState(false);
+  const [dischargeExpanded, setDischargeExpanded] = useState(true);
+  const [dischargeOverrides, setDischargeOverrides] = useState({});
+  const lastHandoffKeyRef = useRef(
+    route?.params?.openCreateForm ? `${route?.params?.openCreateForm}:${initialPrefillRisks.join(',')}` : '',
+  );
 
   // Link/Change Pediatrician modal
   const [linkModalOpen, setLinkModalOpen] = useState(false);
@@ -225,10 +263,57 @@ export default function NewbornScreeningScreen({ navigation, route }) {
     };
   }, [loadData]);
 
+  useEffect(() => {
+    if (!route?.params?.openCreateForm) return undefined;
+    const rawFlags = Array.isArray(route?.params?.prefillRiskFlags)
+      ? [...new Set(route.params.prefillRiskFlags.filter((k) => validRiskKeys.has(k)))]
+      : [];
+    const handoffKey = `${route.params.openCreateForm}:${rawFlags.join(',')}`;
+    if (handoffKey === lastHandoffKeyRef.current) return undefined;
+    lastHandoffKeyRef.current = handoffKey;
+    Promise.resolve().then(() => {
+      setActiveTab('timeline');
+      setShowCreateForm(true);
+      if (rawFlags.length > 0) {
+        setSelectedRisks(rawFlags);
+        setPrefilledFromPregnancy(true);
+      }
+    });
+    return undefined;
+  }, [route?.params?.openCreateForm, route?.params?.prefillRiskFlags, validRiskKeys]);
+
   const activeProfile = useMemo(
     () => profiles.find((p) => p.id === selectedProfileId) || profiles[0] || null,
     [profiles, selectedProfileId],
   );
+
+  useEffect(() => {
+    if (!activeProfile?.id) return undefined;
+    let mounted = true;
+    Promise.all([
+      getReminderState(activeProfile.id),
+      getDischargeChecklistOverrides(activeProfile.id),
+    ]).then(([remState, overrides]) => {
+      if (!mounted) return;
+      setReminderState(remState || { enabled: false, count: 0 });
+      setDischargeOverrides(overrides || {});
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [activeProfile?.id]);
+
+  const dischargeChecklist = useMemo(
+    () => computeDischargeChecklistState(activeProfile, dischargeOverrides),
+    [activeProfile, dischargeOverrides],
+  );
+
+  const upcomingReminderCount = useMemo(() => {
+    if (reminderState?.enabled && typeof reminderState.count === 'number') {
+      return reminderState.count;
+    }
+    return activeProfile ? buildBirthClockReminders(activeProfile).length : 0;
+  }, [activeProfile, reminderState]);
 
   const hasEmergencyFlag = useMemo(
     () => (activeProfile?.records || []).some((r) => r.status === 'EMERGENCY_RED_FLAG'),
@@ -295,7 +380,19 @@ export default function NewbornScreeningScreen({ navigation, route }) {
       setBabyName('');
       setSelectedPedId('');
       setSelectedHospId('');
-      showToast?.(`Birth-clock timeline created for ${created.babyName}.`, 'success');
+      setPrefilledFromPregnancy(false);
+      const remResult = await scheduleBirthClockReminders(created, {
+        requestPermissionIfNeeded: false,
+      });
+      setReminderState(remResult);
+      if (remResult?.enabled && remResult.count > 0) {
+        showToast?.(
+          `Birth-clock created for ${created.babyName} (${remResult.count} reminders active).`,
+          'success',
+        );
+      } else {
+        showToast?.(`Birth-clock timeline created for ${created.babyName}.`, 'success');
+      }
     } catch (err) {
       showToast?.(err?.message || 'Could not save baby profile.', 'error');
     } finally {
@@ -379,6 +476,77 @@ export default function NewbornScreeningScreen({ navigation, route }) {
       showToast?.(err?.message || 'Could not save summary to Health Records.', 'error');
     } finally {
       setSavingRecord(false);
+    }
+  };
+
+  const handleToggleReminders = async () => {
+    if (!activeProfile || togglingReminders) return;
+    setTogglingReminders(true);
+    try {
+      if (reminderState?.enabled) {
+        const off = await cancelBirthClockReminders(activeProfile.id);
+        setReminderState(off);
+        showToast?.('Birth-Clock reminders paused for this baby.', 'info');
+      } else {
+        const res = await scheduleBirthClockReminders(activeProfile, {
+          requestPermissionIfNeeded: true,
+        });
+        setReminderState(res);
+        if (res?.enabled) {
+          showToast?.(
+            res.platformFallback
+              ? `Birth-Clock reminders saved (${res.count} upcoming). Enable mobile app for push alerts.`
+              : `Birth-Clock reminders active (${res.count} upcoming).`,
+            'success',
+          );
+        } else {
+          showToast?.(
+            'Notification permission is required to schedule device Birth-Clock alerts.',
+            'warning',
+          );
+        }
+      }
+    } catch (err) {
+      showToast?.(err?.message || 'Could not update Birth-Clock reminders.', 'error');
+    } finally {
+      setTogglingReminders(false);
+    }
+  };
+
+  const handleToggleDischargeItem = async (itemKey, currentChecked) => {
+    if (!activeProfile?.id) return;
+    const nextOverrides = {
+      ...dischargeOverrides,
+      [itemKey]: !currentChecked,
+    };
+    setDischargeOverrides(nextOverrides);
+    try {
+      await saveDischargeChecklistOverrides(activeProfile.id, nextOverrides);
+    } catch {
+      showToast?.('Could not save checklist update.', 'error');
+    }
+  };
+
+  const handleShareSummary = async () => {
+    if (!activeProfile) return;
+    const message = formatNbsShareSummary(activeProfile, dischargeChecklist);
+    const title = `${activeProfile.babyName} — Newborn Screening Summary`;
+    try {
+      await Share.share({ title, message });
+    } catch {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(message);
+          showToast?.('Summary copied to clipboard — paste into WhatsApp or email.', 'success');
+          return;
+        } catch {
+          // fall through to info toast
+        }
+      }
+      showToast?.(
+        'Sharing is unavailable on this browser. Use Save to Health Records or share on mobile.',
+        'info',
+      );
     }
   };
 
@@ -661,6 +829,12 @@ export default function NewbornScreeningScreen({ navigation, route }) {
               {showCreateForm || profiles.length === 0 ? (
                 <View style={[styles.card, depthEnabled && LAYER_STYLES.card]}>
                   <Text style={styles.cardTitle}>Set Up Baby Birth-Clock</Text>
+                  {prefilledFromPregnancy ? (
+                    <View style={styles.prefillNoteBox}>
+                      <ShieldCheck size={14} color={COLORS.primary} />
+                      <Text style={styles.prefillNoteText}>Pre-filled from Pregnancy Care</Text>
+                    </View>
+                  ) : null}
                   <Text style={styles.mutedText}>
                     We auto-schedule core NBS tests, plus ROP (&lt;34w / &lt;1,750g), Hypoglycemia,
                     and Breech Hip Ultrasound based on birth details.
@@ -860,7 +1034,95 @@ export default function NewbornScreeningScreen({ navigation, route }) {
                           {savingRecord ? 'Saving...' : 'Save to Health Records'}
                         </Text>
                       </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={handleShareSummary}
+                        accessibilityRole="button"
+                        style={styles.secondaryMiniBtn}
+                      >
+                        <Share2 size={13} color={COLORS.primary} />
+                        <Text style={styles.secondaryMiniBtnText}>Share Summary</Text>
+                      </TouchableOpacity>
                     </View>
+                    <TouchableOpacity
+                      onPress={handleToggleReminders}
+                      disabled={togglingReminders}
+                      accessibilityRole="button"
+                      accessibilityLabel="Toggle Birth-Clock Reminders"
+                      style={[
+                        styles.reminderPill,
+                        reminderState?.enabled && styles.reminderPillActive,
+                      ]}
+                    >
+                      {reminderState?.enabled ? (
+                        <Bell size={13} color={COLORS.primary} />
+                      ) : (
+                        <BellOff size={13} color={COLORS.textSecondary} />
+                      )}
+                      <Text
+                        style={[
+                          styles.reminderPillText,
+                          reminderState?.enabled && styles.reminderPillTextActive,
+                        ]}
+                      >
+                        {reminderState?.enabled
+                          ? `Birth-Clock Reminders: Active (${upcomingReminderCount} upcoming)`
+                          : 'Enable Reminders'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* 6-Item Hospital Discharge Gate */}
+                  <View style={[styles.card, depthEnabled && LAYER_STYLES.card]}>
+                    <TouchableOpacity
+                      onPress={() => setDischargeExpanded((v) => !v)}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: dischargeExpanded }}
+                      style={styles.rowBetween}
+                    >
+                      <View style={styles.flexOne}>
+                        <Text style={styles.cardTitle}>
+                          Before You Leave the Hospital ({dischargeChecklist.completedCount}/
+                          {dischargeChecklist.totalCount})
+                        </Text>
+                        <Text style={styles.mutedText}>
+                          Auto-ticks Normal or Booked screens — tap any item to update manually.
+                        </Text>
+                      </View>
+                      {dischargeExpanded ? (
+                        <ChevronUp size={18} color={COLORS.primary} />
+                      ) : (
+                        <ChevronDown size={18} color={COLORS.primary} />
+                      )}
+                    </TouchableOpacity>
+                    {dischargeExpanded ? (
+                      <View style={styles.checklistWrap}>
+                        {dischargeChecklist.items.map((item) => (
+                          <TouchableOpacity
+                            key={item.key}
+                            onPress={() => handleToggleDischargeItem(item.key, item.checked)}
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: item.checked }}
+                            style={[
+                              styles.checkItemRow,
+                              item.checked && styles.checkItemRowDone,
+                            ]}
+                          >
+                            {item.checked ? (
+                              <CheckCircle2 size={18} color={COLORS.successText} />
+                            ) : (
+                              <Circle size={18} color={COLORS.textMuted} />
+                            )}
+                            <View style={styles.flexOne}>
+                              <Text style={styles.checkItemTitle}>{item.title}</Text>
+                              <Text style={styles.checkItemDetail}>{item.detail}</Text>
+                            </View>
+                            {item.autoDone ? (
+                              <StatusBadge label="Synced" tone="mint" />
+                            ) : null}
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    ) : null}
                   </View>
 
                   {groupedTimeline.map((group) => (
@@ -1703,6 +1965,55 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) =>
       borderRadius: RADIUS.full,
     },
     metaTagText: { fontSize: 11, fontWeight: '600', color: COLORS.textSecondary },
+    prefillNoteBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      backgroundColor: COLORS.primarySoft,
+      borderWidth: 1,
+      borderColor: COLORS.mintBorder,
+      borderRadius: RADIUS.full,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      alignSelf: 'flex-start',
+    },
+    prefillNoteText: { fontSize: 12, fontWeight: '700', color: COLORS.primary },
+    reminderPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      alignSelf: 'flex-start',
+      backgroundColor: COLORS.surface,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+      borderRadius: RADIUS.full,
+      paddingHorizontal: 12,
+      minHeight: 36,
+    },
+    reminderPillActive: {
+      backgroundColor: COLORS.primaryLight,
+      borderColor: COLORS.mintBorder,
+    },
+    reminderPillText: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary },
+    reminderPillTextActive: { color: COLORS.primary, fontWeight: '700' },
+    checklistWrap: { gap: 8, marginTop: 4 },
+    checkItemRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      padding: 10,
+      borderRadius: RADIUS.md,
+      borderWidth: 1,
+      borderColor: COLORS.borderLight,
+      backgroundColor: COLORS.surfaceSubtle,
+      minHeight: 48,
+    },
+    checkItemRowDone: {
+      backgroundColor: COLORS.successBg,
+      borderColor: COLORS.mintBorder,
+    },
+    checkItemTitle: { fontSize: 13, fontWeight: '700', color: COLORS.textPrimary },
+    checkItemDetail: { fontSize: 11.5, lineHeight: 16, color: COLORS.textSecondary },
     windowGroup: { gap: 8 },
     windowHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
     windowTitle: { fontSize: 13.5, fontWeight: '700', color: COLORS.primary },
