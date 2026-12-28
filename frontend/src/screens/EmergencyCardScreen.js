@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Linking,
@@ -29,6 +29,7 @@ import {
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { profileService } from '../services/profileService';
+import { newbornScreeningService } from '../features/newbornScreening/newbornScreeningService';
 import AppHeader from '../components/common/AppHeader';
 import Card from '../components/common/Card';
 import PrimaryButton from '../components/common/PrimaryButton';
@@ -41,6 +42,21 @@ export default function EmergencyCardScreen({ navigation }) {
   const { profile, emergencySettings, refreshAll } = useAppData();
   const cardCaptureRef = useRef(null);
   const [busyAction, setBusyAction] = useState(null);
+  const [newbornG6pdAlert, setNewbornG6pdAlert] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    newbornScreeningService
+      .listProfiles()
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        setNewbornG6pdAlert(list.some((p) => Boolean(p?.g6pdAlertActive)));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const settings = useMemo(
     () =>
@@ -71,6 +87,7 @@ export default function EmergencyCardScreen({ navigation }) {
         ? {
             allergies: profile.allergies || 'None',
             conditions: profile.conditions || 'None',
+            ...(newbornG6pdAlert ? { newbornG6pdAlert: true } : {}),
           }
         : {}),
       ...(settings.includeEmergencyContact
@@ -82,7 +99,7 @@ export default function EmergencyCardScreen({ navigation }) {
     };
 
     return JSON.stringify(payload);
-  }, [profile, settings]);
+  }, [newbornG6pdAlert, profile, settings]);
 
   const updateConsentSetting = async (patch) => {
     await profileService.updateEmergencyCardSettings(patch);
@@ -241,6 +258,22 @@ export default function EmergencyCardScreen({ navigation }) {
                     : ''}
                 </Text>
               </View>
+
+              {newbornG6pdAlert ? (
+                <>
+                  <View style={styles.criticalDivider} />
+                  <View style={styles.criticalRow}>
+                    <View style={styles.criticalTitleRow}>
+                      <AlertTriangle size={14} color={COLORS.warningText} />
+                      <Text style={styles.criticalLabel}>Newborn G6PD Medication Safety</Text>
+                    </View>
+                    <Text style={styles.criticalValue}>
+                      Avoid naphthalene/mothballs, fava beans, primaquine, sulfonamides, and
+                      methylene blue. Confirm before prescribing any medication.
+                    </Text>
+                  </View>
+                </>
+              ) : null}
 
               {profile?.emergencyInstructions ? (
                 <>

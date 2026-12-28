@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  AlertTriangle,
+  Baby,
   Building2,
   Calendar,
   CheckCircle2,
@@ -37,6 +39,7 @@ import { appointmentService } from '../services/appointmentService';
 import { doctorService } from '../services/doctorService';
 import { hospitalService } from '../services/hospitalService';
 import { telehealthChatService } from '../features/telehealth/telehealthChatService';
+import { newbornScreeningService } from '../features/newbornScreening/newbornScreeningService';
 import {
   API_ENDPOINTS,
   backendRequest,
@@ -56,6 +59,7 @@ const TABS = [
   { key: 'upcoming', label: 'All Upcoming' },
   { key: 'history', label: 'Past / Cancelled' },
   { key: 'availability', label: 'Availability' },
+  { key: 'nbsAlerts', label: 'NBS Alerts' },
 ];
 
 export default function DoctorDashboardScreen({ navigation }) {
@@ -71,6 +75,8 @@ export default function DoctorDashboardScreen({ navigation }) {
   const [doctorAppointments, setDoctorAppointments] = useState([]);
   const [unreadByAppt, setUnreadByAppt] = useState({});
   const [emergencyAlerts, setEmergencyAlerts] = useState([]);
+  const [nbsAlerts, setNbsAlerts] = useState([]);
+  const [busyNbsId, setBusyNbsId] = useState(null);
   const [activeTab, setActiveTab] = useState('video');
   const [loading, setLoading] = useState(true);
   const [doctorOpdQueue, setDoctorOpdQueue] = useState(null);
@@ -110,6 +116,10 @@ export default function DoctorDashboardScreen({ navigation }) {
         .getUnreadSummary({ viewerRole: 'doctor' })
         .then((res) => setUnreadByAppt(res?.byAppointment || {}))
         .catch(() => {});
+      newbornScreeningService
+        .listDoctorAlerts(targetDoc.id)
+        .then((alerts) => setNbsAlerts(alerts))
+        .catch(() => setNbsAlerts([]));
       if (isRemoteEnabled() && getAuthToken()) {
         backendRequest(API_ENDPOINTS.DOCTOR_PORTAL_EMERGENCY_NOTIFICATIONS(targetDoc.id))
           .then((res) => setEmergencyAlerts(res?.notifications || []))
@@ -144,6 +154,14 @@ export default function DoctorDashboardScreen({ navigation }) {
               if (active) setUnreadByAppt(res?.byAppointment || {});
             })
             .catch(() => {});
+          newbornScreeningService
+            .listDoctorAlerts(selectedDoctor.id)
+            .then((alerts) => {
+              if (active) setNbsAlerts(alerts);
+            })
+            .catch(() => {
+              if (active) setNbsAlerts([]);
+            });
         }
         if (active && isRemoteEnabled() && getAuthToken()) {
           backendRequest(API_ENDPOINTS.DOCTOR_PORTAL_EMERGENCY_NOTIFICATIONS(selectedDoctor.id))
@@ -187,6 +205,42 @@ export default function DoctorDashboardScreen({ navigation }) {
     await appointmentService.updateAppointmentStatus(apptId, 'Completed');
     await refreshAll();
     if (selectedDoctor) await authorizeAndLoad(selectedDoctor);
+  };
+
+  const handleConfirmNbsNormal = async (alertItem) => {
+    if (!alertItem?.profileId || !alertItem?.record?.testCode) return;
+    setBusyNbsId(alertItem.id);
+    try {
+      await newbornScreeningService.submitResult(alertItem.profileId, {
+        testCode: alertItem.record.testCode,
+        qualitativeStatus: 'NORMAL',
+        resultSummary: 'Confirmatory test normal — cleared by pediatrician.',
+      });
+      if (selectedDoctor) {
+        const refreshed = await newbornScreeningService.listDoctorAlerts(selectedDoctor.id);
+        setNbsAlerts(refreshed);
+      }
+      Alert.alert('Cleared', `${alertItem.babyName}'s screening flag marked confirmed normal.`);
+    } catch (err) {
+      Alert.alert('Unable to Update', err?.message || 'Could not update newborn alert.');
+    } finally {
+      setBusyNbsId(null);
+    }
+  };
+
+  const handleKeepNbsPriority = async (alertItem) => {
+    if (!selectedDoctor) return;
+    setBusyNbsId(alertItem.id);
+    try {
+      const refreshed = await newbornScreeningService.listDoctorAlerts(selectedDoctor.id);
+      setNbsAlerts(refreshed);
+      Alert.alert(
+        'Priority Follow-Up Active',
+        `${alertItem.babyName} remains on your urgent NBS follow-up queue pending confirmatory testing.`,
+      );
+    } finally {
+      setBusyNbsId(null);
+    }
   };
 
   const handleToggleConsultationMode = async (mode) => {
@@ -354,9 +408,18 @@ export default function DoctorDashboardScreen({ navigation }) {
             />
           </View>
         ) : null}
-        <View style={styles.tabsRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.tabsScroll}
+          contentContainerStyle={styles.tabsRow}
+        >
           {TABS.map((t) => {
             const active = activeTab === t.key;
+            const label =
+              t.key === 'nbsAlerts' && nbsAlerts.length > 0
+                ? `${t.label} (${nbsAlerts.length})`
+                : t.label;
             return (
               <TouchableOpacity
                 key={t.key}
@@ -364,12 +427,12 @@ export default function DoctorDashboardScreen({ navigation }) {
                 style={[styles.tabBtn, active && styles.tabBtnActive]}
               >
                 <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                  {t.label}
+                  {label}
                 </Text>
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
 
         {loading ? (
           <View style={styles.center}>
@@ -383,6 +446,78 @@ export default function DoctorDashboardScreen({ navigation }) {
               message={authError}
             />
           </View>
+        ) : activeTab === 'nbsAlerts' ? (
+          <FlatList
+            data={nbsAlerts}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.listContent}
+            renderItem={({ item }) => {
+              const badgeTone =
+                item.status === 'EMERGENCY_RED_FLAG'
+                  ? 'danger'
+                  : item.status === 'SCREEN_POSITIVE_PRIORITY' ||
+                      item.status === 'BORDERLINE_REPEAT'
+                    ? 'warning'
+                    : 'neutral';
+              return (
+                <View
+                  style={[
+                    styles.apptCard,
+                    item.status === 'EMERGENCY_RED_FLAG' && styles.nbsCardUrgent,
+                  ]}
+                >
+                  <View style={styles.apptTop}>
+                    <View style={styles.patientRow}>
+                      {item.status === 'EMERGENCY_RED_FLAG' ? (
+                        <AlertTriangle size={16} color={COLORS.danger} />
+                      ) : (
+                        <Baby size={16} color={COLORS.primary} />
+                      )}
+                      <Text style={TYPOGRAPHY.h3}>{item.babyName}</Text>
+                    </View>
+                    <StatusBadge label={item.status} tone={badgeTone} showDot />
+                  </View>
+
+                  <Text style={styles.nbsMetaText}>
+                    {item.gestationalWeeks}w • {item.birthWeightGrams} g •{' '}
+                    {item.record?.title || item.record?.testCode}
+                  </Text>
+
+                  {item.record?.flagReason ? (
+                    <Text style={styles.reasonText}>{item.record.flagReason}</Text>
+                  ) : null}
+
+                  <Text style={styles.nbsConfirmText}>
+                    Confirmatory Test: {item.record?.confirmatoryTest || 'Pediatrician evaluation'}
+                  </Text>
+
+                  <View style={styles.cardActions}>
+                    <PrimaryButton
+                      title="Mark Confirmed Normal"
+                      size="sm"
+                      loading={busyNbsId === item.id}
+                      onPress={() => handleConfirmNbsNormal(item)}
+                      style={styles.actionFlex}
+                    />
+                    <SecondaryButton
+                      title="Keep Priority Follow-Up"
+                      size="sm"
+                      disabled={busyNbsId === item.id}
+                      onPress={() => handleKeepNbsPriority(item)}
+                      style={styles.actionFlex}
+                    />
+                  </View>
+                </View>
+              );
+            }}
+            ListEmptyComponent={
+              <EmptyState
+                icon={<Baby size={24} color={COLORS.primary} />}
+                title="No flagged newborn alerts"
+                message={`No borderline, priority, or emergency NBS flags for ${selectedDoctor?.fullName || 'this clinician'}.`}
+              />
+            }
+          />
         ) : activeTab === 'availability' && selectedDoctor ? (
           <ScrollView contentContainerStyle={styles.listContent}>
             <View style={styles.availCard}>
@@ -703,29 +838,50 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
   docChipTextActive: {
     color: COLORS.textInverse,
   },
+  tabsScroll: {
+    flexGrow: 0,
+    marginTop: SPACING.md,
+  },
   tabsRow: {
     flexDirection: 'row',
     backgroundColor: COLORS.surface,
     marginHorizontal: SPACING.lg,
-    marginTop: SPACING.md,
     borderRadius: RADIUS.md,
     padding: 4,
     borderWidth: 1,
     borderColor: COLORS.borderLight,
+    gap: 4,
   },
   tabBtn: {
-    flex: 1,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    minHeight: 38,
     borderRadius: RADIUS.sm,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   tabBtnActive: {
     backgroundColor: COLORS.primaryFill,
   },
   tabText: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
     color: COLORS.textSecondary,
+  },
+  nbsCardUrgent: {
+    borderColor: COLORS.danger,
+    backgroundColor: COLORS.dangerBg,
+  },
+  nbsMetaText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  nbsConfirmText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
   },
   tabTextActive: {
     color: COLORS.textInverse,
