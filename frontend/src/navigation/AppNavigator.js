@@ -43,6 +43,7 @@ import FamilyCareScreen from '../screens/services/FamilyCareScreen';
 import EmergencyServicesScreen from '../screens/services/EmergencyServicesScreen';
 import ChildcareMedsScreen from '../screens/ChildcareMedsScreen';
 import ChildcareVaccinesScreen from '../screens/ChildcareVaccinesScreen';
+import NewbornScreeningScreen from '../screens/NewbornScreeningScreen';
 import PregnancyCareHubScreen from '../screens/pregnancy/PregnancyCareHubScreen';
 import VitalsScreen from '../screens/VitalsScreen';
 import VisitSummaryScreen from '../screens/VisitSummaryScreen';
@@ -184,6 +185,7 @@ export default function AppNavigator() {
           <Stack.Screen name="EmergencyServices" component={EmergencyServicesScreen} />
           <Stack.Screen name="ChildcareMeds" component={ChildcareMedsScreen} />
           <Stack.Screen name="ChildcareVaccines" component={ChildcareVaccinesScreen} />
+          <Stack.Screen name="NewbornScreening" component={NewbornScreeningScreen} />
           <Stack.Screen name="PregnancyCareHub" component={PregnancyCareHubScreen} />
           <Stack.Screen name="Vitals" component={VitalsScreen} />
           <Stack.Screen name="VisitSummary" component={VisitSummaryScreen} />

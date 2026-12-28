@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  AlertTriangle,
   ArrowRight,
   Baby,
   Check,
@@ -25,6 +26,7 @@ import { isVisualDepthEnabled } from '../constants/featureFlags';
 import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { STORAGE_KEYS, storageService } from '../services/storageService';
+import { newbornScreeningService } from '../features/newbornScreening/newbornScreeningService';
 import AppHeader from '../components/common/AppHeader';
 import CareSurface from '../components/common/CareSurface';
 import SearchBar from '../components/common/SearchBar';
@@ -40,6 +42,7 @@ export default function ChildcareVaccinesScreen({ navigation }) {
   const [milestoneKey, setMilestoneKey] = useState('all');
   const [query, setQuery] = useState('');
   const [reviewedIds, setReviewedIds] = useState({});
+  const [scidFlagBabyName, setScidFlagBabyName] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -48,6 +51,14 @@ export default function ChildcareVaccinesScreen({ navigation }) {
         setReviewedIds(saved);
       }
     });
+    newbornScreeningService
+      .listProfiles()
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        const flagged = list.find((p) => p?.scidAlertActive);
+        setScidFlagBabyName(flagged ? flagged.babyName : null);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -145,6 +156,29 @@ export default function ChildcareVaccinesScreen({ navigation }) {
             </ScrollView>
           </View>
 
+          {scidFlagBabyName ? (
+            <View style={styles.scidBanner}>
+              <AlertTriangle size={18} color={COLORS.warningText} />
+              <View style={styles.scidBannerBody}>
+                <Text style={styles.scidBannerTitle}>
+                  SCID Preliminary Flag — Hold Live Vaccines (BCG, Rotavirus, OPV)
+                </Text>
+                <Text style={styles.scidBannerText}>
+                  Preliminary screening flag for {scidFlagBabyName} (not a final diagnosis). Hold
+                  live vaccines until Pediatric Immunology confirms lymphocyte flow cytometry.
+                </Text>
+                <TouchableOpacity
+                  onPress={() => navigation.navigate('NewbornScreening')}
+                  accessibilityRole="button"
+                  style={styles.scidBannerBtn}
+                >
+                  <Text style={styles.scidBannerBtnText}>Open Newborn Screening</Text>
+                  <ArrowRight size={13} color={COLORS.warningText} />
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : null}
+
           <SearchBar
             value={query}
             onChangeText={setQuery}
@@ -208,8 +242,18 @@ export default function ChildcareVaccinesScreen({ navigation }) {
             <View style={styles.list}>
               {vaccines.map((vac) => {
                 const studied = Boolean(reviewedIds[vac.id]);
+                const isLiveHeld =
+                  Boolean(scidFlagBabyName) &&
+                  /\b(bcg|rotavirus|opv)\b/i.test(vac.vaccineName || '');
                 return (
-                  <View key={vac.id} style={[styles.card, depthEnabled && LAYER_STYLES.card]}>
+                  <View
+                    key={vac.id}
+                    style={[
+                      styles.card,
+                      isLiveHeld && styles.cardScidHold,
+                      depthEnabled && LAYER_STYLES.card,
+                    ]}
+                  >
                     <View style={styles.cardHeader}>
                       <View style={[styles.iconWell, depthEnabled && LAYER_STYLES.tileMint]}>
                         <Syringe size={18} color={COLORS.primary} />
@@ -220,6 +264,13 @@ export default function ChildcareVaccinesScreen({ navigation }) {
                       </View>
                       <StatusBadge label={vac.ageLabel} tone="info" />
                     </View>
+
+                    {isLiveHeld ? (
+                      <View style={styles.liveHoldBadge}>
+                        <AlertTriangle size={13} color={COLORS.warningText} />
+                        <Text style={styles.liveHoldBadgeText}>Hold pending SCID check</Text>
+                      </View>
+                    ) : null}
 
                     {/* Specific Diseases Overcome */}
                     <View style={styles.diseaseBox}>
@@ -365,6 +416,50 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS }) =>
       padding: SPACING.md,
     },
     noteText: { flex: 1, fontSize: 12, lineHeight: 17, color: COLORS.textPrimary },
+    scidBanner: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 10,
+      backgroundColor: COLORS.warningBg,
+      borderRadius: RADIUS.lg,
+      borderWidth: 1,
+      borderColor: COLORS.warningBorder,
+      padding: SPACING.md,
+    },
+    scidBannerBody: { flex: 1, gap: 4 },
+    scidBannerTitle: { fontSize: 13.5, fontWeight: '700', color: COLORS.warningText },
+    scidBannerText: { fontSize: 12.5, lineHeight: 18, color: COLORS.textPrimary },
+    scidBannerBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: 4,
+      marginTop: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: RADIUS.full,
+      backgroundColor: COLORS.surface,
+      borderWidth: 1,
+      borderColor: COLORS.warningBorder,
+    },
+    scidBannerBtnText: { fontSize: 12, fontWeight: '700', color: COLORS.warningText },
+    cardScidHold: {
+      borderColor: COLORS.warningBorder,
+      borderWidth: 1.5,
+    },
+    liveHoldBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: 5,
+      backgroundColor: COLORS.warningBg,
+      borderWidth: 1,
+      borderColor: COLORS.warningBorder,
+      borderRadius: RADIUS.full,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
+    liveHoldBadgeText: { fontSize: 11.5, fontWeight: '700', color: COLORS.warningText },
     list: { gap: SPACING.md },
     card: {
       backgroundColor: COLORS.surface,

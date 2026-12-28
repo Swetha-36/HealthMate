@@ -106,6 +106,10 @@ export const guides = {
   ChildcareVaccines: tour('ChildcareVaccines', '0–3y Vaccination Guide', [
     'Explore newborn through age 3 immunizations, filter by age milestone or disease, and book a pediatric visit.',
   ]),
+  NewbornScreening: tour('NewbornScreening', 'Newborn Screening', [
+    'Set up your baby’s birth-clock timeline to track 24–72h heel-prick DBS, CCHD oxygen, hearing, eye, and hip screens.',
+    'Use the 6-Swatch Daylight Stool Color Card for Day-14 biliary atresia checks, and remember every flag is preliminary until confirmed by your pediatrician.',
+  ]),
 };
 
 /** @type {Array<[RegExp,string]>} */
@@ -124,6 +128,10 @@ const intents = [
   [/medical care|nearby hospitals?|show hospitals?/, 'MedicalCare'],
   [/family care/, 'FamilyCare'],
   [/vaccin|immuniz|bcg|mmr|chickenpox|rotavirus|polio/, 'ChildcareVaccines'],
+  [
+    /newborn screening|heel ?prick|jaundice|pale stool|biliary atresia|g6pd|cchd|hearing test|\boae\b|\brop\b|\bddh\b/,
+    'NewbornScreening',
+  ],
   [/pediatric|childcare|newborn|diaper rash|teething/, 'ChildcareMeds'],
   [
     /edit.*profile|update.*profile|change.*profile|blood group|allergies|emergency contact|phone number/,

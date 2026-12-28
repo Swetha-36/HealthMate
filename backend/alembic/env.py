@@ -1,15 +1,16 @@
 """Alembic migration environment configured for PostgreSQL + PostGIS."""
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+import app.models.domain  # noqa: F401  # Register all ORM models on metadata
+import app.models.extended_features  # noqa: F401  # Register extended demo feature ORM models
+import app.models.newborn_screening  # noqa: F401  # Register newborn screening ORM models
+import app.models.pregnancy  # noqa: F401  # Register pregnancy care ORM models on metadata
+import app.models.vitals  # noqa: F401  # Register vitals readings ORM model
+from alembic import context
 from app.core.config import get_settings
 from app.db.base import Base
-import app.models.domain  # noqa: F401  # Register all ORM models on metadata
-import app.models.pregnancy  # noqa: F401  # Register pregnancy care ORM models on metadata
-import app.models.extended_features  # noqa: F401  # Register extended demo feature ORM models
-import app.models.vitals  # noqa: F401  # Register vitals readings ORM model
 
 config = context.config
 if config.config_file_name is not None:

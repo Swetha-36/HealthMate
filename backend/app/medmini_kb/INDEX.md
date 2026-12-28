@@ -29,3 +29,4 @@ version: "1.0.0"
 | `diagnostics_recovery.md` | `Diagnostics` | `Diagnostics` | NABL labs, home sample collection, report explainer, Recovery at Home, Live OPD queue |
 | `emergency_sos.md` | `EmergencyServices` | `EmergencyServices` | 24/7 Allopathy ER SOS, ambulance tracking, Emergency Medical ID card |
 | `family_hub.md` | `FamilyHub` | `FamilyHub` | Remote parent care, consent-gated sharing, vitals & alerts |
+| `newborn_screening.md` | `NewbornScreening` | `NewbornScreening` | Birth-clock NBS, 48–72h heel-prick DBS, jaundice/stool card, 60d Kasai window |
