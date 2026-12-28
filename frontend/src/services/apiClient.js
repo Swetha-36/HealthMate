@@ -185,6 +185,16 @@ export const API_ENDPOINTS = {
   MEDICAL_SYSTEM_DETAIL: (systemKey) =>
     `/medical-systems/${encodeURIComponent(systemKey)}`,
   CARE_DIRECTORY_SEARCH: '/search/care-directory',
+  NEWBORN_SCREENING_CATALOG: '/newborn-screening/catalog',
+  NEWBORN_SCREENING_PROVIDERS: '/newborn-screening/providers',
+  NEWBORN_SCREENING_PROFILES: '/newborn-screening/profiles',
+  NEWBORN_SCREENING_PROFILE_UPDATE: (profileId) =>
+    `/newborn-screening/profiles/${encodeURIComponent(profileId)}`,
+  NEWBORN_SCREENING_DOCTOR_ALERTS: '/newborn-screening/doctor-alerts',
+  NEWBORN_SCREENING_RESULTS: (profileId) =>
+    `/newborn-screening/profiles/${encodeURIComponent(profileId)}/results`,
+  NEWBORN_SCREENING_STOOL_CHECKS: (profileId) =>
+    `/newborn-screening/profiles/${encodeURIComponent(profileId)}/stool-checks`,
 };
 
 let authToken = null;
@@ -201,6 +211,7 @@ const PUBLIC_CATALOG_PREFIXES = [
   '/childcare/problems',
   '/childcare/otc-medications',
   '/childcare/vaccines',
+  '/newborn-screening/catalog',
 ];
 
 const inFlightGetRequests = new Map();

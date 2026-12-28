@@ -46,6 +46,11 @@ from app.models.extended_features import (
 )
 from app.models.home_care import CareProvider, CareShiftLog, HomeCareBooking
 from app.models.medical_systems import MedicalSystem, MedicalSystemRole
+from app.models.newborn_screening import (
+    NewbornProfile,
+    NewbornScreeningRecord,
+    NewbornStoolCheck,
+)
 from app.models.pharmacy import PharmacyOrder, PharmacyOrderItem, PharmacyPartner
 from app.models.pregnancy import (
     PregnancyKickSession,
@@ -100,6 +105,9 @@ __all__ = [
     "MedicalSpecialty",
     "MedicalSystem",
     "MedicalSystemRole",
+    "NewbornProfile",
+    "NewbornScreeningRecord",
+    "NewbornStoolCheck",
     "MedicineReminderSetting",
     "PatientRecentSearch",
     "PediatricDoctor",

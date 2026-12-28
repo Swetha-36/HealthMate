@@ -31,6 +31,7 @@ from app.routers import (
     maps,
     medical_systems,
     medmini,
+    newborn_screening,
     patient_family,
     pharmacy,
     pregnancy,
@@ -97,6 +98,7 @@ PUBLIC_CATALOG_PREFIXES = (
     f"{settings.api_v1_prefix}/childcare/problems",
     f"{settings.api_v1_prefix}/childcare/otc-medications",
     f"{settings.api_v1_prefix}/childcare/vaccines",
+    f"{settings.api_v1_prefix}/newborn-screening/catalog",
 )
 
 
@@ -222,6 +224,7 @@ for r in (
     doctors_appointments.router,
     medical_systems.router,
     medmini.router,
+    newborn_screening.router,
     maps.router,
     emergency.router,
     ambulances.router,

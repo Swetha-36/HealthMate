@@ -197,6 +197,28 @@ export default function PregnancyCareHubScreen({ navigation }) {
     return m;
   }, []);
 
+  const handoffRiskFlags = useMemo(() => {
+    const flags = [];
+    const rhStatusLower = String(pregnancyProfile?.rhStatus || '').trim().toLowerCase();
+    const bloodGroupUpper = String(profile?.bloodGroup || '').trim().toUpperCase();
+    const isRhMismatchRisk =
+      Boolean(pregnancyProfile?.rhNegative) ||
+      rhStatusLower === 'negative' ||
+      bloodGroupUpper.includes('-') ||
+      bloodGroupUpper.startsWith('O');
+    if (isRhMismatchRisk) {
+      flags.push('maternal_abo_rh_mismatch');
+    }
+    const conditionsText = String(profile?.conditions || '');
+    if (
+      Boolean(pregnancyProfile?.gestationalDiabetes) ||
+      /(gestational\s*diabet|gdm|diabet)/i.test(conditionsText)
+    ) {
+      flags.push('diabetic_mother');
+    }
+    return flags;
+  }, [pregnancyProfile, profile]);
+
   if (profile && !isFemaleGender(profile.gender)) {
     return null;
   }
@@ -338,6 +360,13 @@ export default function PregnancyCareHubScreen({ navigation }) {
 
   const progressPct = Math.min(100, Math.round((inspectWeek / 40) * 100));
 
+  const handleStartBirthShield = () => {
+    navigation.navigate('NewbornScreening', {
+      openCreateForm: true,
+      prefillRiskFlags: handoffRiskFlags,
+    });
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <AppHeader
@@ -435,6 +464,27 @@ export default function PregnancyCareHubScreen({ navigation }) {
                 <Text style={styles.heroCopy}>{guidance.maternalChange}</Text>
               </View>
             </View>
+
+            {/* Seamless Pregnancy -> Newborn Handoff */}
+            <TouchableOpacity
+              activeOpacity={0.88}
+              onPress={handleStartBirthShield}
+              accessibilityRole="button"
+              accessibilityLabel="Baby Is Born? Start Birth Shield"
+              style={[styles.handoffCard, depthEnabled && LAYER_STYLES.cardSubtle]}
+            >
+              <View style={styles.handoffIconWrap}>
+                <ShieldCheck size={20} color={COLORS.primary} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.handoffTitle}>Baby Is Born? Start Birth Shield</Text>
+                <Text style={styles.handoffSub}>
+                  Set up your baby’s 0–60 day newborn screening timeline, jaundice & stool checks
+                  {handoffRiskFlags.length > 0 ? ' (risk details pre-filled).' : '.'}
+                </Text>
+              </View>
+              <StatusBadge label="Launch" tone="mint" />
+            </TouchableOpacity>
 
             {/* Interactive 1..42 Week Timeline */}
             <View style={[styles.card, depthEnabled && LAYER_STYLES.card]}>
@@ -1120,6 +1170,36 @@ const useStyles = createThemedStyles(({ COLORS, TYPOGRAPHY }) => StyleSheet.crea
     borderColor: COLORS.borderLight,
     padding: SPACING.md + 2,
     gap: SPACING.sm,
+  },
+  handoffCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm + 2,
+    backgroundColor: COLORS.primarySoft,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.mintBorder,
+    padding: SPACING.md,
+  },
+  handoffIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.mintBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  handoffTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  handoffSub: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.textSecondary,
   },
   focusCard: {
     backgroundColor: COLORS.primarySoft,

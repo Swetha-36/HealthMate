@@ -62,8 +62,8 @@ def test_kb_index_returns_index_and_all_7_modules(medmini_client: TestClient):
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["indexFile"] == "INDEX.md"
-    assert body["moduleCount"] == 7
-    assert len(body["modules"]) == 7
+    assert body["moduleCount"] == 8
+    assert len(body["modules"]) == 8
     filenames = {m["filename"] for m in body["modules"]}
     assert filenames == {
         "home_dashboard.md",
@@ -73,6 +73,7 @@ def test_kb_index_returns_index_and_all_7_modules(medmini_client: TestClient):
         "diagnostics_recovery.md",
         "emergency_sos.md",
         "family_hub.md",
+        "newborn_screening.md",
     }
     assert "public" in (res.headers.get("cache-control") or "")
     assert res.headers.get("etag")
@@ -116,14 +117,21 @@ def test_medmini_chat_local_md_safety_and_tour_suggestion(medmini_client: TestCl
 
 
 def test_medmini_tts_validation_local_fallback_and_cache(medmini_client: TestClient, monkeypatch):
+    # 0. Unauthenticated TTS rejected with 401
+    unauth = medmini_client.post("/api/v1/medmini/tts", json={"text": "Welcome", "language": "en-IN"})
+    assert unauth.status_code == 401
+
+    headers = _patient_headers(medmini_client)
+
     # 1. Validation rejects >500 char text with 422
-    too_long = medmini_client.post("/api/v1/medmini/tts", json={"text": "a" * 501})
+    too_long = medmini_client.post("/api/v1/medmini/tts", headers=headers, json={"text": "a" * 501})
     assert too_long.status_code == 422
 
     # 2. Local mode returns graceful 200 fallbackToLocal (never 500)
     monkeypatch.setattr(get_settings(), "medmini_tts_provider", "local")
     local_res = medmini_client.post(
         "/api/v1/medmini/tts",
+        headers=headers,
         json={"text": "Welcome to HealthMate", "language": "en-IN"},
     )
     assert local_res.status_code == 200
@@ -141,6 +149,7 @@ def test_medmini_tts_validation_local_fallback_and_cache(medmini_client: TestCli
 
     first = medmini_client.post(
         "/api/v1/medmini/tts",
+        headers=headers,
         json={"text": "Step **1**: Tap here!", "language": "en-IN"},
     )
     assert first.status_code == 200
@@ -151,6 +160,7 @@ def test_medmini_tts_validation_local_fallback_and_cache(medmini_client: TestCli
 
     second = medmini_client.post(
         "/api/v1/medmini/tts",
+        headers=headers,
         json={"text": "Step 1: Tap here!", "language": "en-IN"},
     )
     assert second.status_code == 200

@@ -489,6 +489,52 @@ export default function ChildcareHomeContent({
 
       {/* Side / Secondary Column */}
       <View style={wide && styles.sideColumn}>
+        {/* Newborn Screening & Birth Shield (0–60d) Callout */}
+        <View style={styles.section}>
+          <SectionHeader
+            title="Newborn Screening & Birth Shield (0–60d)"
+            actionLabel="Open Shield"
+            onActionPress={() => navigation.navigate('NewbornScreening')}
+          />
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => navigation.navigate('NewbornScreening')}
+            accessibilityRole="button"
+            style={[styles.eduCard, depthEnabled && LAYER_STYLES.card]}
+          >
+            <View style={styles.eduTop}>
+              <View style={[styles.eduIconBox, depthEnabled && LAYER_STYLES.tileMint]}>
+                <Baby size={18} color={COLORS.primary} />
+              </View>
+              <View style={styles.eduHeaderCopy}>
+                <Text style={TYPOGRAPHY.h3}>Heel-Prick NBS & Jaundice Checker</Text>
+                <Text style={styles.eduMeta}>
+                  7 Disease Groups • Birth-Clock & 60d Kasai Window
+                </Text>
+              </View>
+              <ChevronRight size={16} color={COLORS.primary} />
+            </View>
+            <Text style={styles.eduBody}>
+              Coordinate 48–72h Heel-Prick DBS (CH, CAH, G6PD, LC-MS/MS IEM), CCHD oxygen,
+              OAE hearing, Jaundice / 6-Swatch Stool Card & Home DBS kit booking.
+            </Text>
+            <View style={styles.eduTagRow}>
+              <View style={styles.eduTag}>
+                <Text style={styles.eduTagText}>Heel-Prick NBS</Text>
+              </View>
+              <View style={styles.eduTag}>
+                <Text style={styles.eduTagText}>Stool Card</Text>
+              </View>
+              <View style={styles.eduTag}>
+                <Text style={styles.eduTagText}>CCHD & OAE</Text>
+              </View>
+              <View style={styles.eduTag}>
+                <Text style={styles.eduTagText}>Home DBS Kit</Text>
+              </View>
+            </View>
+          </TouchableOpacity>
+        </View>
+
         {/* 0–3 Years Vaccination Educator Callout */}
         <View style={styles.section}>
           <SectionHeader

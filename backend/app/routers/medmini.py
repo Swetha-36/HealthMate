@@ -1,10 +1,11 @@
 """MedMini Phase 1 API router: modular .md KB index, grounded chat, and ₹0-first TTS."""
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
 from app.core.dependencies import AuthPrincipal, UserRole, require_roles
+from app.core.rate_limit import limiter
 from app.services.medmini_kb_service import answer_medmini_chat, get_kb_index_payload
 from app.services.medmini_tts_service import synthesize_speech
 
@@ -42,7 +43,12 @@ async def medmini_chat(
 
 
 @router.post("/tts")
-async def medmini_tts(payload: MedminiTtsRequest):
+@limiter.limit("30/minute")
+async def medmini_tts(
+    request: Request,
+    payload: MedminiTtsRequest,
+    _user: AuthPrincipal = Depends(require_roles(UserRole.PATIENT)),
+):
     result = await synthesize_speech(
         text=payload.text,
         language=payload.language,
