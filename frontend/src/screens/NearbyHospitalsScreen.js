@@ -22,6 +22,7 @@ import { PEDIATRIC_SPECIALTIES } from '../constants/childcareData';
 import { useAppData } from '../hooks/useAppData';
 import { DEFAULT_HOSPITAL_FACILITIES, hospitalService } from '../services/hospitalService';
 import { locationService } from '../services/locationService';
+import SystemSelectorStrip from '../features/medicalSystems/components/SystemSelectorStrip';
 import AppHeader from '../components/common/AppHeader';
 import CareModeToggle from '../components/common/CareModeToggle';
 import SearchBar from '../components/common/SearchBar';
@@ -59,6 +60,10 @@ export default function NearbyHospitalsScreen({ navigation, route }) {
   const [minBeds, setMinBeds] = useState(0);
   const [facilityCode, setFacilityCode] = useState('');
   const [specialization, setSpecialization] = useState('All');
+  const [medicalSystem, setMedicalSystem] = useState(
+    route?.params?.medicalSystem || 'all'
+  );
+  const [integratedOnly, setIntegratedOnly] = useState(false);
 
   const [userLocation, setUserLocation] = useState(null);
   const [locationNotice, setLocationNotice] = useState(null);
@@ -83,6 +88,15 @@ export default function NearbyHospitalsScreen({ navigation, route }) {
   }, [seededHospitals, childcareEnabled]);
 
   useEffect(() => {
+    if (route?.params?.medicalSystem !== undefined) {
+      const targetSys = String(route.params.medicalSystem || 'all').toLowerCase();
+      const frame = requestAnimationFrame(() => {
+        setChildcareMode(false);
+        setMedicalSystem(targetSys);
+        navigation.setParams({ medicalSystem: undefined });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     if (route?.params?.childcareMode !== undefined) {
       const target = Boolean(route.params.childcareMode);
       const frame = requestAnimationFrame(() => {
@@ -92,7 +106,7 @@ export default function NearbyHospitalsScreen({ navigation, route }) {
       });
       return () => cancelAnimationFrame(frame);
     }
-  }, [route?.params?.childcareMode, navigation, setChildcareMode]);
+  }, [route?.params?.childcareMode, route?.params?.medicalSystem, navigation, setChildcareMode]);
 
   const loadInitialLocationOnce = useCallback(async () => {
     const saved = await locationService.getSavedLocation();
@@ -138,6 +152,8 @@ export default function NearbyHospitalsScreen({ navigation, route }) {
         minAvailableBeds: minBeds,
         facilityCode,
         specialization,
+        medicalSystem,
+        integratedOnly,
       });
       setResults(list);
       if (list.length > 0 && !list.some((h) => h.id === selectedMapHospitalId)) {
@@ -157,6 +173,8 @@ export default function NearbyHospitalsScreen({ navigation, route }) {
     minBeds,
     facilityCode,
     specialization,
+    medicalSystem,
+    integratedOnly,
     selectedMapHospitalId,
   ]);
 
@@ -221,6 +239,8 @@ export default function NearbyHospitalsScreen({ navigation, route }) {
     minBeds > 0,
     Boolean(facilityCode),
     specialization !== 'All',
+    medicalSystem !== 'all',
+    integratedOnly,
   ].filter(Boolean).length;
 
   return (
@@ -325,6 +345,16 @@ export default function NearbyHospitalsScreen({ navigation, route }) {
               </TouchableOpacity>
             </View>
 
+            {/* Multi-System Filter Strip */}
+            {!childcareEnabled ? (
+              <View style={{ marginBottom: SPACING.sm }}>
+                <SystemSelectorStrip
+                  selectedSystem={medicalSystem}
+                  onSelect={setMedicalSystem}
+                />
+              </View>
+            ) : null}
+
             {/* View Switcher & Quick Emergency Filter */}
             <View style={styles.toolbarRow}>
               <View style={styles.viewTabs}>
@@ -388,6 +418,22 @@ export default function NearbyHospitalsScreen({ navigation, route }) {
                   Open Now
                 </Text>
               </TouchableOpacity>
+
+              {!childcareEnabled ? (
+                <TouchableOpacity
+                  onPress={() => setIntegratedOnly((v) => !v)}
+                  style={[styles.quickChip, integratedOnly && styles.quickChipTeal]}
+                >
+                  <Text
+                    style={[
+                      styles.quickChipText,
+                      integratedOnly && styles.quickChipTextTeal,
+                    ]}
+                  >
+                    Integrated
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
 
             {/* Expandable Advanced Filters */}
@@ -547,6 +593,8 @@ export default function NearbyHospitalsScreen({ navigation, route }) {
                 setMinBeds(0);
                 setFacilityCode('');
                 setSpecialization('All');
+                setMedicalSystem('all');
+                setIntegratedOnly(false);
               }}
             />
           )

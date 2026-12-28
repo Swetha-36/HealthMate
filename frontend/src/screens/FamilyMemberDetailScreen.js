@@ -20,7 +20,9 @@ import {
   Pill,
   Plus,
   ShieldCheck,
+  ShoppingBag,
   Trash2,
+  UserCheck,
 } from 'lucide-react-native';
 import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
@@ -42,7 +44,7 @@ import FamilyPermissionRow from '../components/family/FamilyPermissionRow';
 export default function FamilyMemberDetailScreen({ navigation, route }) {
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
-  const { familySnapshot, refreshAll } = useAppData();
+  const { familySnapshot, homeCareBookings, refreshAll } = useAppData();
   const memberId = route?.params?.memberId;
 
   const memberItem = useMemo(
@@ -423,6 +425,65 @@ export default function FamilyMemberDetailScreen({ navigation, route }) {
 
         {/* Actions */}
         <View style={styles.actionsStack}>
+          {!isPrimarySelf ? (() => {
+            const memberActiveCare = (homeCareBookings || []).find(
+              (b) =>
+                b.familyMemberId === memberItem.id &&
+                b.status !== 'completed' &&
+                b.status !== 'cancelled'
+            );
+            return (
+              <Card variant="tinted" style={styles.detailCard}>
+                <View style={styles.permTopHeader}>
+                  <UserCheck size={18} color={COLORS.primary} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={TYPOGRAPHY.h3}>
+                      {memberActiveCare ? 'Live Care Shift Active' : 'Home Care & Companions'}
+                    </Text>
+                    <Text style={TYPOGRAPHY.caption}>
+                      {memberActiveCare
+                        ? `${memberActiveCare.providerName} · ${memberActiveCare.latestLog?.title || memberActiveCare.status}`
+                        : `Verified caretaker, nurse, physio, or hospital escort for ${profile?.fullName?.split(/\s+/)[0] || 'member'}`}
+                    </Text>
+                  </View>
+                </View>
+                <SecondaryButton
+                  title={
+                    memberActiveCare
+                      ? 'Open Live Care Log'
+                      : 'Book Caretaker / Hospital Companion'
+                  }
+                  icon={<UserCheck size={15} color={COLORS.primary} />}
+                  onPress={() =>
+                    navigation.navigate('HomeHealthcare', {
+                      initialTab: memberActiveCare ? 'live' : 'find',
+                      recipientFamilyMemberId: memberItem.id,
+                      patientName: profile?.fullName,
+                    })
+                  }
+                />
+              </Card>
+            );
+          })() : null}
+          {!isPrimarySelf ? (
+            <SecondaryButton
+              title="Recovery at Home Checklist"
+              icon={<HeartPulse size={16} color={COLORS.primary} />}
+              onPress={() => navigation.navigate('RecoveryAtHome')}
+            />
+          ) : null}
+          {!isPrimarySelf ? (
+            <SecondaryButton
+              title={`Order Medicines for ${profile?.fullName?.split(/\s+/)[0] || 'Member'}`}
+              icon={<ShoppingBag size={16} color={COLORS.primary} />}
+              onPress={() =>
+                navigation.navigate('Pharmacy', {
+                  recipientFamilyMemberId: memberItem.id,
+                  recipientName: profile?.fullName,
+                })
+              }
+            />
+          ) : null}
           <SecondaryButton
             title="Edit Member Profile"
             icon={<Edit3 size={16} color={COLORS.primary} />}

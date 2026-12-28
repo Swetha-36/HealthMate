@@ -86,13 +86,13 @@ export const guides = {
     'Browse doctors, nearby hospitals, video visits, and your appointments from one place.',
   ]),
   HomeHealthcare: tour('HomeHealthcare', 'Home healthcare', [
-    'Explore planned home nursing, physiotherapy, and equipment services. Bookings are not live yet.',
+    'Browse verified caretakers, home nurses, physiotherapists, and hospital companions with Gov ID, background checks, arrival OTPs, and live family care logs.',
   ]),
   Pharmacy: tour('Pharmacy', 'Pharmacy', [
-    'Open Medicines or upload a prescription. Delivery and refill ordering await backend integration.',
+    'Review low-stock refill alerts, compare licensed pharmacies, attach a prescription or request a callback, and track active deliveries live.',
   ]),
   Diagnostics: tour('Diagnostics', 'Diagnostics', [
-    'Open My Reports to view saved documents. Online test booking is coming soon.',
+    'Book home blood collection or imaging scans at NABL labs, track technician OTPs, review biomarkers in Health Records, and ask Medmini for plain-language explanations.',
   ]),
   FamilyCare: tour('FamilyCare', 'Family care', [
     'Open Family Hub to review linked profiles and consent-gated monitoring.',

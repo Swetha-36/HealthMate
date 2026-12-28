@@ -1,4 +1,5 @@
 """Emergency SOS management, hospital dispatch, escalation, and scoped QR access."""
+import hmac
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -8,7 +9,7 @@ from app.core.config import get_settings
 from app.core.dependencies import AuthPrincipal, UserRole, get_current_user, require_roles
 from app.core.rate_limit import limiter
 from app.core.security import decrypt_sensitive_json
-from app.websocket.manager import ws_manager
+from app.db.session import get_db
 from app.models.domain import (
     Ambulance,
     AmbulanceAssignment,
@@ -16,7 +17,6 @@ from app.models.domain import (
     EmergencyNotification,
     EmergencyRequest,
 )
-from app.db.session import get_db
 from app.schemas.emergency_ambulance import (
     EmergencyAcceptRequest,
     EmergencyQrAccessRequest,
@@ -31,6 +31,7 @@ from app.services.emergency_service import (
 )
 from app.services.serializers import create_id, log_audit, sanitize_emergency_for_role
 from app.tasks.celery_app import schedule_sos_escalation_check
+from app.websocket.manager import ws_manager
 
 router = APIRouter(tags=["Emergency SOS"])
 settings = get_settings()
@@ -156,9 +157,19 @@ def access_emergency_qr(
     sos = db.get(EmergencyRequest, request_id)
     if not sos:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Emergency request not found.")
+    _authorize_sos_viewer(user, sos)
 
-    if payload.token and payload.token != sos.emergency_qr_token:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid emergency QR access token.")
+    provided_token = (payload.token or "").strip()
+    if not provided_token:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Valid emergency QR access token is required.",
+        )
+    if not hmac.compare_digest(provided_token, sos.emergency_qr_token or ""):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid emergency QR access token.",
+        )
 
     exp = sos.emergency_qr_expires_at
     if exp and exp.tzinfo is None:
@@ -173,7 +184,7 @@ def access_emergency_qr(
         user.sub,
         user.role.value,
         "QR_EMERGENCY_ACCESSED",
-        {"token": sos.emergency_qr_token},
+        {"tokenVerified": True},
     )
     db.commit()
 

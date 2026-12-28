@@ -245,6 +245,21 @@ export default function HealthRecordsScreen({ route, navigation }) {
             <Text style={styles.storageNoticeText}>
               Stored on this device. Samples are marked Demo.
             </Text>
+            <TouchableOpacity
+              onPress={() => navigation.navigate('RecoveryAtHome')}
+              accessibilityRole="button"
+              accessibilityLabel="Open Recovery at Home checklist"
+              style={{
+                backgroundColor: COLORS.primaryLight,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: RADIUS.full,
+              }}
+            >
+              <Text style={{ fontSize: 11.5, fontWeight: '700', color: COLORS.primary }}>
+                Recovery Plan
+              </Text>
+            </TouchableOpacity>
           </View>
 
           <View style={styles.searchSortRow}>

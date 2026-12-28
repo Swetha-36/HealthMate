@@ -1,4 +1,5 @@
 """HealthMate Python FastAPI entrypoint."""
+import hashlib
 import logging
 import secrets
 import time
@@ -7,7 +8,8 @@ from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse, Response
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -20,12 +22,17 @@ from app.db.session import get_db
 from app.routers import (
     ambulances,
     auth_patients,
+    diagnostics_recovery,
     doctors_appointments,
     emergency,
     extended_features,
+    home_care,
     hospitals,
     maps,
+    medical_systems,
+    medmini,
     patient_family,
+    pharmacy,
     pregnancy,
     telehealth_chat,
     vitals,
@@ -42,6 +49,8 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+is_prod = settings.environment == "production"
+
 app = FastAPI(
     title=settings.app_name,
     version="1.0.0",
@@ -50,9 +59,9 @@ app = FastAPI(
         "hospital discovery, Google Maps proxy, Doctor & Appointment scheduling, Emergency SOS "
         "dispatch with encrypted scoped QR consent, and real-time FastAPI WebSocket ambulance tracking."
     ),
-    docs_url="/docs",
-    redoc_url="/redoc",
-    openapi_url="/openapi.json",
+    docs_url=None if is_prod else "/docs",
+    redoc_url=None if is_prod else "/redoc",
+    openapi_url=None if is_prod else "/openapi.json",
     lifespan=lifespan,
 )
 
@@ -78,6 +87,45 @@ async def unhandled_exception_handler(request: Request, _exc: Exception):
     )
 
 
+PUBLIC_CATALOG_CACHE_CONTROL = "public, max-age=60, stale-while-revalidate=300"
+PUBLIC_CATALOG_PREFIXES = (
+    f"{settings.api_v1_prefix}/medical-systems",
+    f"{settings.api_v1_prefix}/medmini/kb-index",
+    f"{settings.api_v1_prefix}/taxonomy/",
+    f"{settings.api_v1_prefix}/services/categories",
+    f"{settings.api_v1_prefix}/childcare/specialties",
+    f"{settings.api_v1_prefix}/childcare/problems",
+    f"{settings.api_v1_prefix}/childcare/otc-medications",
+    f"{settings.api_v1_prefix}/childcare/vaccines",
+)
+
+
+def _is_public_catalog_path(path: str) -> bool:
+    for prefix in PUBLIC_CATALOG_PREFIXES:
+        if prefix.endswith("/"):
+            if path.startswith(prefix):
+                return True
+        elif path == prefix or path.startswith(f"{prefix}/"):
+            return True
+    return False
+
+
+def _apply_common_headers(response: Response, request_id: str) -> None:
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if settings.environment == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+
+
+def _if_none_match_matches(header_value: str | None, etag: str) -> bool:
+    if not header_value:
+        return False
+    return any(tag.strip() == etag for tag in header_value.split(","))
+
+
 @app.middleware("http")
 async def request_context_middleware(request: Request, call_next):
     request_id = f"req_{secrets.token_hex(6)}"
@@ -85,8 +133,48 @@ async def request_context_middleware(request: Request, call_next):
     started = time.perf_counter()
     response = await call_next(request)
     elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
+
+    if (
+        request.method == "GET"
+        and response.status_code == 200
+        and _is_public_catalog_path(request.url.path)
+    ):
+        body = b""
+        async for chunk in response.body_iterator:
+            body += chunk if isinstance(chunk, (bytes, bytearray)) else chunk.encode("utf-8")
+        etag = f'W/"{hashlib.sha256(body).hexdigest()[:16]}"'
+        preserved_headers = {
+            k: v
+            for k, v in response.headers.items()
+            if k.lower() not in {"content-length", "content-encoding", "cache-control", "etag"}
+        }
+        preserved_headers["Cache-Control"] = PUBLIC_CATALOG_CACHE_CONTROL
+        preserved_headers["ETag"] = etag
+        preserved_headers["Vary"] = "Accept-Encoding"
+
+        if _if_none_match_matches(request.headers.get("if-none-match"), etag):
+            not_modified_headers = {
+                k: v
+                for k, v in preserved_headers.items()
+                if k.lower() != "content-type"
+            }
+            not_modified = Response(status_code=304, headers=not_modified_headers)
+            _apply_common_headers(not_modified, request_id)
+            logger.info("%s %s status=304 ms=%s req_id=%s", request.method, request.url.path, elapsed_ms, request_id)
+            return not_modified
+
+        cached_response = Response(
+            content=body,
+            status_code=response.status_code,
+            headers=preserved_headers,
+            media_type=response.media_type,
+        )
+        _apply_common_headers(cached_response, request_id)
+        logger.info("%s %s status=%s ms=%s req_id=%s", request.method, request.url.path, cached_response.status_code, elapsed_ms, request_id)
+        return cached_response
+
     response.headers["Cache-Control"] = "no-store"
-    response.headers["X-Request-ID"] = request_id
+    _apply_common_headers(response, request_id)
     # Never log headers, request bodies, tokens, or PHI fields
     logger.info("%s %s status=%s ms=%s req_id=%s", request.method, request.url.path, response.status_code, elapsed_ms, request_id)
     return response
@@ -96,12 +184,14 @@ allowed_origins = settings.cors_origin_list()
 allow_wildcard = "*" in allowed_origins or not allowed_origins
 
 app.add_middleware(SlowAPIMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"] if allow_wildcard else allowed_origins,
     allow_credentials=False if allow_wildcard else True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "If-None-Match"],
+    expose_headers=["ETag", "X-Request-ID"],
 )
 
 
@@ -125,8 +215,13 @@ for r in (
     extended_features.router,
     auth_patients.router,
     patient_family.router,
+    pharmacy.router,
+    home_care.router,
+    diagnostics_recovery.router,
     hospitals.router,
     doctors_appointments.router,
+    medical_systems.router,
+    medmini.router,
     maps.router,
     emergency.router,
     ambulances.router,

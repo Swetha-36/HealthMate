@@ -1,28 +1,23 @@
-/**
- * Narrow, disabled-by-default generative assistant backend adapter.
- *
- * Configuration requirements if enabling a connected clinic backend later:
- * 1. Provision an authenticated server-side AI gateway endpoint under your backend
- *    origin (never place vendor LLM API keys in app code or EXPO_PUBLIC_* variables).
- * 2. Require a verified patient bearer token from authSessionService and enforce
- *    read-only patient scope on the server.
- * 3. Present clear external-transmission disclosure before enabling remote turns.
- */
+import { API_ENDPOINTS, apiRequest, getAuthToken, isRemoteEnabled } from './apiClient.js';
 
+/**
+ * MedMini remote backend adapter.
+ * Keeps LOCAL_DETERMINISTIC mode as the safe offline/default baseline so all
+ * unit tests and offline demos work without network calls or API keys.
+ */
 export const MEDMINI_PROVIDER_CONFIG = {
   enabled: false,
   mode: 'LOCAL_DETERMINISTIC',
-  endpointPath: null,
+  endpointPath: API_ENDPOINTS.MEDMINI_CHAT,
   requiresAuthenticatedSession: true,
 };
 
 /**
  * Reports whether an external generative assistant provider is configured and enabled.
- * Always keeps local deterministic intent handling distinct from a remote model.
  */
 export function getMedminiProviderStatus() {
   const configured = Boolean(
-    MEDMINI_PROVIDER_CONFIG.enabled && MEDMINI_PROVIDER_CONFIG.endpointPath
+    MEDMINI_PROVIDER_CONFIG.enabled && MEDMINI_PROVIDER_CONFIG.endpointPath,
   );
   return {
     enabled: configured,
@@ -35,20 +30,66 @@ export function getMedminiProviderStatus() {
 }
 
 /**
- * Disabled-by-default adapter interface for future authenticated remote replies.
- * Never fabricates remote calls, endpoints, or secrets when disabled.
+ * Calls POST /api/v1/medmini/chat when REMOTE mode is active and a patient token exists.
+ * Never fabricates remote calls when offline or unauthenticated.
  *
- * @param {{ query: string, allowedContext?: object, signal?: AbortSignal }} params
- * @returns {Promise<{ usedRemote: boolean, reason: string, text?: string }>}
+ * @param {{
+ *   query: string,
+ *   screen?: string,
+ *   language?: string,
+ *   allowedContext?: object,
+ *   signal?: AbortSignal,
+ * }} params
+ * @returns {Promise<{
+ *   usedRemote: boolean,
+ *   reason: string,
+ *   text?: string,
+ *   voiceScript?: string,
+ *   suggestedTourId?: string | null,
+ *   suggestedAction?: { type: string, label: string } | null,
+ *   kbSources?: string[],
+ *   source?: string,
+ * }>}
  */
-export async function requestRemoteGenerativeReply({ query, allowedContext, signal }) {
-  void query;
-  void allowedContext;
+export async function requestRemoteGenerativeReply({
+  query,
+  screen = 'Home',
+  language = 'en-IN',
+  allowedContext,
+  signal,
+}) {
   if (signal?.aborted) {
     return { usedRemote: false, reason: 'ABORTED' };
   }
-  return {
-    usedRemote: false,
-    reason: 'PROVIDER_DISABLED',
-  };
+  if (!isRemoteEnabled() || !getAuthToken()) {
+    return { usedRemote: false, reason: 'PROVIDER_DISABLED' };
+  }
+  try {
+    const res = await apiRequest(API_ENDPOINTS.MEDMINI_CHAT, {
+      method: 'POST',
+      body: JSON.stringify({
+        query: String(query || '').slice(0, 600),
+        screen: String(screen || 'Home').slice(0, 80),
+        language: String(language || 'en-IN').slice(0, 20),
+        contextSummary: allowedContext || null,
+      }),
+      signal,
+      timeoutMs: 9000,
+    });
+    if (res && typeof res.reply === 'string' && res.reply.trim()) {
+      return {
+        usedRemote: true,
+        reason: 'OK',
+        text: res.reply,
+        voiceScript: res.voiceScript || res.reply,
+        suggestedTourId: res.suggestedTourId || null,
+        suggestedAction: res.suggestedAction || null,
+        kbSources: Array.isArray(res.kbSources) ? res.kbSources : [],
+        source: res.source || 'local_md',
+      };
+    }
+    return { usedRemote: false, reason: 'EMPTY_RESPONSE' };
+  } catch {
+    return { usedRemote: false, reason: 'REMOTE_UNAVAILABLE' };
+  }
 }

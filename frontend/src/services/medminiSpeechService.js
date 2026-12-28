@@ -1,12 +1,18 @@
 import { NativeModules, Platform } from 'react-native';
 import * as Speech from 'expo-speech';
+import { API_ENDPOINTS, getAuthToken, getEffectiveApiBaseUrl, isRemoteEnabled } from './apiClient.js';
 
 const MAX_COMPOSER_CHARS = 400;
+const MAX_TTS_CACHE_ENTRIES = 50;
 
 let activeSpeechEpoch = 0;
 let webUtteranceRef = null;
+let webAudioRef = null;
 let pendingStop = Promise.resolve();
 let startTimer = null;
+
+// Client-side audio URL cache so repeated tutorial steps play in 0 ms
+const clientTtsAudioCache = new Map();
 
 function clearStartTimer() {
   if (startTimer != null) clearTimeout(startTimer);
@@ -38,6 +44,26 @@ function getNativeSpeechRecognitionModule() {
   return null;
 }
 
+function storeAudioBlobUrl(key, url) {
+  if (clientTtsAudioCache.has(key)) {
+    clientTtsAudioCache.delete(key);
+  } else if (clientTtsAudioCache.size >= MAX_TTS_CACHE_ENTRIES) {
+    const oldestKey = clientTtsAudioCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      const oldUrl = clientTtsAudioCache.get(oldestKey);
+      if (oldUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        try {
+          URL.revokeObjectURL(oldUrl);
+        } catch {
+          // ignore
+        }
+      }
+      clientTtsAudioCache.delete(oldestKey);
+    }
+  }
+  clientTtsAudioCache.set(key, url);
+}
+
 /**
  * Checks whether local text-to-speech playback is available on this runtime.
  */
@@ -45,11 +71,26 @@ export function isTextToSpeechSupported() {
   if (Platform.OS === 'web') {
     return (
       typeof window !== 'undefined' &&
-      'speechSynthesis' in window &&
-      typeof /** @type {any} */ (window).SpeechSynthesisUtterance === 'function'
+      ('Audio' in window ||
+        ('speechSynthesis' in window &&
+          typeof /** @type {any} */ (window).SpeechSynthesisUtterance === 'function'))
     );
   }
   return typeof Speech?.speak === 'function';
+}
+
+/**
+ * Unlocks Web Audio / speech playback after an explicit user tap gesture.
+ */
+export function unlockAudioPlayback() {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  try {
+    if (window.speechSynthesis && typeof window.speechSynthesis.resume === 'function') {
+      window.speechSynthesis.resume();
+    }
+  } catch {
+    // ignore browser restriction
+  }
 }
 
 /**
@@ -59,6 +100,15 @@ export function stopSpokenReply() {
   clearStartTimer();
   activeSpeechEpoch += 1;
   webUtteranceRef = null;
+  if (webAudioRef) {
+    try {
+      webAudioRef.pause();
+      webAudioRef.currentTime = 0;
+    } catch {
+      // ignore cleanup error
+    }
+    webAudioRef = null;
+  }
   try {
     if (Platform.OS === 'web') {
       if (typeof window !== 'undefined' && window.speechSynthesis) {
@@ -72,15 +122,190 @@ export function stopSpokenReply() {
   }
 }
 
+function speakLocalFallback(cleaned, requestedLang, epoch, callbacks) {
+  const safeStart = () => {
+    if (epoch !== activeSpeechEpoch) return;
+    clearStartTimer();
+    callbacks.onStart?.();
+  };
+  const finish = (message = '') => {
+    if (epoch !== activeSpeechEpoch) return;
+    clearStartTimer();
+    activeSpeechEpoch += 1;
+    webUtteranceRef = null;
+    if (message) callbacks.onError?.(message);
+    else callbacks.onDone?.();
+  };
+  const safeDone = () => finish();
+  const safeErr = (msg) => finish(msg);
+
+  startTimer = setTimeout(() => {
+    if (epoch !== activeSpeechEpoch) return;
+    stopSpokenReply();
+    callbacks.onError?.('Speech did not start. Check your speech settings and retry.');
+  }, 8000);
+
+  try {
+    if (Platform.OS === 'web') {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        safeErr('Speech playback is unavailable in this browser.');
+        return epoch;
+      }
+      const Utterance = /** @type {any} */ (window).SpeechSynthesisUtterance;
+      const u = new Utterance(cleaned);
+      const preferredLang = requestedLang || 'en-IN';
+      u.lang = preferredLang;
+      const voices = window.speechSynthesis.getVoices?.() || [];
+      const indianVoice =
+        voices.find((v) => String(v.lang || '').toLowerCase() === preferredLang.toLowerCase()) ||
+        voices.find((v) => String(v.lang || '').toLowerCase().startsWith('en-in'));
+      if (indianVoice) u.voice = indianVoice;
+      u.rate = 0.96;
+      u.pitch = 1.02;
+      u.onstart = safeStart;
+      u.onend = safeDone;
+      u.onerror = (ev) => {
+        if (ev?.error === 'not-allowed') {
+          clearStartTimer();
+          activeSpeechEpoch += 1;
+          callbacks.onAutoplayBlocked?.();
+          return;
+        }
+        safeErr('Could not play spoken reply in this browser.');
+      };
+      webUtteranceRef = u;
+      /** @type {any} */ (window).speechSynthesis.speak(u);
+      return epoch;
+    }
+
+    // Wait for cancellation before starting a replacement utterance.
+    pendingStop
+      .then(() => {
+        if (epoch !== activeSpeechEpoch) return;
+        Speech.speak(cleaned, {
+          language: requestedLang || 'en-US',
+          rate: 0.96,
+          pitch: 1.04,
+          volume: 1,
+          ...(Platform.OS === 'ios' ? { useApplicationAudioSession: false } : {}),
+          onStart: safeStart,
+          onDone: safeDone,
+          onStopped: safeDone,
+          onError: () => safeErr('Check your audio output and installed speech voices.'),
+        });
+      })
+      .catch(() => safeErr('Speech output is unavailable right now.'));
+    return epoch;
+  } catch {
+    safeErr('Speech output is unavailable right now.');
+    return null;
+  }
+}
+
+async function playWebAudioUrl(audioUrl, epoch, callbacks, fallbackFn) {
+  if (epoch !== activeSpeechEpoch) return;
+  try {
+    const AudioCtor = /** @type {any} */ (window).Audio;
+    const audio = new AudioCtor(audioUrl);
+    webAudioRef = audio;
+    audio.onplay = () => {
+      if (epoch !== activeSpeechEpoch) return;
+      clearStartTimer();
+      callbacks.onStart?.();
+    };
+    audio.onended = () => {
+      if (epoch !== activeSpeechEpoch) return;
+      clearStartTimer();
+      webAudioRef = null;
+      activeSpeechEpoch += 1;
+      callbacks.onDone?.();
+    };
+    audio.onerror = () => {
+      if (epoch !== activeSpeechEpoch) return;
+      webAudioRef = null;
+      fallbackFn();
+    };
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      await playPromise.catch((playErr) => {
+        if (epoch !== activeSpeechEpoch) return;
+        webAudioRef = null;
+        if (playErr?.name === 'NotAllowedError') {
+          clearStartTimer();
+          activeSpeechEpoch += 1;
+          callbacks.onAutoplayBlocked?.();
+          return;
+        }
+        fallbackFn();
+      });
+    }
+  } catch {
+    if (epoch === activeSpeechEpoch) fallbackFn();
+  }
+}
+
+async function tryRemoteNeuralTts(cleaned, language, epoch, callbacks) {
+  if (
+    Platform.OS !== 'web' ||
+    !isRemoteEnabled() ||
+    typeof fetch !== 'function' ||
+    typeof URL === 'undefined' ||
+    typeof URL.createObjectURL !== 'function'
+  ) {
+    return false;
+  }
+
+  const cacheKey = `${language.toLowerCase()}|${cleaned}`;
+  const fallbackFn = () => speakLocalFallback(cleaned, language, epoch, callbacks);
+
+  const cachedUrl = clientTtsAudioCache.get(cacheKey);
+  if (cachedUrl) {
+    await playWebAudioUrl(cachedUrl, epoch, callbacks, fallbackFn);
+    return true;
+  }
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
+  try {
+    const token = getAuthToken();
+    const res = await fetch(`${getEffectiveApiBaseUrl()}${API_ENDPOINTS.MEDMINI_TTS}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ text: cleaned.slice(0, 500), language }),
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (epoch !== activeSpeechEpoch) return true;
+    const contentType = String(res.headers?.get?.('content-type') || '').toLowerCase();
+    if (!res.ok || !contentType.includes('audio/')) {
+      return false;
+    }
+    const blob = await res.blob();
+    if (epoch !== activeSpeechEpoch || !blob || blob.size === 0) return false;
+    const objectUrl = URL.createObjectURL(blob);
+    storeAudioBlobUrl(cacheKey, objectUrl);
+    await playWebAudioUrl(objectUrl, epoch, callbacks, fallbackFn);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 /**
- * Speaks a reply aloud via Expo Speech (iOS/Android) or Web SpeechSynthesis.
- * Returns the active epoch ID or null if unsupported.
+ * Speaks a reply aloud using ₹0-first backend neural TTS (Sarvam/Fish/edge-tts cached MP3)
+ * on Web when REMOTE is enabled, falling back seamlessly to Expo Speech / Web SpeechSynthesis.
  *
  * @param {string} text
  * @param {{
+ *   language?: string,
  *   onStart?: () => void,
  *   onDone?: () => void,
  *   onError?: (message: string) => void,
+ *   onAutoplayBlocked?: () => void,
  * }} [callbacks]
  * @returns {number | null}
  */
@@ -98,66 +323,18 @@ export function speakReplyText(text, callbacks = {}) {
   stopSpokenReply();
   const epoch = activeSpeechEpoch;
 
-  const safeStart = () => {
-    if (epoch !== activeSpeechEpoch) return;
-    clearStartTimer();
-    callbacks.onStart?.();
-  };
-  const finish = (message = '') => {
-    if (epoch !== activeSpeechEpoch) return;
-    clearStartTimer();
-    activeSpeechEpoch += 1;
-    webUtteranceRef = null;
-    if (message) callbacks.onError?.(message);
-    else callbacks.onDone?.();
-  };
-  const safeDone = () => finish();
-  const safeErr = (msg) => finish(msg);
-  startTimer = setTimeout(() => {
-    if (epoch !== activeSpeechEpoch) return;
-    stopSpokenReply();
-    callbacks.onError?.('Speech did not start. Check your speech settings and retry.');
-  }, 8000);
-
-  try {
-    if (Platform.OS === 'web') {
-      const Utterance = /** @type {any} */ (window).SpeechSynthesisUtterance;
-      const u = new Utterance(cleaned);
-      u.lang =
-        requestedLang ||
-        (typeof navigator !== 'undefined' && navigator.language?.startsWith('en')
-          ? navigator.language
-          : 'en-US');
-      u.rate = 0.96;
-      u.pitch = 1.04;
-      u.onstart = safeStart;
-      u.onend = safeDone;
-      u.onerror = () => safeErr('Could not play spoken reply in this browser.');
-      webUtteranceRef = u;
-      /** @type {any} */ (window).speechSynthesis.speak(u);
-      return epoch;
-    }
-
-    // Wait for cancellation before starting a replacement utterance.
-    pendingStop.then(() => {
-      if (epoch !== activeSpeechEpoch) return;
-      Speech.speak(cleaned, {
-        language: requestedLang || 'en-US',
-        rate: 0.96,
-        pitch: 1.04,
-        volume: 1,
-        ...(Platform.OS === 'ios' ? { useApplicationAudioSession: false } : {}),
-        onStart: safeStart,
-        onDone: safeDone,
-        onStopped: safeDone,
-        onError: () => safeErr('Check your audio output and installed speech voices.'),
-      });
-    }).catch(() => safeErr('Speech output is unavailable right now.'));
-    return epoch;
-  } catch {
-    safeErr('Speech output is unavailable right now.');
-    return null;
+  // Keep synchronous native/LOCAL fast path untouched (also preserves medminiSpeech.test.mjs)
+  if (Platform.OS !== 'web' || !isRemoteEnabled()) {
+    return speakLocalFallback(cleaned, requestedLang, epoch, callbacks);
   }
+
+  const lang = requestedLang || 'en-IN';
+  tryRemoteNeuralTts(cleaned, lang, epoch, callbacks).then((handled) => {
+    if (!handled && epoch === activeSpeechEpoch) {
+      speakLocalFallback(cleaned, lang, epoch, callbacks);
+    }
+  });
+  return epoch;
 }
 
 /**
@@ -173,7 +350,7 @@ export function getVoiceInputCapabilities() {
         engine: 'web_speech_api',
         mayTransmitAudio: true,
         disclosureText:
-          'Your browser sends dictated audio to its configured speech recognition service to turn words into text. You can edit every word before tapping Send, and MediConnect does not store audio.',
+          'Your browser sends dictated audio to its configured speech recognition service to turn words into text. You can edit every word before tapping Send, and HealthMate does not store audio.',
       };
     }
     return {
@@ -192,7 +369,7 @@ export function getVoiceInputCapabilities() {
       engine: 'native_speech_recognition',
       mayTransmitAudio: true,
       disclosureText:
-        'Your device uses Apple/Google speech recognition to transcribe your voice into editable text. You can review your words before tapping Send, and audio is not stored by MediConnect.',
+        'Your device uses Apple/Google speech recognition to transcribe your voice into editable text. You can review your words before tapping Send, and audio is not stored by HealthMate.',
     };
   }
 
@@ -245,20 +422,11 @@ export function mapSpeechErrorMessage(code) {
 /**
  * Starts a single speech recognition session after explicit user disclosure approval.
  * Automatically stops spoken TTS output first to prevent audio feedback loops.
- * Returns a controller with stop() and abort() methods.
- *
- * @param {{
- *   initialDraft?: string,
- *   onStart?: () => void,
- *   onInterimText?: (combinedDraft: string) => void,
- *   onComplete?: (result: { cancelled: boolean, hasResult: boolean, finalText: string, feedback: string }) => void,
- *   onError?: (message: string) => void,
- * }} [options]
- * @returns {Promise<{ stop: () => void, abort: () => void } | null>}
  */
 export async function startVoiceDictation(options = {}) {
   const {
     initialDraft = '',
+    language = 'en-IN',
     onStart,
     onInterimText,
     onComplete,
@@ -273,7 +441,6 @@ export async function startVoiceDictation(options = {}) {
     return null;
   }
 
-  // Browser Web Speech API path
   if (caps.engine === 'web_speech_api') {
     const Ctor = getWebSpeechRecognitionCtor();
     if (!Ctor) {
@@ -282,10 +449,7 @@ export async function startVoiceDictation(options = {}) {
     }
 
     const recognition = new Ctor();
-    recognition.lang =
-      typeof navigator !== 'undefined' && navigator.language?.startsWith('en')
-        ? navigator.language
-        : 'en-US';
+    recognition.lang = language || 'en-IN';
     recognition.interimResults = true;
     recognition.continuous = false;
 
@@ -365,7 +529,6 @@ export async function startVoiceDictation(options = {}) {
     };
   }
 
-  // Optional custom dev-build native ExpoSpeechRecognition path
   const nativeMod = getNativeSpeechRecognitionModule();
   if (nativeMod) {
     try {
@@ -427,13 +590,13 @@ export async function startVoiceDictation(options = {}) {
             } else {
               finishNative('No speech detected. Try again or type your question.');
             }
-          })
+          }),
         );
       }
 
       onStart?.();
       await nativeMod.start({
-        lang: 'en-US',
+        lang: language || 'en-IN',
         interimResults: true,
         requiresOnDeviceRecognition: true,
         addsPunctuation: true,

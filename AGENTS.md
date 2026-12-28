@@ -59,11 +59,19 @@ uv pip install --python .venv/bin/python <package>                         # Ins
 
 - Local PostgreSQL runs in Docker container **`healthmate-ceo-db`** on **`127.0.0.1:55489`**. Do **not** run `docker compose up` with default ports (`5432`/`6379` are used by another stack on this Mac).
 - Alembic migrations must remain **additive** and compatible with **both PostgreSQL/PostGIS and SQLite** (`checkfirst=True` / `sa.inspect(...)` column guards).
-- Current Alembic head: `0006_medicine_refill_stock`.
+- Current Alembic head: `0012_multi_system_medical_ecosystem`.
 - Run schema migrations against `healthmate-ceo-db` using `~/.healthmate-local-admin.env` when `hm_runtime` lacks DDL permissions, and grant `SELECT, INSERT, UPDATE, DELETE` on any newly created tables to `hm_runtime`.
 - **Never** print, log, commit, or expose values from `backend/.env`, `~/.healthmate-local-admin.env`, or `~/.healthmate-ceo-credentials.tsv`.
 - **Demo login:** `POST /api/v1/auth/demo-login` is dev-only, loopback-only, and patient-only.
 - **Clinical safety:** Preserve strict RBAC, ownership checks, female-only gating on `/api/v1/pregnancy/*` (HTTP `403` for non-female profiles), and deterministic educational disclaimers across clinical features.
+
+## Nested Agent Guides
+
+Use progressive disclosure — read the matching sub-guide before editing inside either app:
+
+- [backend/AGENTS.md](backend/AGENTS.md) — FastAPI performance, N+1 batching, PHI `no-store` caching rules, and Alembic/SQLite safety.
+- [frontend/AGENTS.md](frontend/AGENTS.md) — PraanaLoop theme purity, `apiClient.js` deduplication/caching rules, and navigation invariants.
+- [DESIGN.md](DESIGN.md) — Color roles, contrast rules, typography, and surface depth tokens.
 
 ## Verification Checklist
 

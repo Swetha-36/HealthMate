@@ -9,6 +9,10 @@ import { createEntityId, STORAGE_KEYS, storageService } from './storageService';
 import { authSessionService } from './authSessionService';
 import { calculateDistanceKm, doctorService } from './doctorService';
 import { buildPediatricHospitals } from '../constants/childcareData';
+import {
+  MULTI_SYSTEM_HOSPITALS_FALLBACK,
+  getFallbackHospitalById,
+} from '../features/medicalSystems/medicalSystemsCatalog';
 
 export const DEFAULT_HOSPITAL_FACILITIES = [
   { code: 'emergency', label: 'Emergency Department' },
@@ -158,7 +162,7 @@ export const hospitalService = {
       return res?.hospital || null;
     }
     const list = await this.getHospitals({ userCoordinates });
-    return list.find((h) => h.id === hospitalId) || null;
+    return list.find((h) => h.id === hospitalId) || getFallbackHospitalById(hospitalId, userCoordinates) || null;
   },
 
   async getPediatricHospitals({ userCoordinates = null } = {}) {
@@ -243,11 +247,14 @@ export const hospitalService = {
     minAvailableBeds = 0,
     facilityCode = '',
     specialization = 'All',
+    medicalSystem = 'all',
+    integratedOnly = false,
   } = {}) {
     const q = String(query || '').trim().toLowerCase();
     const loc = String(cityOrPin || '').trim().toLowerCase();
     const fac = String(facilityCode || '').trim().toLowerCase();
     const spec = String(specialization || 'All').trim().toLowerCase();
+    const sysFilter = String(medicalSystem || 'all').trim().toLowerCase();
 
     if (isRemoteEnabled() && userCoordinates) {
       const params = new URLSearchParams({
@@ -262,12 +269,15 @@ export const hospitalService = {
       if (minAvailableBeds > 0) params.set('minBeds', String(minAvailableBeds));
       if (facilityCode && facilityCode !== 'all') params.set('facility', facilityCode);
       if (specialization && specialization !== 'All') params.set('specialization', specialization);
+      if (sysFilter && sysFilter !== 'all') params.set('medical_system', sysFilter);
       const res = await apiRequest(`${API_ENDPOINTS.HOSPITALS_NEARBY}?${params.toString()}`);
       const remoteList = res?.hospitals || [];
-      if (!q && !loc) return remoteList;
       return remoteList.filter((h) => {
+        const supported = Array.isArray(h.supportedSystems) && h.supportedSystems.length ? h.supportedSystems : ['allopathy'];
+        if (integratedOnly && supported.length < 2) return false;
+        if (sysFilter && sysFilter !== 'all' && !supported.includes(sysFilter)) return false;
         if (q) {
-          const hay = `${h.name} ${h.address} ${h.city} ${h.pinCode || ''}`.toLowerCase();
+          const hay = `${h.name} ${h.address} ${h.city} ${h.pinCode || ''} ${h.facilityType || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         if (loc) {
@@ -278,9 +288,25 @@ export const hospitalService = {
       });
     }
 
-    const all = await this.getHospitals({ userCoordinates });
+    const baseList = await this.getHospitals({ userCoordinates });
+    const seenIds = new Set(baseList.map((h) => h.id));
+    const all = [
+      ...baseList.map((h) => ({
+        ...h,
+        supportedSystems:
+          Array.isArray(h.supportedSystems) && h.supportedSystems.length
+            ? h.supportedSystems
+            : ['allopathy'],
+      })),
+      ...MULTI_SYSTEM_HOSPITALS_FALLBACK.filter((h) => !seenIds.has(h.id)).map((h) =>
+        getFallbackHospitalById(h.id, userCoordinates)
+      ),
+    ];
 
     const filtered = all.filter((h) => {
+      const supported = Array.isArray(h.supportedSystems) && h.supportedSystems.length ? h.supportedSystems : ['allopathy'];
+      if (sysFilter && sysFilter !== 'all' && !supported.includes(sysFilter)) return false;
+      if (integratedOnly && supported.length < 2) return false;
       if (q) {
         const hay = [
           h.name,
@@ -288,6 +314,7 @@ export const hospitalService = {
           h.city,
           h.area,
           h.pinCode,
+          h.facilityType || '',
           ...h.facilities.filter((f) => f.available).map((f) => f.label),
           ...h.doctors.map((d) => `${d.fullName} ${d.specialization}`),
         ]

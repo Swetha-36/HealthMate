@@ -61,14 +61,14 @@ export default function DocumentCard({ document, onView, onDelete }) {
   const IconComp = visual.Icon;
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.85}
-      onPress={onView}
-      style={[styles.card, depthEnabled && LAYER_STYLES.card]}
-      accessibilityRole="button"
-      accessibilityLabel={`Preview ${document.title}`}
-    >
-      <View style={styles.topRow}>
+    <View style={[styles.card, depthEnabled && LAYER_STYLES.card]}>
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={onView}
+        accessibilityRole="button"
+        accessibilityLabel={`Preview ${document.title}`}
+      >
+        <View style={styles.topRow}>
         <View
           style={[
             styles.fileTypeTile,
@@ -121,6 +121,7 @@ export default function DocumentCard({ document, onView, onDelete }) {
           ) : null}
         </View>
       ) : null}
+      </TouchableOpacity>
 
       <View style={styles.footerRow}>
         <Text style={styles.dateText}>
@@ -146,7 +147,7 @@ export default function DocumentCard({ document, onView, onDelete }) {
           </TouchableOpacity>
         </View>
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
 

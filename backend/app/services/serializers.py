@@ -1,4 +1,5 @@
 """DTO serializers and audit-log helpers aligned with HealthMate React Native contracts."""
+import json
 import secrets
 from typing import Any, Dict, List, Optional
 
@@ -6,6 +7,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.dependencies import AuthPrincipal, UserRole
 from app.core.security import decrypt_sensitive_json
+from app.db.spatial import haversine_km
 from app.models.domain import (
     Ambulance,
     AmbulanceAssignment,
@@ -17,7 +19,6 @@ from app.models.domain import (
     EmergencyRequest,
     Hospital,
 )
-from app.db.spatial import haversine_km
 
 
 def create_id(prefix: str) -> str:
@@ -75,6 +76,18 @@ def hydrate_doctor(db: Session, doc: Doctor, user_lat=None, user_lng=None) -> Di
     return hydrate_doctors(db, [doc], user_lat, user_lng)[0]
 
 
+def _safe_json_list(raw: Optional[str], fallback: List[str]) -> List[str]:
+    if not raw:
+        return list(fallback)
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            return [str(x) for x in parsed if x is not None]
+    except Exception:
+        pass
+    return list(fallback)
+
+
 def _doctor_out(doc, primary_assign, avail, user_lat, user_lng):
     hosp = primary_assign.hospital if primary_assign else None
     dist_km = (
@@ -82,11 +95,25 @@ def _doctor_out(doc, primary_assign, avail, user_lat, user_lng):
         if hosp and user_lat is not None and user_lng is not None
         else None
     )
+    langs = _safe_json_list(getattr(doc, "languages_json", None), doc.languages or ["English"])
+    treats_kw = _safe_json_list(getattr(doc, "treats_keywords_json", None), [])
+    system_key = getattr(doc, "medical_system_key", None) or "allopathy"
+    deg = getattr(doc, "degree_qualification", None) or doc.qualifications
+    council = getattr(doc, "registration_council", None) or (
+        "NMC — National Medical Commission" if system_key == "allopathy" else ""
+    )
     return {
         "id": doc.id,
         "fullName": doc.full_name,
         "specialization": doc.specialization,
         "qualifications": doc.qualifications,
+        "medicalSystemKey": system_key,
+        "roleKey": getattr(doc, "role_key", None),
+        "degreeQualification": deg,
+        "registrationCouncil": council,
+        "registrationNumber": getattr(doc, "registration_number", None) or "",
+        "roleSummary": getattr(doc, "role_summary", None) or doc.about or "",
+        "treatsKeywords": treats_kw,
         "experienceYears": doc.experience_years,
         "rating": doc.rating,
         "reviewCount": doc.review_count,
@@ -96,7 +123,7 @@ def _doctor_out(doc, primary_assign, avail, user_lat, user_lng):
         "phone": doc.phone,
         "photoUrl": doc.photo_url,
         "about": doc.about,
-        "languages": doc.languages or ["English"],
+        "languages": langs,
         "emergencyAvailable": bool(doc.emergency_available),
         "hospitalId": hosp.id if hosp else None,
         "hospitalName": hosp.name if hosp else None,
@@ -140,17 +167,23 @@ def hydrate_hospital(
         if not doc:
             continue
         avail = availability.get(doc.id)
+        doc_sys = getattr(doc, "medical_system_key", None) or "allopathy"
         doctors_out.append(
             {
                 "id": doc.id,
                 "fullName": doc.full_name,
                 "specialization": doc.specialization,
                 "qualifications": doc.qualifications,
+                "medicalSystemKey": doc_sys,
+                "roleKey": getattr(doc, "role_key", None),
+                "degreeQualification": getattr(doc, "degree_qualification", None) or doc.qualifications,
+                "registrationCouncil": getattr(doc, "registration_council", None) or "",
                 "experienceYears": doc.experience_years,
                 "rating": doc.rating,
                 "reviewCount": doc.review_count,
                 "inPersonFee": doc.in_person_fee,
                 "videoFee": doc.video_fee,
+                "currency": doc.currency,
                 "phone": doc.phone,
                 "photoUrl": doc.photo_url,
                 "emergencyAvailable": bool(doc.emergency_available or assign.emergency_on_call),
@@ -169,12 +202,15 @@ def hydrate_hospital(
         if user_lat is not None and user_lng is not None
         else None
     )
+    supported_systems = _safe_json_list(getattr(hosp, "supported_systems_json", None), ["allopathy"])
     return {
         "id": hosp.id,
         "source": "verified_healthmate",
         "verifiedBadge": bool(hosp.verified_badge),
         "googlePlaceId": hosp.google_place_id,
         "adminUserId": hosp.admin_user_id,
+        "facilityType": getattr(hosp, "facility_type", None) or "Multi-Specialty Hospital",
+        "supportedSystems": supported_systems,
         "name": hosp.name,
         "logoUri": hosp.logo_uri,
         "address": hosp.address,
@@ -239,29 +275,52 @@ def hydrate_hospital(
     }
 
 
+def hydrate_appointments(db: Session, appts: List[Appointment]) -> List[Dict[str, Any]]:
+    if not appts:
+        return []
+    doctor_ids = {a.doctor_id for a in appts if a.doctor_id}
+    hospital_ids = {a.hospital_id for a in appts if a.hospital_id}
+    doctors = (
+        {d.id: d for d in db.query(Doctor).filter(Doctor.id.in_(doctor_ids)).all()}
+        if doctor_ids
+        else {}
+    )
+    hospitals = (
+        {h.id: h for h in db.query(Hospital).filter(Hospital.id.in_(hospital_ids)).all()}
+        if hospital_ids
+        else {}
+    )
+    out: List[Dict[str, Any]] = []
+    for appt in appts:
+        doc = doctors.get(appt.doctor_id)
+        hosp = hospitals.get(appt.hospital_id) if appt.hospital_id else None
+        out.append(
+            {
+                "id": appt.id,
+                "bookingCode": appt.booking_code,
+                "patientId": appt.patient_id,
+                "patientName": appt.patient_name,
+                "doctorId": appt.doctor_id,
+                "doctorName": doc.full_name if doc else "Doctor",
+                "specialization": doc.specialization if doc else "",
+                "hospitalId": appt.hospital_id,
+                "hospitalName": hosp.name if hosp else "",
+                "date": appt.appointment_date,
+                "time": appt.appointment_time,
+                "consultationType": appt.consultation_type,
+                "reason": appt.reason or "",
+                "status": appt.status,
+                "fee": appt.fee,
+                "paymentStatus": appt.payment_status,
+                "createdAt": appt.created_at.isoformat(),
+                "updatedAt": appt.updated_at.isoformat(),
+            }
+        )
+    return out
+
+
 def hydrate_appointment(db: Session, appt: Appointment) -> Dict[str, Any]:
-    doc = db.get(Doctor, appt.doctor_id)
-    hosp = db.get(Hospital, appt.hospital_id) if appt.hospital_id else None
-    return {
-        "id": appt.id,
-        "bookingCode": appt.booking_code,
-        "patientId": appt.patient_id,
-        "patientName": appt.patient_name,
-        "doctorId": appt.doctor_id,
-        "doctorName": doc.full_name if doc else "Doctor",
-        "specialization": doc.specialization if doc else "",
-        "hospitalId": appt.hospital_id,
-        "hospitalName": hosp.name if hosp else "",
-        "date": appt.appointment_date,
-        "time": appt.appointment_time,
-        "consultationType": appt.consultation_type,
-        "reason": appt.reason or "",
-        "status": appt.status,
-        "fee": appt.fee,
-        "paymentStatus": appt.payment_status,
-        "createdAt": appt.created_at.isoformat(),
-        "updatedAt": appt.updated_at.isoformat(),
-    }
+    return hydrate_appointments(db, [appt])[0]
 
 
 def hydrate_ambulance(amb: Ambulance) -> Dict[str, Any]:

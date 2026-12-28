@@ -13,15 +13,17 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  ArrowUpDown,
   Building2,
   Calendar,
+  ChevronDown,
+  ChevronUp,
+  Compass,
   Info,
+  MapPin,
   Plus,
   Search,
+  ShieldAlert,
   Sparkles,
-  Stethoscope,
-  Video,
   X,
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../constants/featureFlags';
@@ -41,11 +43,12 @@ import { doctorService } from '../services/doctorService';
 import { getBackendIntegrationStatus } from '../services/apiClient';
 import { formatDisplayDate, toLocalDateString } from '../utils/dateUtils';
 import { useRegisterOverlayBlocker } from '../utils/launcherVisibility';
+import { SpotlightTarget, useSpotlightRegistry } from '../components/medmini/SpotlightRegistry';
 import AppHeader from '../components/common/AppHeader';
 import CareModeToggle from '../components/common/CareModeToggle';
 import SmartSearchBar from '../components/appointments/SmartSearchBar';
 import DoctorCard from '../components/appointments/DoctorCard';
-import FilterSortModal, { SORT_OPTIONS } from '../components/appointments/FilterSortModal';
+import FilterSortModal from '../components/appointments/FilterSortModal';
 import AppointmentCard from '../components/appointments/AppointmentCard';
 import AppointmentDetailModal from '../components/appointments/AppointmentDetailModal';
 import CalendarPicker from '../components/appointments/CalendarPicker';
@@ -54,6 +57,18 @@ import CustomInput from '../components/common/CustomInput';
 import PrimaryButton from '../components/common/PrimaryButton';
 import ConfirmationDialog from '../components/common/ConfirmationDialog';
 import SkeletonLoader from '../components/common/SkeletonLoader';
+import OpdQueueCard from '../features/opdQueue/OpdQueueCard';
+import { opdQueueService } from '../features/opdQueue/opdQueueService';
+import { medicalSystemsService } from '../features/medicalSystems/medicalSystemsService';
+import {
+  MEDICAL_SYSTEMS_CATALOG,
+  getSystemMeta,
+} from '../features/medicalSystems/medicalSystemsCatalog';
+import SystemSelectorStrip from '../features/medicalSystems/components/SystemSelectorStrip';
+import RoleSubChipsBar from '../features/medicalSystems/components/RoleSubChipsBar';
+import CareFilterBar from '../features/medicalSystems/components/CareFilterBar';
+import MedicalSystemsGuideModal from '../features/medicalSystems/components/MedicalSystemsGuideModal';
+import GuidedCareMapperModal from '../features/medicalSystems/components/GuidedCareMapperModal';
 
 const MY_APPT_TABS = [
   { key: 'Upcoming', label: 'Upcoming' },
@@ -84,8 +99,15 @@ export default function AppointmentsScreen({ route, navigation }) {
     childAgeBand,
     setChildAgeBand,
   } = useAppData();
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const isWide = width >= 768;
+  const listRef = React.useRef(null);
+  const spotlightRegistry = useSpotlightRegistry();
+  useEffect(() => {
+    if (!spotlightRegistry) return undefined;
+    spotlightRegistry.registerScrollContainer('Appointments', listRef.current);
+    return () => spotlightRegistry.registerScrollContainer('Appointments', null);
+  }, [spotlightRegistry]);
 
   const [activeSection, setActiveSection] = useState(
     route?.params?.initialSection || 'discover'
@@ -108,6 +130,25 @@ export default function AppointmentsScreen({ route, navigation }) {
     domains: [],
   });
 
+  // --- Multi-System Medical Care State ---
+  const [medicalSystemKey, setMedicalSystemKey] = useState('all');
+  const [medicalRoleKey, setMedicalRoleKey] = useState('all');
+  const [careFilters, setCareFilters] = useState({
+    inPersonOnly: false,
+    videoOnly: false,
+    availableToday: false,
+    nearestFirst: false,
+    integratedOnly: false,
+    language: 'Any',
+    sort: 'relevance',
+  });
+  const [systemsCatalog, setSystemsCatalog] = useState(MEDICAL_SYSTEMS_CATALOG);
+  const [emergencyAlert, setEmergencyAlert] = useState(null);
+  const [nearestHospitals, setNearestHospitals] = useState([]);
+  const [hospitalsExpanded, setHospitalsExpanded] = useState(false);
+  const [showSystemsGuide, setShowSystemsGuide] = useState(false);
+  const [showCareMapper, setShowCareMapper] = useState(false);
+
   // --- My Appointments State ---
   const [statusFilter, setStatusFilter] = useState('Upcoming');
   const [showCalendarFilter, setShowCalendarFilter] = useState(false);
@@ -118,6 +159,8 @@ export default function AppointmentsScreen({ route, navigation }) {
   const [selectedAppt, setSelectedAppt] = useState(null);
   const [cancelTargetAppt, setCancelTargetAppt] = useState(null);
   const [deleteApptId, setDeleteApptId] = useState(null);
+  const [liveOpdQueue, setLiveOpdQueue] = useState(null);
+  const [advancingOpd, setAdvancingOpd] = useState(false);
   const depthEnabled = isVisualDepthEnabled();
 
   useRegisterOverlayBlocker(formVisible, 'appointments_form_modal');
@@ -180,6 +223,26 @@ export default function AppointmentsScreen({ route, navigation }) {
       });
       return () => cancelAnimationFrame(frame);
     }
+    if (
+      route?.params?.medicalSystemKey ||
+      route?.params?.medicalRoleKey
+    ) {
+      const targetSys = route.params.medicalSystemKey || 'all';
+      const targetRole = route.params.medicalRoleKey || 'all';
+      const targetSection = route.params.initialSection || 'discover';
+      const frame = requestAnimationFrame(() => {
+        setChildcareMode(false);
+        setActiveSection(targetSection);
+        setMedicalSystemKey(targetSys);
+        setMedicalRoleKey(targetRole);
+        navigation.setParams({
+          initialSection: undefined,
+          medicalSystemKey: undefined,
+          medicalRoleKey: undefined,
+        });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     if (route?.params?.initialSection) {
       const targetSection = route.params.initialSection;
       const frame = requestAnimationFrame(() => {
@@ -216,6 +279,8 @@ export default function AppointmentsScreen({ route, navigation }) {
     route?.params?.pediatricDomainId,
     route?.params?.pediatricSpecialization,
     route?.params?.pediatricProblemQuery,
+    route?.params?.medicalSystemKey,
+    route?.params?.medicalRoleKey,
     appointments,
     navigation,
     openEditForm,
@@ -258,52 +323,69 @@ export default function AppointmentsScreen({ route, navigation }) {
     };
   }, [searchQuery, childcareEnabled]);
 
+  const upcomingInPersonAppt = useMemo(
+    () =>
+      (appointments || []).find(
+        (a) => a.status === 'Upcoming' && a.consultationType !== 'Video'
+      ) || null,
+    [appointments]
+  );
+
+  useEffect(() => {
+    let active = true;
+    if (!upcomingInPersonAppt) return undefined;
+    opdQueueService
+      .getQueue(upcomingInPersonAppt)
+      .then((q) => {
+        if (active) setLiveOpdQueue(q);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [upcomingInPersonAppt]);
+
+  const handleAdvanceOpd = async () => {
+    if (!upcomingInPersonAppt) return;
+    setAdvancingOpd(true);
+    try {
+      const next = await opdQueueService.advanceQueue(upcomingInPersonAppt);
+      setLiveOpdQueue(next);
+    } catch (err) {
+      Alert.alert('OPD Queue', err.message || 'Unable to advance queue.');
+    } finally {
+      setAdvancingOpd(false);
+    }
+  };
+
   const handleSelectCareMode = (nextEnabled) => {
     setChildcareMode(nextEnabled);
     setFilters((prev) => ({ ...prev, domainId: 'All', specialization: 'All' }));
     setSearchQuery('');
   };
 
+  // Load medical systems catalog (with live DB counts when remote is active)
+  useEffect(() => {
+    let active = true;
+    medicalSystemsService
+      .getSystems()
+      .then((list) => {
+        if (active && Array.isArray(list) && list.length) {
+          setSystemsCatalog(list);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [catalogDoctors]);
+
   // Run doctor discovery search
   const runSearch = useCallback(async () => {
     setSearchError(null);
     try {
-      const list = childcareEnabled
-        ? await doctorService.searchPediatricDoctors({
-            query: searchQuery,
-            location: selectedLocation,
-            ageBand: childAgeBand,
-            domainId: filters.domainId,
-            consultationType: filters.consultationType,
-            specialization: filters.specialization,
-            availability: filters.availability,
-            maxFee: filters.maxFee,
-            minRating: filters.minRating,
-            sortBy: filters.sortBy,
-          })
-        : await doctorService.searchDoctors({
-            query: searchQuery,
-            location: selectedLocation,
-            domainId: filters.domainId,
-            consultationType: filters.consultationType,
-            specialization: filters.specialization,
-            availability: filters.availability,
-            maxFee: filters.maxFee,
-            minRating: filters.minRating,
-            sortBy: filters.sortBy,
-          });
-      setDoctorResults(list);
-    } catch (err) {
-      setSearchError(err.message || 'Unable to search doctors right now.');
-    } finally {
-      setLoadingDoctors(false);
-    }
-  }, [searchQuery, selectedLocation, filters, childcareEnabled, childAgeBand]);
-
-  useEffect(() => {
-    let active = true;
-    const promise = childcareEnabled
-      ? doctorService.searchPediatricDoctors({
+      if (childcareEnabled) {
+        const list = await doctorService.searchPediatricDoctors({
           query: searchQuery,
           location: selectedLocation,
           ageBand: childAgeBand,
@@ -314,36 +396,78 @@ export default function AppointmentsScreen({ route, navigation }) {
           maxFee: filters.maxFee,
           minRating: filters.minRating,
           sortBy: filters.sortBy,
-        })
-      : doctorService.searchDoctors({
-          query: searchQuery,
-          location: selectedLocation,
-          domainId: filters.domainId,
-          consultationType: filters.consultationType,
-          specialization: filters.specialization,
-          availability: filters.availability,
-          maxFee: filters.maxFee,
-          minRating: filters.minRating,
-          sortBy: filters.sortBy,
         });
-    promise
-      .then((list) => {
-        if (active) {
-          setSearchError(null);
-          setDoctorResults(list);
-          setLoadingDoctors(false);
+        setEmergencyAlert(null);
+        setNearestHospitals([]);
+        setDoctorResults(list);
+      } else {
+        const effectiveMode = careFilters.videoOnly
+          ? 'video'
+          : careFilters.inPersonOnly
+            ? 'in_person'
+            : filters.consultationType === 'Video'
+              ? 'video'
+              : filters.consultationType === 'In-Person'
+                ? 'in_person'
+                : 'all';
+        const res = await medicalSystemsService.searchCareDirectory({
+          q: searchQuery,
+          system: medicalSystemKey,
+          role: medicalRoleKey,
+          consultationMode: effectiveMode,
+          language: careFilters.language,
+          availableToday: careFilters.availableToday || filters.availability === 'Today',
+          integratedOnly: careFilters.integratedOnly,
+          maxFeeInr: filters.maxFee,
+          sort: careFilters.nearestFirst ? 'nearest' : careFilters.sort || filters.sortBy || 'relevance',
+        });
+        let docs = Array.isArray(res?.doctors) ? res.doctors : [];
+        if (selectedLocation) {
+          const locLow = selectedLocation.trim().toLowerCase();
+          docs = docs.filter((d) =>
+            `${d.city || ''} ${d.area || ''} ${d.hospitalName || ''} ${d.hospitalAddress || ''}`
+              .toLowerCase()
+              .includes(locLow)
+          );
         }
-      })
-      .catch((err) => {
-        if (active) {
-          setSearchError(err.message || 'Unable to search doctors right now.');
-          setLoadingDoctors(false);
+        if (filters.minRating) {
+          docs = docs.filter((d) => Number(d.rating || 0) >= Number(filters.minRating));
         }
-      });
+        setEmergencyAlert(res?.emergencyAlert?.triggered ? res.emergencyAlert : null);
+        setNearestHospitals(Array.isArray(res?.nearestHospitals) ? res.nearestHospitals : []);
+        setDoctorResults(docs);
+      }
+    } catch (err) {
+      setSearchError(err.message || 'Unable to search doctors right now.');
+    } finally {
+      setLoadingDoctors(false);
+    }
+  }, [
+    searchQuery,
+    selectedLocation,
+    filters,
+    childcareEnabled,
+    childAgeBand,
+    medicalSystemKey,
+    medicalRoleKey,
+    careFilters,
+  ]);
+
+  useEffect(() => {
+    let active = true;
+    const timer = Promise.resolve().then(() => {
+      if (active) {
+        return runSearch();
+      }
+      return undefined;
+    });
+    timer.catch(() => {
+      if (active) setLoadingDoctors(false);
+    });
     return () => {
       active = false;
     };
-  }, [searchQuery, selectedLocation, filters, appointments, childcareEnabled, childAgeBand]);
+  }, [runSearch, appointments]);
 
   const handleCommitSearch = async (term) => {
     const clean = String(term || '').trim();
@@ -367,19 +491,47 @@ export default function AppointmentsScreen({ route, navigation }) {
     setSearchQuery('');
     setSelectedLocation('');
     setFilters(DEFAULT_FILTERS);
+    setMedicalSystemKey('all');
+    setMedicalRoleKey('all');
+    setCareFilters({
+      inPersonOnly: false,
+      videoOnly: false,
+      availableToday: false,
+      nearestFirst: false,
+      integratedOnly: false,
+      language: 'Any',
+      sort: 'relevance',
+    });
   };
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
-    if (filters.consultationType !== 'All') count += 1;
+    const hasCareMode =
+      !childcareEnabled && (careFilters.inPersonOnly || careFilters.videoOnly);
+    if (filters.consultationType !== 'All' && !hasCareMode) count += 1;
     if (filters.domainId && filters.domainId !== 'All') count += 1;
     if (filters.specialization !== 'All') count += 1;
     if (filters.availability !== 'Any') count += 1;
     if (filters.maxFee) count += 1;
     if (filters.minRating) count += 1;
-    if (filters.sortBy !== 'relevance') count += 1;
+    const hasCareSort =
+      !childcareEnabled && careFilters.sort && careFilters.sort !== 'relevance';
+    if (filters.sortBy !== 'relevance' && !hasCareSort) count += 1;
+    if (!childcareEnabled) {
+      if (medicalSystemKey && medicalSystemKey !== 'all') count += 1;
+      if (medicalRoleKey && medicalRoleKey !== 'all') count += 1;
+      if (careFilters.inPersonOnly) count += 1;
+      if (careFilters.videoOnly) count += 1;
+      if (careFilters.availableToday) count += 1;
+      if (careFilters.nearestFirst) count += 1;
+      if (careFilters.integratedOnly) count += 1;
+      if (careFilters.language && careFilters.language !== 'Any') count += 1;
+      if (careFilters.sort && careFilters.sort !== 'relevance' && !careFilters.nearestFirst) {
+        count += 1;
+      }
+    }
     return count;
-  }, [filters]);
+  }, [filters, childcareEnabled, medicalSystemKey, medicalRoleKey, careFilters]);
 
   const activePediatricSpecialties = useMemo(() => {
     if (!filters.domainId || filters.domainId === 'All') {
@@ -392,9 +544,6 @@ export default function AppointmentsScreen({ route, navigation }) {
     if (!childcareEnabled || filters.specialization === 'All') return null;
     return PEDIATRIC_SPECIALTIES.find((s) => s.specialization === filters.specialization) || null;
   }, [childcareEnabled, filters.specialization]);
-
-  const currentSortLabel =
-    SORT_OPTIONS.find((s) => s.value === filters.sortBy)?.label || 'Relevance';
 
   // --- My Appointments Logic ---
   const upcomingCount = useMemo(
@@ -529,53 +678,155 @@ export default function AppointmentsScreen({ route, navigation }) {
     await refreshAll();
   };
 
+  const renderNearestHospitalsStrip = () => {
+    if (childcareEnabled || nearestHospitals.length === 0) return null;
+    return (
+      <View style={styles.nearestHospWrap}>
+        <View style={styles.nearestHospHead}>
+          <Text style={styles.nearestHospTitle}>
+            Nearest Hospitals &amp; Clinics ({nearestHospitals.length})
+          </Text>
+          <TouchableOpacity
+            onPress={() =>
+              navigation.navigate('NearbyHospitals', {
+                medicalSystem: medicalSystemKey,
+              })
+            }
+            accessibilityRole="button"
+            style={styles.nearestHospLinkBtn}
+          >
+            <Text style={styles.nearestHospLink}>See all ›</Text>
+          </TouchableOpacity>
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.nearestHospScroll}
+        >
+          {nearestHospitals.slice(0, 6).map((hosp) => (
+            <TouchableOpacity
+              key={hosp.id}
+              onPress={() =>
+                navigation.navigate('HospitalDetails', { hospitalId: hosp.id })
+              }
+              accessibilityRole="button"
+              style={styles.nearestHospCard}
+            >
+              <View style={styles.nearestHospTop}>
+                <Text style={styles.nearestHospName} numberOfLines={2}>
+                  {hosp.name}
+                </Text>
+                {typeof hosp.distanceKm === 'number' ? (
+                  <View style={styles.nearestDistPill}>
+                    <MapPin size={10} color={COLORS.infoText} />
+                    <Text style={styles.nearestDistText}>{hosp.distanceKm} km</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.nearestFacilityType} numberOfLines={1}>
+                {hosp.facilityType || (hosp.emergencyAvailable ? '24/7 Emergency Hospital' : 'Clinic / Hospital')}
+              </Text>
+              <View style={styles.nearestSysRow}>
+                {(hosp.supportedSystems || ['allopathy']).slice(0, 3).map((sk) => (
+                  <View key={sk} style={styles.nearestSysPill}>
+                    <Text style={styles.nearestSysText}>
+                      {getSystemMeta(sk).shortLabel}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+    );
+  };
+
   const renderDiscoverHeader = () => (
     <View style={styles.discoverHeader}>
-      {/* Preferred Consultation Type Before Booking */}
-      <View style={[styles.modeSelectorCard, depthEnabled && LAYER_STYLES.card]}>
-        <Text style={styles.modePrompt}>Choose Consultation Type</Text>
-        <View style={styles.modeRow}>
-          {[
-            { key: 'All', label: 'All Types', icon: Stethoscope },
-            { key: 'In-Person', label: 'In-Person', icon: Building2 },
-            { key: 'Video', label: 'Video', icon: Video },
-          ].map((opt) => {
-            const active = filters.consultationType === opt.key;
-            const Icon = opt.icon;
-            return (
-              <TouchableOpacity
-                key={opt.key}
-                onPress={() =>
-                  setFilters((f) => ({ ...f, consultationType: opt.key }))
-                }
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                style={[
-                  styles.modeCard,
-                  width / fontScale < 395 && { flexDirection: 'column', paddingHorizontal: 2 },
-                  depthEnabled && LAYER_STYLES.cardSubtle,
-                  active && styles.modeCardActive,
-                  active && depthEnabled && LAYER_STYLES.btnPrimary,
-                ]}
-              >
-                <Icon
-                  size={16}
-                  color={active ? COLORS.textInverse : COLORS.primary}
-                />
-                <Text
-                  style={[
-                    styles.modeCardText,
-                    active && styles.modeCardTextActive,
-                  ]}
-                  numberOfLines={2}
-                >
-                  {opt.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+      {/* Row 2: Immediate Smart Doctor Search Bar */}
+      <SpotlightTarget id="appointments.search">
+        <SmartSearchBar
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          onSubmitSearch={handleCommitSearch}
+          suggestions={suggestions}
+          recentSearches={recentSearches}
+          onSelectSuggestion={handleCommitSearch}
+          onRemoveRecent={handleRemoveRecent}
+          onClearRecent={handleClearRecent}
+          selectedLocation={selectedLocation}
+          availableLocations={filterMeta.locations}
+          onSelectLocation={setSelectedLocation}
+          activeFilterCount={activeFilterCount}
+          onOpenFilters={() => setFilterModalVisible(true)}
+          quickTopics={childcareEnabled ? CHILDCARE_QUICK_TOPICS : undefined}
+          placeholder={
+            childcareEnabled
+              ? 'Child problem, pediatric field, doctor, or hospital...'
+              : 'Symptom (panchakarma, root canal, slip disc), system, or doctor...'
+          }
+        />
+      </SpotlightTarget>
+
+      {/* Row 3–5: Unified Multi-System Controls (no redundant card wrapper or mode selector) */}
+      {!childcareEnabled ? (
+        <View style={styles.msCompactBlock}>
+          <View style={styles.msHelperRow}>
+            <TouchableOpacity
+              onPress={() => setShowSystemsGuide(true)}
+              accessibilityRole="button"
+              style={styles.msTextPill}
+            >
+              <Compass size={13} color={COLORS.primary} />
+              <Text style={styles.msTextPillLabel}>Compare Systems</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setShowCareMapper(true)}
+              accessibilityRole="button"
+              style={styles.msTextPillNavy}
+            >
+              <Sparkles size={13} color={COLORS.tealOnDark} />
+              <Text style={styles.msTextPillNavyLabel}>Help Me Choose</Text>
+            </TouchableOpacity>
+          </View>
+
+          <SpotlightTarget id="appointments.systems">
+            <SystemSelectorStrip
+              systems={systemsCatalog}
+              selectedSystem={medicalSystemKey}
+              onSelect={(sysKey) => {
+                setMedicalSystemKey(sysKey);
+                setMedicalRoleKey('all');
+              }}
+            />
+          </SpotlightTarget>
+
+          <RoleSubChipsBar
+            systemKey={medicalSystemKey}
+            selectedRole={medicalRoleKey}
+            onSelectRole={setMedicalRoleKey}
+            rolesOverride={
+              systemsCatalog.find((s) => s.key === medicalSystemKey)?.roles || null
+            }
+          />
+
+          <CareFilterBar
+            filters={careFilters}
+            onChange={(patch) => {
+              setCareFilters((prev) => ({ ...prev, ...patch }));
+              if (patch.videoOnly === true) {
+                setFilters((f) => ({ ...f, consultationType: 'Video' }));
+              } else if (patch.inPersonOnly === true) {
+                setFilters((f) => ({ ...f, consultationType: 'In-Person' }));
+              } else if (patch.videoOnly === false || patch.inPersonOnly === false) {
+                setFilters((f) => ({ ...f, consultationType: 'All' }));
+              }
+            }}
+            onReset={handleResetFilters}
+          />
         </View>
-      </View>
+      ) : null}
 
       {/* Pediatric Specialties & Age Filter Panel in Childcare Mode */}
       {childcareEnabled ? (
@@ -621,7 +872,7 @@ export default function AppointmentsScreen({ route, navigation }) {
             })}
           </ScrollView>
 
-          <Text style={[styles.modePrompt, { marginTop: SPACING.sm }]}>
+          <Text style={[styles.modePrompt, styles.pedSectionSpacing]}>
             Pediatric Domains ({PEDIATRIC_DOMAINS.length}) & Specialties ({PEDIATRIC_SPECIALTIES.length})
           </Text>
           <ScrollView
@@ -681,7 +932,7 @@ export default function AppointmentsScreen({ route, navigation }) {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={[styles.pedChipsRow, { marginTop: SPACING.xs + 2 }]}
+            contentContainerStyle={[styles.pedChipsRow, styles.pedSubChipsSpacing]}
           >
             <TouchableOpacity
               onPress={() => setFilters((f) => ({ ...f, specialization: 'All' }))}
@@ -741,7 +992,7 @@ export default function AppointmentsScreen({ route, navigation }) {
             </View>
           ) : null}
 
-          <Text style={[styles.modePrompt, { marginTop: SPACING.sm }]}>
+          <Text style={[styles.modePrompt, styles.pedSectionSpacing]}>
             Navigate by Child Problem
           </Text>
           <ScrollView
@@ -776,30 +1027,29 @@ export default function AppointmentsScreen({ route, navigation }) {
         </View>
       ) : null}
 
-      {/* Smart Doctor Search Bar */}
-      <SmartSearchBar
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-        onSubmitSearch={handleCommitSearch}
-        suggestions={suggestions}
-        recentSearches={recentSearches}
-        onSelectSuggestion={handleCommitSearch}
-        onRemoveRecent={handleRemoveRecent}
-        onClearRecent={handleClearRecent}
-        selectedLocation={selectedLocation}
-        availableLocations={filterMeta.locations}
-        onSelectLocation={setSelectedLocation}
-        activeFilterCount={activeFilterCount}
-        onOpenFilters={() => setFilterModalVisible(true)}
-        quickTopics={childcareEnabled ? CHILDCARE_QUICK_TOPICS : undefined}
-        placeholder={
-          childcareEnabled
-            ? 'Child problem, pediatric field, doctor, or hospital...'
-            : undefined
-        }
-      />
+      {/* Vital Pink Emergency Red-Flag Routing Card */}
+      {!childcareEnabled && emergencyAlert?.triggered ? (
+        <View style={styles.emergencyInterceptCard}>
+          <View style={styles.emergencyInterceptHead}>
+            <ShieldAlert size={18} color={COLORS.dangerText} />
+            <Text style={styles.emergencyInterceptTitle}>
+              Emergency Red-Flag Detected
+            </Text>
+          </View>
+          <Text style={styles.emergencyInterceptBody}>
+            {emergencyAlert.message}
+          </Text>
+          <PrimaryButton
+            title="Open Emergency SOS (24/7 Allopathy ER)"
+            danger
+            size="sm"
+            icon={<ShieldAlert size={15} color={COLORS.textInverse} />}
+            onPress={() => navigation.navigate('EmergencySos')}
+          />
+        </View>
+      ) : null}
 
-      {/* Sort & Count Bar */}
+      {/* Row 6: Results Count, Expandable Nearest Hospitals Pill & Single Reset */}
       <View style={styles.resultsBar}>
         <Text style={styles.resultsCount}>
           {loadingDoctors
@@ -807,22 +1057,37 @@ export default function AppointmentsScreen({ route, navigation }) {
             : `${doctorResults.length} ${doctorResults.length === 1 ? 'doctor' : 'doctors'} available`}
         </Text>
         <View style={styles.sortActions}>
+          {!childcareEnabled && nearestHospitals.length > 0 ? (
+            <TouchableOpacity
+              onPress={() => setHospitalsExpanded((v) => !v)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: hospitalsExpanded }}
+              style={styles.hospTogglePill}
+            >
+              <Building2 size={13} color={COLORS.primary} />
+              <Text style={styles.hospToggleText}>
+                Hospitals ({nearestHospitals.length})
+              </Text>
+              {hospitalsExpanded ? (
+                <ChevronUp size={13} color={COLORS.primary} />
+              ) : (
+                <ChevronDown size={13} color={COLORS.primary} />
+              )}
+            </TouchableOpacity>
+          ) : null}
           {searchQuery || selectedLocation || activeFilterCount > 0 ? (
-            <TouchableOpacity onPress={handleResetFilters}>
+            <TouchableOpacity
+              onPress={handleResetFilters}
+              accessibilityRole="button"
+              style={styles.resetBtn}
+            >
               <Text style={styles.resetText}>Reset</Text>
             </TouchableOpacity>
           ) : null}
-          <TouchableOpacity
-            onPress={() => setFilterModalVisible(true)}
-            style={styles.sortPill}
-          >
-            <ArrowUpDown size={13} color={COLORS.primary} />
-            <Text style={styles.sortPillText} numberOfLines={1}>
-              {currentSortLabel}
-            </Text>
-          </TouchableOpacity>
         </View>
       </View>
+
+      {hospitalsExpanded ? renderNearestHospitalsStrip() : null}
     </View>
   );
 
@@ -837,29 +1102,19 @@ export default function AppointmentsScreen({ route, navigation }) {
             : 'Find care and manage visits'
         }
         rightAction={
-          <View style={styles.headerActionsRow}>
-            <TouchableOpacity
-              onPress={() =>
-                navigation.navigate('NearbyHospitals', { childcareMode: childcareEnabled })
-              }
-              style={styles.doctorPortalBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Browse Nearby Hospitals"
-            >
-              <Text style={styles.doctorPortalText}>
-                {childcareEnabled ? 'Child Hospitals' : 'Hospitals'}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => navigation.navigate('DoctorDashboard')}
-              style={styles.doctorPortalBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Open Doctor Portal Dashboard"
-            >
-              <Stethoscope size={15} color={COLORS.primary} />
-              <Text style={styles.doctorPortalText}>Doctor Portal</Text>
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            onPress={() =>
+              navigation.navigate('NearbyHospitals', { childcareMode: childcareEnabled })
+            }
+            style={styles.doctorPortalBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Browse Nearby Hospitals"
+          >
+            <Building2 size={15} color={COLORS.primary} />
+            <Text style={styles.doctorPortalText}>
+              {childcareEnabled ? 'Child Hospitals' : 'Hospitals'}
+            </Text>
+          </TouchableOpacity>
         }
       />
 
@@ -930,6 +1185,7 @@ export default function AppointmentsScreen({ route, navigation }) {
 
         {activeSection === 'discover' ? (
           <FlatList
+            ref={listRef}
             key={isWide ? 'doctors_grid' : 'doctors_list'}
             data={loadingDoctors ? [] : doctorResults}
             numColumns={isWide ? 2 : 1}
@@ -938,29 +1194,43 @@ export default function AppointmentsScreen({ route, navigation }) {
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            scrollEventThrottle={32}
+            onScroll={(e) =>
+              spotlightRegistry?.reportScrollOffset('Appointments', e.nativeEvent.contentOffset.y)
+            }
             ListHeaderComponent={renderDiscoverHeader()}
-            renderItem={({ item }) => (
-              <DoctorCard
-                doctor={item}
-                preferredConsultationType={filters.consultationType}
-                onViewProfile={() =>
-                  navigation.navigate('DoctorProfile', {
-                    doctorId: item.id,
-                    preferredConsultationType: filters.consultationType,
-                  })
-                }
-                onBookAppointment={() =>
-                  navigation.navigate('BookAppointment', {
-                    doctorId: item.id,
-                    preferredConsultationType:
-                      filters.consultationType === 'All'
-                        ? item.consultationTypes?.[0] || 'In-Person'
-                        : filters.consultationType,
-                  })
-                }
-                style={isWide ? styles.gridCard : undefined}
-              />
-            )}
+            renderItem={({ item, index }) => {
+              const card = (
+                <DoctorCard
+                  doctor={item}
+                  preferredConsultationType={filters.consultationType}
+                  onViewProfile={() =>
+                    navigation.navigate('DoctorProfile', {
+                      doctorId: item.id,
+                      preferredConsultationType: filters.consultationType,
+                    })
+                  }
+                  onBookAppointment={() =>
+                    navigation.navigate('BookAppointment', {
+                      doctorId: item.id,
+                      preferredConsultationType:
+                        filters.consultationType === 'All'
+                          ? item.consultationTypes?.[0] || 'In-Person'
+                          : filters.consultationType,
+                    })
+                  }
+                  style={isWide ? styles.gridCard : undefined}
+                />
+              );
+              if (index === 0) {
+                return (
+                  <SpotlightTarget id="appointments.results" style={isWide ? styles.gridCard : undefined}>
+                    {card}
+                  </SpotlightTarget>
+                );
+              }
+              return card;
+            }}
             ListEmptyComponent={
               loadingDoctors ? (
                 <SkeletonLoader rows={3} />
@@ -983,14 +1253,17 @@ export default function AppointmentsScreen({ route, navigation }) {
               )
             }
             ListFooterComponent={
-              !integrationStatus.backendApiConfigured ? (
-                <View style={styles.demoNotice}>
-                  <Info size={14} color={COLORS.textMuted} />
-                  <Text style={styles.demoNoticeText}>
-                    Local catalog mode active: displaying seeded clinician records from device storage. Connect REST API & WebRTC provider in apiClient.js for live production data.
-                  </Text>
-                </View>
-              ) : null
+              <>
+                {!hospitalsExpanded ? renderNearestHospitalsStrip() : null}
+                {!integrationStatus.backendApiConfigured ? (
+                  <View style={styles.demoNotice}>
+                    <Info size={14} color={COLORS.textMuted} />
+                    <Text style={styles.demoNoticeText}>
+                      Local catalog mode active: displaying seeded clinician records from device storage. Connect REST API &amp; WebRTC provider in apiClient.js for live production data.
+                    </Text>
+                  </View>
+                ) : null}
+              </>
             }
           />
         ) : (
@@ -1080,12 +1353,31 @@ export default function AppointmentsScreen({ route, navigation }) {
               keyExtractor={(item) => item.id}
               contentContainerStyle={styles.listContent}
               showsVerticalScrollIndicator={false}
+              ListHeaderComponent={
+                statusFilter === 'Upcoming' && upcomingInPersonAppt && liveOpdQueue ? (
+                  <OpdQueueCard
+                    queue={liveOpdQueue}
+                    advancing={advancingOpd}
+                    onAdvance={handleAdvanceOpd}
+                  />
+                ) : null
+              }
               renderItem={({ item }) => (
                 <AppointmentCard
                   appointment={item}
                   onPress={() => setSelectedAppt(item)}
                   onJoinVideo={handleJoinVideo}
                   onOpenChat={handleOpenChat}
+                  onAddCompanion={(appt) =>
+                    navigation.navigate('HomeHealthcare', {
+                      initialTab: 'find',
+                      initialCategory: 'hospital_companion',
+                      linkedAppointmentId: appt.id,
+                      hospitalName: appt.hospitalName || '',
+                      scheduledDate: appt.date,
+                      startTime: appt.time,
+                    })
+                  }
                   unreadCount={unreadChatMap[item.id] || 0}
                   onReschedule={handleReschedule}
                   onCancel={(appt) => setCancelTargetAppt(appt)}
@@ -1126,6 +1418,37 @@ export default function AppointmentsScreen({ route, navigation }) {
         onClose={() => setFilterModalVisible(false)}
         onApply={(nextFilters) => setFilters(nextFilters)}
         onReset={handleResetFilters}
+      />
+
+      {/* Multi-System Guide & Guided Care Mapper Modals */}
+      <MedicalSystemsGuideModal
+        visible={showSystemsGuide}
+        systems={systemsCatalog}
+        onClose={() => setShowSystemsGuide(false)}
+        onSelectSystem={(sysKey) => {
+          setChildcareMode(false);
+          setMedicalSystemKey(sysKey);
+          setMedicalRoleKey('all');
+        }}
+        onSelectRole={(sysKey, roleKey) => {
+          setChildcareMode(false);
+          setMedicalSystemKey(sysKey);
+          setMedicalRoleKey(roleKey);
+        }}
+        onViewHospitals={(sysKey) =>
+          navigation.navigate('NearbyHospitals', { medicalSystem: sysKey })
+        }
+      />
+
+      <GuidedCareMapperModal
+        visible={showCareMapper}
+        onClose={() => setShowCareMapper(false)}
+        onSelectRecommendation={(sysKey, roleKey) => {
+          setChildcareMode(false);
+          setMedicalSystemKey(sysKey);
+          setMedicalRoleKey(roleKey);
+        }}
+        onOpenEmergencySos={() => navigation.navigate('EmergencySos')}
       />
 
       {/* Manual External Visit Add / Edit Modal */}
@@ -1739,5 +2062,233 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.primary,
+  },
+  msHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 6,
+  },
+  msActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  msUtilityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: COLORS.mintBorder,
+  },
+  msUtilityText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.secondaryDark,
+  },
+  msUtilityPillNavy: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.navyPrimary,
+  },
+  msUtilityTextNavy: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.textOnDark,
+  },
+  emergencyInterceptCard: {
+    backgroundColor: COLORS.dangerBg,
+    borderWidth: 1.5,
+    borderColor: COLORS.danger,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.md,
+    gap: SPACING.sm,
+    marginBottom: SPACING.md,
+  },
+  emergencyInterceptHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  emergencyInterceptTitle: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: COLORS.dangerText,
+  },
+  emergencyInterceptBody: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: COLORS.dangerText,
+    fontWeight: '500',
+  },
+  nearestHospWrap: {
+    marginBottom: SPACING.md,
+    gap: 6,
+  },
+  nearestHospHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  nearestHospTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  nearestHospLink: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  nearestHospScroll: {
+    gap: SPACING.sm,
+    paddingVertical: 2,
+  },
+  nearestHospCard: {
+    width: 248,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    padding: SPACING.md,
+    gap: 5,
+  },
+  nearestHospTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  nearestHospName: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  nearestDistPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: COLORS.navySoft,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: RADIUS.full,
+  },
+  nearestDistText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: COLORS.infoText,
+    fontVariant: ['tabular-nums'],
+  },
+  nearestFacilityType: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.primary,
+  },
+  nearestSysRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    marginTop: 2,
+  },
+  nearestSysPill: {
+    backgroundColor: COLORS.primarySoft,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  nearestSysText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.secondaryDark,
+  },
+  msCompactBlock: {
+    gap: SPACING.xs + 2,
+  },
+  msHelperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  msTextPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: COLORS.mintBorder,
+  },
+  msTextPillLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.secondaryDark,
+  },
+  msTextPillNavy: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.navyPrimary,
+  },
+  msTextPillNavyLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.textOnDark,
+  },
+  pedSectionSpacing: {
+    marginTop: SPACING.sm,
+  },
+  pedSubChipsSpacing: {
+    marginTop: SPACING.xs + 2,
+  },
+  hospTogglePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: COLORS.mintBorder,
+  },
+  hospToggleText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.secondaryDark,
+    fontVariant: ['tabular-nums'],
+  },
+  resetBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  nearestHospLinkBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
   },
 }));

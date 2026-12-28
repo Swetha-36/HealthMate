@@ -65,6 +65,7 @@ export default function BottomNavigation({
   const insets = useSafeAreaInsets();
   const depthEnabled = isVisualDepthEnabled();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 10 : 8);
+  const [barHeight, setBarHeight] = React.useState(70 + bottomInset);
 
   const tabItems = state.routes.map((route, index) => {
     const { options } = descriptors[route.key];
@@ -125,11 +126,10 @@ export default function BottomNavigation({
         <Text
           numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.72}
+          minimumFontScale={0.85}
           maxFontSizeMultiplier={1.2}
           style={[
             styles.label,
-            compactLabels && { fontSize: veryNarrow ? 9.5 : 11 },
             isFocused ? styles.labelActive : styles.labelInactive,
           ]}
         >
@@ -143,40 +143,66 @@ export default function BottomNavigation({
     );
   });
 
+  const assistantOverlay = assistant ? (
+    <View
+      pointerEvents="box-none"
+      style={[styles.assistantFloatWrap, { bottom: barHeight + 12 }]}
+    >
+      {assistant}
+    </View>
+  ) : null;
+
   if (!depthEnabled) {
     return (
-      <View
-        style={[styles.bar, { paddingBottom: bottomInset }]}
-      >
-        {tabItems}
-        {assistant}
+      <View style={styles.rootWrap}>
+        {assistantOverlay}
+        <View
+          onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
+          style={[styles.bar, { paddingBottom: bottomInset }]}
+        >
+          {tabItems}
+        </View>
       </View>
     );
   }
 
   return (
-    <View
-      style={[
-        styles.floatingOuter,
-        veryNarrow && { paddingHorizontal: 6 },
-        { paddingBottom: Math.max(bottomInset, 10) },
-      ]}
-    >
+    <View style={styles.rootWrap}>
+      {assistantOverlay}
       <View
+        onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
         style={[
-          styles.floatingBar,
-          LAYER_STYLES.floatingTabBar,
-          veryNarrow && { paddingHorizontal: 4 },
+          styles.floatingOuter,
+          veryNarrow && styles.floatingOuterNarrow,
+          { paddingBottom: Math.max(bottomInset, 10) },
         ]}
       >
-        {tabItems}
+        <View
+          style={[
+            styles.floatingBar,
+            LAYER_STYLES.floatingTabBar,
+            veryNarrow && styles.floatingBarNarrow,
+          ]}
+        >
+          {tabItems}
+        </View>
       </View>
-      {assistant}
     </View>
   );
 }
 
 const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
+  rootWrap: {
+    position: 'relative',
+    backgroundColor: COLORS.background,
+    width: '100%',
+  },
+  assistantFloatWrap: {
+    position: 'absolute',
+    right: 14,
+    zIndex: 20,
+    alignItems: 'flex-end',
+  },
   bar: {
     flexDirection: 'row',
     backgroundColor: COLORS.surface,
@@ -184,19 +210,27 @@ const useStyles = createThemedStyles(({ COLORS }) => StyleSheet.create({
     borderTopColor: COLORS.borderLight,
     paddingTop: SPACING.sm,
     paddingHorizontal: SPACING.xs,
+    width: '100%',
   },
   floatingOuter: {
     backgroundColor: COLORS.background,
-    flexDirection: 'row',
-    paddingHorizontal: 6,
+    paddingHorizontal: 10,
     paddingTop: 4,
-    alignSelf: 'center', width: '100%', maxWidth: 1080,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 1080,
+  },
+  floatingOuterNarrow: {
+    paddingHorizontal: 6,
   },
   floatingBar: {
-    flex: 1,
+    width: '100%',
     flexDirection: 'row',
     paddingVertical: SPACING.xs + 2,
     paddingHorizontal: SPACING.xs,
+  },
+  floatingBarNarrow: {
+    paddingHorizontal: 4,
   },
   wideTab: { flex: 1.06 },
   wideTabNarrow: { flex: 1.22 },

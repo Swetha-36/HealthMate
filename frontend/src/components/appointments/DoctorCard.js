@@ -10,6 +10,7 @@ import {
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
+import { formatConsultFee, getSystemMeta } from '../../features/medicalSystems/medicalSystemsCatalog';
 import PrimaryButton from '../common/PrimaryButton';
 import SecondaryButton from '../common/SecondaryButton';
 import DoctorAvatar from './DoctorAvatar';
@@ -33,16 +34,27 @@ export default function DoctorCard({
       : doctor.inPersonFee ?? doctor.videoFee ?? 0;
 
   const isAvailableToday = doctor.availabilityStatus === 'Available Today';
+  const sysMeta = getSystemMeta(doctor.medicalSystemKey || 'allopathy');
+  const councilShort = String(doctor.registrationCouncil || sysMeta.councilName || '')
+    .split('—')[0]
+    .trim();
+  const degreeShort = String(doctor.degreeQualification || doctor.qualifications || '')
+    .split('(')[0]
+    .trim();
+  const langLabel = Array.isArray(doctor.languages) && doctor.languages.length
+    ? doctor.languages.slice(0, 3).join(', ')
+    : '';
+  const currency = doctor.currency || 'INR';
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.9}
-      onPress={onViewProfile}
-      accessibilityRole="button"
-      accessibilityLabel={`Doctor card for ${doctor.fullName}, ${doctor.specialization}`}
-      style={[styles.card, depthEnabled && LAYER_STYLES.card, style]}
-    >
-      {/* Top Row: Avatar, Identity, Rating */}
+    <View style={[styles.card, depthEnabled && LAYER_STYLES.card, style]}>
+      <TouchableOpacity
+        activeOpacity={0.9}
+        onPress={onViewProfile}
+        accessibilityRole="button"
+        accessibilityLabel={`Doctor card for ${doctor.fullName}, ${doctor.specialization}`}
+      >
+        {/* Top Row: Avatar, Identity, Rating */}
       <View style={styles.topRow}>
         <DoctorAvatar
           doctorId={doctor.id}
@@ -62,14 +74,24 @@ export default function DoctorCard({
           <Text style={styles.specialization} numberOfLines={1}>
             {doctor.specialization}
           </Text>
-          {doctor.domain ? (
+          {!doctor.isChildcare ? (
+            <View style={styles.systemBadge}>
+              <Text style={styles.systemBadgeText} numberOfLines={1}>
+                {sysMeta.shortLabel}
+                {degreeShort ? ` · ${degreeShort}` : ''}
+                {councilShort ? ` · ${councilShort}` : ''}
+              </Text>
+            </View>
+          ) : null}
+          {doctor.domain && doctor.isChildcare ? (
             <Text style={styles.domainMeta} numberOfLines={1}>
               {doctor.domain}
-              {doctor.isChildcare && doctor.ageRangeLabel ? ` • ${doctor.ageRangeLabel}` : ''}
+              {doctor.ageRangeLabel ? ` • ${doctor.ageRangeLabel}` : ''}
             </Text>
           ) : null}
           <Text style={styles.qualifications} numberOfLines={1}>
-            {doctor.qualifications} • {doctor.experienceYears} yrs exp.
+            {doctor.experienceYears} yrs exp.
+            {langLabel ? ` • ${langLabel}` : ''}
           </Text>
         </View>
 
@@ -100,20 +122,24 @@ export default function DoctorCard({
         </View>
       </View>
 
+      {doctor.roleSummary && !doctor.isChildcare ? (
+        <Text style={styles.roleSummary} numberOfLines={1}>
+          {doctor.roleSummary}
+        </Text>
+      ) : null}
+
       {/* Consultation Modes & Availability Status */}
       <View style={styles.badgesRow}>
         {supportsInPerson ? (
           <View style={styles.modeBadge}>
             <Building2 size={12} color={COLORS.primary} />
-            <Text style={styles.modeBadgeText}>In-Person ${doctor.inPersonFee}</Text>
+            <Text style={styles.modeBadgeText}>In-Person</Text>
           </View>
         ) : null}
         {supportsVideo ? (
           <View style={[styles.modeBadge, styles.videoModeBadge]}>
             <Video size={12} color={COLORS.secondaryDark} />
-            <Text style={styles.videoModeText}>
-              Video ${doctor.videoFee ?? doctor.inPersonFee}
-            </Text>
+            <Text style={styles.videoModeText}>Video</Text>
           </View>
         ) : null}
         <View
@@ -158,14 +184,15 @@ export default function DoctorCard({
         </View>
         <View style={styles.feeWrap}>
           <Text style={styles.feeLabel}>Consultation</Text>
-          <Text style={styles.feeValue}>${displayFee}</Text>
+          <Text style={styles.feeValue}>{formatConsultFee(displayFee, currency)}</Text>
         </View>
       </View>
+      </TouchableOpacity>
 
       {/* Action Buttons */}
       <View style={styles.actionsRow}>
         <SecondaryButton
-          title="View Profile"
+          title="Profile"
           size="sm"
           onPress={onViewProfile}
           style={styles.actionBtn}
@@ -177,7 +204,7 @@ export default function DoctorCard({
           style={styles.actionBtn}
         />
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
 
@@ -187,14 +214,14 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: COLORS.borderLight,
-    padding: SPACING.lg,
+    padding: SPACING.md,
     marginBottom: SPACING.md,
     ...SHADOWS.card,
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: SPACING.md,
+    gap: SPACING.sm + 2,
   },
   identityCol: {
     flex: 1,
@@ -206,7 +233,7 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
   },
   doctorName: {
     ...TYPOGRAPHY.h3,
-    fontSize: 16,
+    fontSize: 15.5,
     flexShrink: 1,
   },
   specialization: {
@@ -220,6 +247,25 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontWeight: '600',
     color: COLORS.textSecondary,
     marginTop: 1,
+  },
+  systemBadge: {
+    alignSelf: 'flex-start',
+    marginTop: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.infoBg,
+    maxWidth: '100%',
+  },
+  systemBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: COLORS.infoText,
+  },
+  roleSummary: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: SPACING.xs + 2,
   },
   qualifications: {
     ...TYPOGRAPHY.caption,
@@ -244,11 +290,11 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     color: COLORS.textMuted,
   },
   clinicBox: {
-    marginTop: SPACING.md,
+    marginTop: SPACING.sm + 2,
     paddingTop: SPACING.sm,
     borderTopWidth: 1,
     borderTopColor: COLORS.borderLight,
-    gap: 5,
+    gap: 4,
   },
   clinicRow: {
     flexDirection: 'row',
@@ -270,7 +316,7 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
-    marginTop: SPACING.md,
+    marginTop: SPACING.sm + 2,
   },
   modeBadge: {
     flexDirection: 'row',
@@ -285,6 +331,7 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontSize: 11,
     fontWeight: '700',
     color: COLORS.primary,
+    fontVariant: ['tabular-nums'],
   },
   videoModeBadge: {
     backgroundColor: COLORS.secondaryLight,
@@ -293,6 +340,7 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontSize: 11,
     fontWeight: '700',
     color: COLORS.secondaryDark,
+    fontVariant: ['tabular-nums'],
   },
   availBadge: {
     flexDirection: 'row',
@@ -325,7 +373,7 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
-    marginTop: SPACING.md,
+    marginTop: SPACING.sm + 2,
   },
   nextSlotWrap: {
     flexDirection: 'row',
@@ -358,10 +406,11 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
   },
   actionsRow: {
     flexDirection: 'row',
-    gap: SPACING.sm,
-    marginTop: SPACING.md,
+    gap: SPACING.sm + 2,
+    marginTop: SPACING.sm + 2,
   },
   actionBtn: {
     flex: 1,
+    minHeight: 44,
   },
 }));

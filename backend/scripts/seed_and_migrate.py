@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.security import hash_password
+from app.db.session import SessionLocal
+from app.db.spatial import to_wkt_point
 from app.models.domain import (
     Ambulance,
     Doctor,
@@ -27,8 +29,6 @@ from app.models.domain import (
     Patient,
     User,
 )
-from app.db.session import SessionLocal
-from app.db.spatial import to_wkt_point
 
 DEFAULT_LEGACY_SQLITE_PATH = Path(
     os.getenv("LEGACY_SQLITE_PATH", str(Path(__file__).resolve().parents[1] / "legacy_healthmate.sqlite"))
@@ -322,6 +322,9 @@ def seed_baseline_catalog(db: Session) -> dict[str, int]:
         if pat and not pat.user_id:
             pat.user_id = "usr_patient_primary"
 
+    from app.services.medical_systems_seed import seed_multi_system_ecosystem
+
+    seed_multi_system_ecosystem(db)
     db.commit()
     return inserted
 

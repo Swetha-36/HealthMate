@@ -134,7 +134,7 @@ export default function SignUpScreen({ navigation }) {
           <Text style={styles.subtitle}>
             {isRemoteEnabled()
               ? 'Create a patient account on the connected HealthMate server, or use Login if you already have one.'
-              : 'Join MediConnect to organize appointments, records, and reminders.'}
+              : 'Join HealthMate to organize appointments, records, and reminders.'}
           </Text>
 
           {!isRemoteEnabled() ? (

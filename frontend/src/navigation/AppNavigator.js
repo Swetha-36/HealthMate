@@ -46,6 +46,7 @@ import ChildcareVaccinesScreen from '../screens/ChildcareVaccinesScreen';
 import PregnancyCareHubScreen from '../screens/pregnancy/PregnancyCareHubScreen';
 import VitalsScreen from '../screens/VitalsScreen';
 import VisitSummaryScreen from '../screens/VisitSummaryScreen';
+import RecoveryAtHomeScreen from '../features/recovery/RecoveryAtHomeScreen';
 
 import PrimaryButton from '../components/common/PrimaryButton';
 import SkeletonLoader from '../components/common/SkeletonLoader';
@@ -95,7 +96,7 @@ export default function AppNavigator() {
   if (loading || hasCompletedOnboarding === null) {
     return (
       <View style={styles.loadingWrap}>
-        <Text style={styles.loadingTitle}>MediConnect</Text>
+        <Text style={styles.loadingTitle}>HealthMate</Text>
         <Text style={styles.loadingSub}>Preparing your care summary...</Text>
         <SkeletonLoader rows={3} />
       </View>
@@ -186,6 +187,7 @@ export default function AppNavigator() {
           <Stack.Screen name="PregnancyCareHub" component={PregnancyCareHubScreen} />
           <Stack.Screen name="Vitals" component={VitalsScreen} />
           <Stack.Screen name="VisitSummary" component={VisitSummaryScreen} />
+          <Stack.Screen name="RecoveryAtHome" component={RecoveryAtHomeScreen} />
         </Stack.Navigator>
       </MedminiHost>
     </NavigationContainer>

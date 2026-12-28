@@ -80,3 +80,23 @@ def decrypt_sensitive_json(encoded: Optional[str]) -> Optional[Dict[str, Any]]:
         return json.loads(plaintext.decode("utf-8"))
     except Exception:
         return None
+
+
+FILE_ENC_MAGIC = b"HM1\x00"
+
+
+def encrypt_bytes(raw: bytes) -> bytes:
+    key = _derive_aes_key()
+    nonce = os.urandom(12)
+    ciphertext = AESGCM(key).encrypt(nonce, raw, None)
+    return FILE_ENC_MAGIC + nonce + ciphertext
+
+
+def decrypt_bytes(blob: bytes) -> bytes:
+    if not blob.startswith(FILE_ENC_MAGIC):
+        return blob
+    payload = blob[len(FILE_ENC_MAGIC):]
+    if len(payload) < 28:
+        raise ValueError("Corrupted encrypted file payload.")
+    nonce, ciphertext = payload[:12], payload[12:]
+    return AESGCM(_derive_aes_key()).decrypt(nonce, ciphertext, None)

@@ -268,6 +268,11 @@ export default function MedicineDetailsScreen({ navigation, route }) {
               <RefillBadge
                 medicine={medicine}
                 onRefill={isActive ? handleRefillStock : null}
+                onOrderRefill={
+                  isActive
+                    ? () => navigation.navigate('Pharmacy', { preloadMedicine: medicine })
+                    : null
+                }
                 loading={refilling}
               />
             </View>

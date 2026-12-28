@@ -28,7 +28,7 @@ import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '..
 import { useAppData } from '../hooks/useAppData';
 import { medicineService } from '../services/medicineService';
 import { appointmentService } from '../services/appointmentService';
-import { formatDisplayDate, formatTime12h } from '../utils/dateUtils';
+import { formatDisplayDate, formatTime12h, toLocalDateString } from '../utils/dateUtils';
 import { formatVitalValue } from '../utils/vitalsEngine';
 import { getRefillStatus } from '../utils/refillUtils';
 import { getLocalizedGreeting } from '../constants/i18n';
@@ -40,7 +40,7 @@ import ChildcareHomeContent from '../components/childcare/ChildcareHomeContent';
 import DoseOverview from '../components/dashboard/DoseOverview';
 import CareModulesGrid from '../components/dashboard/CareModulesGrid';
 import TimelineItem from '../components/dashboard/TimelineItem';
-import QuickActionsRow from '../components/dashboard/QuickActionsRow';
+import CaringForPill from '../components/dashboard/CaringForPill';
 import SectionHeader from '../components/common/SectionHeader';
 import EmptyState from '../components/common/EmptyState';
 import PermissionBanner from '../components/common/PermissionBanner';
@@ -51,8 +51,12 @@ import ConfirmationDialog from '../components/common/ConfirmationDialog';
 import ServicesDrawer from '../components/services/ServicesDrawer';
 import { useServicesDrawer } from '../hooks/useServicesDrawer';
 import { useOptionalMedmini } from '../contexts/MedminiContext';
+import { SpotlightTarget, useSpotlightRegistry } from '../components/medmini/SpotlightRegistry';
 import { navigateToServiceDestination } from '../navigation/serviceRoutes';
 import PregnancyDashboardCard from '../components/pregnancy/PregnancyDashboardCard';
+import ActiveServicesStrip from '../components/dashboard/ActiveServicesStrip';
+import QuickServicesRow from '../components/dashboard/QuickServicesRow';
+import { opdQueueService } from '../features/opdQueue/opdQueueService';
 
 export default function HomeScreen({ navigation }) {
   const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
@@ -65,6 +69,10 @@ export default function HomeScreen({ navigation }) {
     documents,
     familySnapshot,
     vitalsSnapshot,
+    activePharmacyOrder,
+    activeCareBooking,
+    activeLabBooking,
+    activeRecoveryPlan,
     unreadNotificationsCount,
     notificationPermission,
     refreshAll,
@@ -80,9 +88,12 @@ export default function HomeScreen({ navigation }) {
   const [selectedAppt, setSelectedAppt] = useState(null);
   const [deleteApptId, setDeleteApptId] = useState(null);
   const [refillBannerDismissed, setRefillBannerDismissed] = useState(false);
+  const [todayOpdQueue, setTodayOpdQueue] = useState(null);
+  const [selectedCareMemberId, setSelectedCareMemberId] = useState('self');
   const depthEnabled = isVisualDepthEnabled();
   const servicesDrawer = useServicesDrawer();
   const medmini = useOptionalMedmini();
+  const spotlightRegistry = useSpotlightRegistry();
   const { showToast } = useToast();
   const { language, t } = useLanguage();
   const latestBp = vitalsSnapshot?.latestByMetric?.BP || null;
@@ -97,6 +108,11 @@ export default function HomeScreen({ navigation }) {
   const reducedMotion = useReducedMotion();
   const scroller = React.useRef(null);
   const offsets = React.useRef({ section: 0, row: 0, doses: new Map() });
+  React.useEffect(() => {
+    if (!spotlightRegistry) return undefined;
+    spotlightRegistry.registerScrollContainer('Home', scroller.current);
+    return () => spotlightRegistry.registerScrollContainer('Home', null);
+  }, [spotlightRegistry]);
   const [highlight, setHighlight] = useState(null);
   const review = (key) => {
     const { section, row, doses } = offsets.current;
@@ -110,6 +126,28 @@ export default function HomeScreen({ navigation }) {
   const firstName = profile?.fullName?.trim().split(/\s+/)[0];
 
   const upcomingAppointments = appointments.filter((a) => a.status === 'Upcoming').slice(0, 2);
+  const todayInPersonAppt = appointments.find(
+    (a) =>
+      a.status === 'Upcoming' &&
+      a.consultationType !== 'Video' &&
+      a.date === toLocalDateString(new Date())
+  );
+
+  React.useEffect(() => {
+    let active = true;
+    if (!todayInPersonAppt) {
+      return undefined;
+    }
+    opdQueueService
+      .getQueue(todayInPersonAppt)
+      .then((q) => {
+        if (active) setTodayOpdQueue(q);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [todayInPersonAppt]);
 
   const hasDemoRecords = documents.some((d) => d.isSample) || profile?.id === 'patient_primary';
 
@@ -205,6 +243,10 @@ export default function HomeScreen({ navigation }) {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onScroll={(e) =>
+          spotlightRegistry?.reportScrollOffset('Home', e.nativeEvent.contentOffset.y)
+        }
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -225,32 +267,62 @@ export default function HomeScreen({ navigation }) {
         <View style={[styles.columns, wide && styles.wide]}>
           <View style={wide && styles.mainColumn}>
             <View style={styles.welcome}>
-              <Text style={styles.greeting}>
-                {getLocalizedGreeting(language)}
-                {firstName ? ', ' + firstName : ''}
-              </Text>
-              <Text style={TYPOGRAPHY.body}>
-                {new Date().toLocaleDateString(undefined, {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                })}
-              </Text>
+              <View style={styles.welcomeCopy}>
+                <Text style={styles.greeting}>
+                  {getLocalizedGreeting(language)}
+                  {firstName ? ', ' + firstName : ''}
+                </Text>
+                <Text style={TYPOGRAPHY.body}>
+                  {new Date().toLocaleDateString(undefined, {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                  })}
+                </Text>
+              </View>
+              <SpotlightTarget id="home.caring_for">
+                <CaringForPill
+                  familyMembers={familySnapshot?.members || []}
+                  selectedMemberId={selectedCareMemberId}
+                  onSelectMember={setSelectedCareMemberId}
+                  onOpenFamilyHub={() => navigation.navigate('FamilyHub')}
+                />
+              </SpotlightTarget>
             </View>
-            <DoseOverview
-              doses={todaySchedule}
-              activeCount={activeMedicines.length}
-              onReview={review}
-              onAdd={() => navigation.navigate('AddMedicine')}
-              onHistory={() => navigation.navigate('MedicineHistory')}
+            <SpotlightTarget id="home.dose_overview">
+              <DoseOverview
+                doses={todaySchedule}
+                activeCount={activeMedicines.length}
+                onReview={review}
+                onAdd={() => navigation.navigate('AddMedicine')}
+                onHistory={() => navigation.navigate('MedicineHistory')}
+              />
+            </SpotlightTarget>
+            <ActiveServicesStrip
+              activePharmacyOrder={activePharmacyOrder}
+              activeCareBooking={activeCareBooking}
+              opdQueue={todayInPersonAppt ? todayOpdQueue : null}
+              activeLabBooking={activeLabBooking}
+              activeRecoveryPlan={activeRecoveryPlan}
+              onOpenPharmacy={() => navigation.navigate('Pharmacy', { initialTab: 'active' })}
+              onOpenHomeCare={() => navigation.navigate('HomeHealthcare', { initialTab: 'live' })}
+              onOpenOpd={() =>
+                navigation.navigate('Appointments', { initialSection: 'myAppointments' })
+              }
+              onOpenDiagnostics={() => navigation.navigate('Diagnostics', { initialTab: 'track' })}
+              onOpenRecovery={() => navigation.navigate('RecoveryAtHome')}
             />
             <PregnancyDashboardCard navigation={navigation} />
-            <QuickActionsRow
-              onAddMedicine={() => navigation.navigate('AddMedicine')}
-              onUploadReport={() => navigation.navigate('HealthRecords', { openUpload: true })}
-              onViewAppointments={() => navigation.navigate('Appointments')}
-              onEmergencyCard={() => navigation.navigate('EmergencyCard')}
-            />
+            <SpotlightTarget id="home.quick_services">
+              <QuickServicesRow
+                hasLowStock={lowStockMeds.length > 0}
+                onOpenPharmacy={() => navigation.navigate('Pharmacy', { initialTab: 'refills' })}
+                onOpenHomeCare={() => navigation.navigate('HomeHealthcare', { initialTab: 'find' })}
+                onOpenDiagnostics={() => navigation.navigate('Diagnostics', { initialTab: 'book' })}
+                onOpenRecovery={() => navigation.navigate('RecoveryAtHome')}
+                onOpenAll={servicesDrawer.open}
+              />
+            </SpotlightTarget>
 
             <View style={styles.notice}>
               {!notificationPermission.granted ? (
@@ -275,7 +347,7 @@ export default function HomeScreen({ navigation }) {
                   <Text
                     style={[
                       styles.refillAlertText,
-                      lowStockMeds[0].refill.level === 'OUT' && { color: COLORS.danger },
+                      lowStockMeds[0].refill.level === 'OUT' && styles.refillAlertTextDanger,
                     ]}
                     numberOfLines={2}
                   >
@@ -283,6 +355,22 @@ export default function HomeScreen({ navigation }) {
                     {lowStockMeds[0].refill.remaining} left)
                     {lowStockMeds.length > 1 ? ` +${lowStockMeds.length - 1} more` : ''} •{' '}
                     {t('home.tapToRestock', 'Tap to restock')}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  activeOpacity={0.84}
+                  onPress={() =>
+                    navigation.navigate('Pharmacy', {
+                      preloadMedicineId: lowStockMeds[0].med.id,
+                      initialTab: 'refills',
+                    })
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`Order refill for ${lowStockMeds[0].med.name}`}
+                  style={styles.refillOrderBtn}
+                >
+                  <Text style={styles.refillOrderBtnText}>
+                    Order Refill
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -351,13 +439,15 @@ export default function HomeScreen({ navigation }) {
           <View style={wide && styles.sideColumn}>
             <View style={styles.section}>
               <SectionHeader title={t('home.careModules', 'Care Modules')} />
-              <CareModulesGrid
-                navigation={navigation}
-                familyMemberCount={familySnapshot?.summary?.memberCount || 0}
-                familyAlertsCount={familySnapshot?.summary?.alertsCount || 0}
-                latestBp={latestBp}
-                latestGlucose={latestGlucose}
-              />
+              <SpotlightTarget id="home.care_modules">
+                <CareModulesGrid
+                  navigation={navigation}
+                  familyMemberCount={familySnapshot?.summary?.memberCount || 0}
+                  familyAlertsCount={familySnapshot?.summary?.alertsCount || 0}
+                  latestBp={latestBp}
+                  latestGlucose={latestGlucose}
+                />
+              </SpotlightTarget>
             </View>
             {/* C. Upcoming Appointments */}
             <View style={styles.section}>
@@ -651,6 +741,16 @@ export default function HomeScreen({ navigation }) {
             }
           });
         }}
+        onOpenStaffPortal={() => {
+          servicesDrawer.runActionAfterClose(() => {
+            navigation.navigate('StaffPortalAuth');
+          });
+        }}
+        onReplayTour={() => {
+          servicesDrawer.runActionAfterClose(() => {
+            medmini?.startSpotlightTour?.('Home', 0);
+          });
+        }}
       />
     </SafeAreaView>
   );
@@ -676,8 +776,19 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
   wide: { flexDirection: 'row', gap: 26 },
   mainColumn: { flex: 1, minWidth: 0 },
   sideColumn: { width: '34%' },
-  welcome: { gap: 4, marginBottom: 18 },
-  greeting: { color: COLORS.textPrimary, fontSize: 26, fontWeight: '700', letterSpacing: -0.8 },
+  welcome: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 18,
+  },
+  welcomeCopy: {
+    gap: 3,
+    flexShrink: 1,
+  },
+  greeting: { ...TYPOGRAPHY.greeting, color: COLORS.textPrimary, letterSpacing: -0.8 },
   notice: { marginTop: 16 },
   refillAlertCard: {
     flexDirection: 'row',
@@ -704,6 +815,22 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     fontWeight: '700',
     color: COLORS.warningText,
     fontVariant: ['tabular-nums'],
+  },
+  refillAlertTextDanger: {
+    color: COLORS.danger,
+  },
+  refillOrderBtn: {
+    backgroundColor: COLORS.primaryFill,
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+  },
+  refillOrderBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.textInverse,
   },
   refillDismiss: {
     fontSize: 20,

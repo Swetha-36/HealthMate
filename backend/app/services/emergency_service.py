@@ -1,6 +1,7 @@
 """Emergency SOS selection, notification, escalation, and ambulance tracking services."""
-from datetime import datetime, timedelta, timezone
+import json
 import secrets
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.dependencies import AuthPrincipal
 from app.core.security import encrypt_sensitive_json
+from app.db.spatial import haversine_km, is_postgres, st_distance_km_expr, to_wkt_point
 from app.models.domain import (
     Ambulance,
     AmbulanceAssignment,
@@ -18,7 +20,6 @@ from app.models.domain import (
     EmergencyRequest,
     Hospital,
 )
-from app.db.spatial import haversine_km, is_postgres, st_distance_km_expr, to_wkt_point
 from app.schemas.emergency_ambulance import EmergencyTriggerRequest
 from app.services.google_maps_service import google_maps_service
 from app.services.serializers import create_id, log_audit, sanitize_emergency_for_role
@@ -42,6 +43,14 @@ def find_candidate_emergency_hospitals(
     for hosp in query.all():
         if hosp.id in excluded:
             continue
+        # Emergency SOS routes exclusively to 24/7 Allopathy ER facilities.
+        if hosp.supported_systems_json:
+            try:
+                systems = json.loads(hosp.supported_systems_json)
+                if isinstance(systems, list) and "allopathy" not in systems:
+                    continue
+            except Exception:
+                pass
         avail_beds = sum(b.available_beds for b in (hosp.beds or []))
         if avail_beds <= 0:
             continue
