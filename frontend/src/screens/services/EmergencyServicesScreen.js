@@ -1,3 +1,4 @@
+import {Entry} from '../../features/lifeline/Blood';
 import React from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -38,6 +39,7 @@ export default function EmergencyServicesScreen({ navigation }) {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.inner}>
+          <Entry navigation={navigation} />
           <ServiceHeroCard
             eyebrow="Emergency Access"
             title="Urgent help, right away"

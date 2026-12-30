@@ -1,3 +1,4 @@
+import {Entry} from '../../features/lifeline/Blood';
 import React, { useRef, useState } from 'react';
 import {
   Animated,
@@ -142,6 +143,7 @@ export default function SimpleOnboardingScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <Entry navigation={navigation} guest />
       {/* Top Bar with Skip on Slides 1 & 2 */}
       <View style={styles.topBar}>
         <Text style={styles.brandLabel}>HealthMate</Text>

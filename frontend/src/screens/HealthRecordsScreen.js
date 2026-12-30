@@ -70,6 +70,16 @@ export default function HealthRecordsScreen({ route, navigation }) {
 
   // Preview & delete state
   const [previewDoc, setPreviewDoc] = useState(null);
+  const requestedId = route?.params?.previewId;
+  useEffect(()=>{
+    if (!requestedId) return;
+    const frame = requestAnimationFrame(()=>{
+      const row = documents.find(item=>item.id===requestedId);
+      if (row) setPreviewDoc(row);
+      navigation.setParams({previewId:undefined});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[navigation,requestedId,documents]);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const depthEnabled = isVisualDepthEnabled();
 

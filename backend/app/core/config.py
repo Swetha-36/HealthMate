@@ -89,6 +89,26 @@ class Settings(BaseSettings):
     fish_api_key: str = Field(default="", alias="FISH_API_KEY")
     fish_voice_id: str = Field(default="", alias="FISH_VOICE_ID")
 
+    # Emergency Lifeline provider flags (default OFF; fail closed on partial config)
+    lifeline_push: str = Field(default="0", alias="LIFELINE_PUSH")
+    lifeline_push_url: str = Field(
+        default="https://exp.host/--/api/v2/push/send",
+        alias="LIFELINE_PUSH_URL",
+    )
+    lifeline_push_receipts_url: str = Field(
+        default="https://exp.host/--/api/v2/push/getReceipts",
+        alias="LIFELINE_PUSH_RECEIPTS_URL",
+    )
+    lifeline_push_batch_size: int = Field(default=50, alias="LIFELINE_PUSH_BATCH_SIZE")
+    lifeline_push_max_attempts: int = Field(default=5, alias="LIFELINE_PUSH_MAX_ATTEMPTS")
+    lifeline_bridge_url: str = Field(default="", alias="LIFELINE_BRIDGE_URL")
+    lifeline_bridge_key: str = Field(default="", alias="LIFELINE_BRIDGE_KEY")
+    lifeline_bridge_allowed_hosts: str = Field(default="", alias="LIFELINE_BRIDGE_ALLOWED_HOSTS")
+    lifeline_bridge_webhook_secret: str = Field(default="", alias="LIFELINE_BRIDGE_WEBHOOK_SECRET")
+    lifeline_worker_lease_seconds: int = Field(default=20, alias="LIFELINE_WORKER_LEASE_SECONDS")
+    lifeline_worker_stale_seconds: int = Field(default=45, alias="LIFELINE_WORKER_STALE_SECONDS")
+    lifeline_disposable_env: str = Field(default="0", alias="LIFELINE_DISPOSABLE_ENV")
+
     @field_validator("environment")
     @classmethod
     def validate_prod_secrets(cls, value: str) -> str:
@@ -108,6 +128,29 @@ class Settings(BaseSettings):
                 (self.firebase_project_id or "").strip() and (self.firebase_credentials_json or "").strip()
             ),
             "geminiConfigured": bool((self.gemini_api_key or "").strip()),
+        }
+
+    def lifeline_status(self) -> dict[str, str | bool]:
+        push_flag = str(self.lifeline_push or "0").strip().lower() in {"1", "true", "yes"}
+        push_url_ok = (self.lifeline_push_url or "").startswith("https://")
+        push_mode = "enabled" if (push_flag and push_url_ok) else ("invalid_partial" if push_flag else "disabled")
+
+        b_url = (self.lifeline_bridge_url or "").strip()
+        b_key = (self.lifeline_bridge_key or "").strip()
+        if not b_url and not b_key:
+            bridge_mode = "disabled"
+        elif b_url.startswith("https://") and b_key:
+            bridge_mode = "enabled"
+        else:
+            bridge_mode = "invalid_partial"
+
+        webhook_enabled = bool((self.lifeline_bridge_webhook_secret or "").strip())
+        return {
+            "pushMode": push_mode,
+            "pushEnabled": push_mode == "enabled",
+            "bridgeMode": bridge_mode,
+            "bridgeEnabled": bridge_mode == "enabled",
+            "bridgeWebhookEnabled": webhook_enabled,
         }
 
     def assert_production_ready(self) -> None:

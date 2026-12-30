@@ -1,0 +1,26 @@
+# Opt-in systemd unit template for the Emergency Lifeline singleton worker.
+# Copy to /etc/systemd/system/healthmate-lifeline-worker.service and replace placeholders.
+[Unit]
+Description=HealthMate Emergency Lifeline Worker
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=<RUNTIME_USER>
+Group=<RUNTIME_GROUP>
+WorkingDirectory=<APP_ROOT>/backend
+EnvironmentFile=<SECRETS_DIR>/healthmate-lifeline.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=<APP_ROOT>/backend/.venv/bin/python -m app.tasks.lifeline
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

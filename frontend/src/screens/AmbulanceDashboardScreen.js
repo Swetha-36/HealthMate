@@ -1,3 +1,5 @@
+import { prioritize } from '../components/medmini/VoiceTools';
+import {StaffTools} from '../features/lifeline/Operations';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -37,6 +39,7 @@ export default function AmbulanceDashboardScreen({ navigation }) {
 
   const [session, setSession] = useState(null);
   const [authError, setAuthError] = useState(null);
+  const [focusId,setFocusId] = useState(null);
   const [ambulance, setAmbulance] = useState(null);
   const [assignments, setAssignments] = useState([]);
 
@@ -245,6 +248,7 @@ export default function AmbulanceDashboardScreen({ navigation }) {
       />
 
       <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+        <StaffTools voice={{enabled:!!session && !authError, scope:'ambulance_staff', rows:assignments, hint:'Assignments or patient name', onTab:tab=>{setFocusId(null);}, onPick:row=>{setFocusId(row.id);}}} navigation={navigation} crew />
         {/* GPS Broadcast Card */}
         <Card style={styles.card}>
           <View style={styles.rowBetween}>
@@ -291,11 +295,12 @@ export default function AmbulanceDashboardScreen({ navigation }) {
             onAction={loadAmbulancePortal}
           />
         ) : (
-          assignments.map((asgn) => {
+          prioritize(assignments,focusId).map((asgn) => {
             const sos = asgn.emergencyRequest;
             const med = sos?.consentAuthorizedMedical;
             return (
               <Card key={asgn.id} style={styles.card}>
+                  {focusId===asgn.id && <Text>Medmini · Selected</Text>}
                 <View style={styles.rowBetween}>
                   <View style={{ flex: 1 }}>
                     <Text style={TYPOGRAPHY.h3}>{sos?.patientName || 'Emergency Pickup'}</Text>

@@ -15,6 +15,7 @@ import { DEMO_CREDENTIALS } from '../../constants/demoData';
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../../constants/theme';
 import { isRemoteEnabled } from '../../services/apiClient';
 import { authSessionService } from '../../services/authSessionService';
+import { useAppData } from '../../hooks/useAppData';
 import Button from '../../components/common/Button';
 import InputField from '../../components/common/InputField';
 import Card from '../../components/common/Card';
@@ -42,6 +43,7 @@ function PasswordToggle({ visible, onPress }) {
 export default function SignUpScreen({ navigation }) {
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
+  const { refreshAll } = useAppData();
   const remoteMode = isRemoteEnabled();
   const [fullName, setFullName] = useState(remoteMode ? '' : DEMO_CREDENTIALS.patientName);
   const [email, setEmail] = useState(remoteMode ? '' : DEMO_CREDENTIALS.email);
@@ -81,6 +83,7 @@ export default function SignUpScreen({ navigation }) {
           password,
           role: 'PATIENT',
         });
+        await refreshAll();
         setSubmitting(false);
         navigation.navigate('PatientDetails', { fullName: fullName.trim(), email: email.trim() });
       } catch (err) {

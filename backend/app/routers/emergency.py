@@ -212,9 +212,13 @@ async def accept_emergency_request(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Emergency request not found.")
     _authorize_sos_viewer(user, sos)
 
+    sos=db.get(EmergencyRequest, request_id, with_for_update=True,populate_existing=True)
+    _authorize_sos_viewer(user,sos)
+    if sos.status not in ("HOSPITAL_NOTIFIED","HOSPITAL_ACCEPTED") or sos.assigned_ambulance_id:
+        raise HTTPException(409,"Incident already assigned or no longer active.")
     next_status = "HOSPITAL_ACCEPTED"
     if payload.ambulanceId:
-        amb = db.get(Ambulance, payload.ambulanceId)
+        amb = db.get(Ambulance, payload.ambulanceId,with_for_update=True)
         if not amb:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Selected ambulance not found.")
         if amb.hospital_id and sos.assigned_hospital_id and amb.hospital_id != sos.assigned_hospital_id:
@@ -222,7 +226,7 @@ async def accept_emergency_request(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Forbidden: Ambulance belongs to a different hospital.",
             )
-        if amb.availability_status in {"Dispatched", "On Trip"} and sos.assigned_ambulance_id != amb.id:
+        if amb.availability_status != "Available":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Selected ambulance is already active on another dispatch.",
@@ -410,12 +414,12 @@ def get_emergency_audit_logs(
     return {
         "auditLogs": [
             {
-                "id": l.id,
-                "actorRole": l.actor_role,
-                "action": l.action,
-                "details": l.details,
-                "createdAt": l.created_at.isoformat(),
+                "id": entry.id,
+                "actorRole": entry.actor_role,
+                "action": entry.action,
+                "details": entry.details,
+                "createdAt": entry.created_at.isoformat(),
             }
-            for l in logs
+            for entry in logs
         ]
     }

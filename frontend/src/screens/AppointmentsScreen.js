@@ -157,6 +157,16 @@ export default function AppointmentsScreen({ route, navigation }) {
   const [formVisible, setFormVisible] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [selectedAppt, setSelectedAppt] = useState(null);
+  const requestedId = route?.params?.viewId;
+  useEffect(()=>{
+    if (!requestedId) return;
+    const frame = requestAnimationFrame(()=>{
+      const row = appointments.find(item=>item.id===requestedId);
+      if (row) setSelectedAppt(row);
+      navigation.setParams({viewId:undefined});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[navigation,requestedId,appointments]);
   const [cancelTargetAppt, setCancelTargetAppt] = useState(null);
   const [deleteApptId, setDeleteApptId] = useState(null);
   const [liveOpdQueue, setLiveOpdQueue] = useState(null);

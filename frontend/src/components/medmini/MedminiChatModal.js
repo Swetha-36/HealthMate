@@ -1,3 +1,4 @@
+import { LanguageBar, Choices } from './VoiceTools';
 import CareSurface from '../common/CareSurface';
 import React, { useEffect, useRef } from 'react';
 import {
@@ -233,7 +234,7 @@ export default function MedminiChatModal() {
     isListening,
     readAloudEnabled,
     ttsSupported,
-    voiceCaps,
+    voiceCaps, choices, chooseDestination, voiceLanguage, setVoiceOverride,
     disclosureVisible,
     feedback,
     keyboardVisible,
@@ -612,6 +613,8 @@ export default function MedminiChatModal() {
                 </View>
               ) : null}
 
+              {!isListening&&<Choices items={choices} choose={chooseDestination}/>}
+              <LanguageBar value={voiceLanguage} onChange={setVoiceOverride} disabled={isListening}/>
               {/* Bottom Composer Dock */}
               <View style={[styles.composerDock, depthEnabled && LAYER_STYLES.card]}>
                 {feedback || isListening ? (
@@ -660,7 +663,7 @@ export default function MedminiChatModal() {
                   <TextInput
                     value={draft}
                     onChangeText={setDraft}
-                    placeholder="Message Medmini…"
+                    placeholder="Try “Open pharmacy”…"
                     placeholderTextColor={COLORS.textMuted}
                     selectionColor={COLORS.primary}
                     cursorColor={COLORS.primary}

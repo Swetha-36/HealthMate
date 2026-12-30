@@ -1,3 +1,4 @@
+import { FocusBanner, focusedRows } from '../../components/medmini/VoiceTools';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -78,6 +79,7 @@ function makeCartItemFromMed(med) {
 }
 
 export default function PharmacyScreen({ navigation, route }) {
+  const focusId = route?.params?.focusId;
   const { COLORS, LAYER_STYLES } = useAppTheme();
   const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
@@ -95,12 +97,17 @@ export default function PharmacyScreen({ navigation, route }) {
   } = useAppData();
 
   const params = route?.params || {};
+  const [lastParams, setLastParams] = useState(route?.params);
   const [activeTab, setActiveTab] = useState(
     params.initialTab && TABS.some((t) => t.key === params.initialTab)
       ? params.initialTab
       : 'refills'
   );
-
+  // A spoken shortcut can switch sections without remounting this screen or losing drafts.
+  if (lastParams !== route?.params) {
+    setLastParams(route?.params);
+    if (TABS.some(tab => tab.key === params.initialTab)) setActiveTab(params.initialTab);
+  }
   const recipients = useMemo(() => {
     const selfOption = {
       key: 'self',
@@ -924,7 +931,9 @@ export default function PharmacyScreen({ navigation, route }) {
                 onAction={() => setActiveTab('refills')}
               />
             ) : (
-              activeOrders.map((order) => (
+              <>
+              <FocusBanner navigation={navigation} id={focusId} rows={activeOrders}/>
+              {focusedRows(activeOrders,focusId).map((order) => (
                 <OrderTimelineTracker
                   key={order.id}
                   order={order}
@@ -934,7 +943,8 @@ export default function PharmacyScreen({ navigation, route }) {
                   onCancelOrder={() => setCancelOrderTarget(order)}
                   onViewInvoice={() => setInvoiceOrder(order)}
                 />
-              ))
+              ))}
+              </>
             )
           ) : null}
 
@@ -946,7 +956,9 @@ export default function PharmacyScreen({ navigation, route }) {
                 message="Delivered orders, invoices, and monthly recurring refills will appear here."
               />
             ) : (
-              historyOrders.map((order) => (
+              <>
+              <FocusBanner navigation={navigation} id={focusId} rows={historyOrders}/>
+              {focusedRows(historyOrders,focusId).map((order) => (
                 <View key={order.id} style={[styles.card, depthEnabled && LAYER_STYLES.cardSubtle]}>
                   <View style={styles.histTop}>
                     <View style={{ flex: 1 }}>
@@ -1003,7 +1015,8 @@ export default function PharmacyScreen({ navigation, route }) {
                     </View>
                   </View>
                 </View>
-              ))
+              ))}
+              </>
             )
           ) : null}
         </View>

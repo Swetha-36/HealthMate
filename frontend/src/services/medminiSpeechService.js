@@ -350,7 +350,7 @@ export function getVoiceInputCapabilities() {
         engine: 'web_speech_api',
         mayTransmitAudio: true,
         disclosureText:
-          'Your browser sends dictated audio to its configured speech recognition service to turn words into text. You can edit every word before tapping Send, and HealthMate does not store audio.',
+          'Your browser sends dictated audio to its configured speech recognition service to turn words into text. Clear navigation commands open screens automatically. Review other text before sending. HealthMate does not store audio.',
       };
     }
     return {
@@ -369,7 +369,7 @@ export function getVoiceInputCapabilities() {
       engine: 'native_speech_recognition',
       mayTransmitAudio: true,
       disclosureText:
-        'Your device uses Apple/Google speech recognition to transcribe your voice into editable text. You can review your words before tapping Send, and audio is not stored by HealthMate.',
+        'Your device uses Apple/Google speech recognition to transcribe your voice into editable text. Clear navigation commands open screens automatically. Review other text before sending. HealthMate does not store audio.',
     };
   }
 
@@ -456,6 +456,7 @@ export async function startVoiceDictation(options = {}) {
     let finished = false;
     let cancelled = false;
     let latestTranscript = '';
+    let confirmed = false;
 
     const finalize = (feedback, errorCode = null) => {
       if (finished) return;
@@ -471,6 +472,7 @@ export async function startVoiceDictation(options = {}) {
       onComplete?.({
         cancelled,
         hasResult,
+        confirmed: confirmed && !errorCode && !cancelled,
         finalText,
         feedback,
       });
@@ -481,6 +483,7 @@ export async function startVoiceDictation(options = {}) {
       const text = Array.from(event.results || [], (r) => r?.[0]?.transcript || '')
         .join(' ')
         .trim();
+      confirmed = Array.from(event.results || []).every(r => r.isFinal === true);
       latestTranscript = text;
       if (text) {
         onInterimText?.(combineDraftAndTranscript(initialDraft, text));
@@ -540,6 +543,8 @@ export async function startVoiceDictation(options = {}) {
         }
       }
 
+      if (options.isCurrent && !options.isCurrent()) return null;
+      let confirmed = false;
       let finished = false;
       let cancelled = false;
       let latestTranscript = '';
@@ -560,6 +565,7 @@ export async function startVoiceDictation(options = {}) {
         }
         onComplete?.({
           cancelled,
+          confirmed: confirmed && !errorCode && !cancelled,
           hasResult: Boolean(latestTranscript.trim()),
           finalText: cancelled
             ? initialDraft
@@ -573,6 +579,7 @@ export async function startVoiceDictation(options = {}) {
           nativeMod.addListener('result', (event) => {
             if (finished || cancelled) return;
             const text = event?.results?.[0]?.transcript || '';
+            confirmed = event?.isFinal === true && Boolean(text);
             if (text) {
               latestTranscript = text;
               onInterimText?.(combineDraftAndTranscript(initialDraft, text));

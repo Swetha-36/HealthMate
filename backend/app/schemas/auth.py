@@ -70,4 +70,6 @@ class EmergencyConsentUpdate(BaseModel):
     includeAllergiesAndConditions: Optional[bool] = None
     includeEmergencyContact: Optional[bool] = None
     includeInstructions: Optional[bool] = None
+    includeBloodGroup: Optional[bool] = None
+    medicineIds: Optional[list[Annotated[str, Field(min_length=1, max_length=64)]]] = Field(default=None, max_length=12)
     rotateToken: bool = False

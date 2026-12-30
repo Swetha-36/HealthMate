@@ -1,5 +1,5 @@
 """Emergency SOS, scoped QR, ambulance dispatch, live tracking, and Google Maps schemas."""
-from typing import Any, Dict, List, Literal, Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -55,6 +55,7 @@ class AmbulanceCreate(BaseModel):
         "Advanced Life Support",
         "ICU Mobile Unit",
         "Patient Transport",
+        "NICU/PICU",
     ] = "Basic Life Support"
     latitude: Optional[float] = Field(default=None, ge=-90, le=90)
     longitude: Optional[float] = Field(default=None, ge=-180, le=180)
@@ -70,6 +71,7 @@ class AmbulanceUpdate(BaseModel):
             "Advanced Life Support",
             "ICU Mobile Unit",
             "Patient Transport",
+        "NICU/PICU",
         ]
     ] = None
     availabilityStatus: Optional[Literal["Available", "Dispatched", "On Trip", "Offline"]] = None

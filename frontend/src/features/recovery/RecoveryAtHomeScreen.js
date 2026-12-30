@@ -40,13 +40,18 @@ const DEEP_LINK_LABELS = {
   Appointments: 'Schedule Doctor Review',
 };
 
-export default function RecoveryAtHomeScreen({ navigation }) {
+export default function RecoveryAtHomeScreen({ navigation, route }) {
   const { COLORS, LAYER_STYLES } = useAppTheme();
   const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
   const { showToast } = useToast();
   const { profile, familySnapshot, recoveryPlans, refreshRecoveryPlans } = useAppData();
   const [selectedPlanId, setSelectedPlanId] = useState(null);
+  const [handledRequest, setHandledRequest] = useState(null);
+  if (route?.params && route.params !== handledRequest) {
+    setHandledRequest(route.params);
+    if (route.params.planId) setSelectedPlanId(route.params.planId);
+  }
   const [selectedTemplate, setSelectedTemplate] = useState(null);
   const [recipientKey, setRecipientKey] = useState('self');
   const [hospitalName, setHospitalName] = useState('');

@@ -12,6 +12,7 @@ export const AMBULANCE_CATEGORIES = [
   'Advanced Life Support',
   'ICU Mobile Unit',
   'Patient Transport',
+  'NICU/PICU',
 ];
 
 export const AMBULANCE_STATUSES = ['Available', 'Dispatched', 'On Trip', 'Offline'];

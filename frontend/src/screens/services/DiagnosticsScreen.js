@@ -1,3 +1,4 @@
+import { FocusBanner, focusedRows } from '../../components/medmini/VoiceTools';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -62,6 +63,7 @@ function getQuickDates() {
 }
 
 export default function DiagnosticsScreen({ navigation, route }) {
+  const focusId = route?.params?.focusId;
   const { COLORS, LAYER_STYLES } = useAppTheme();
   const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
@@ -75,11 +77,17 @@ export default function DiagnosticsScreen({ navigation, route }) {
   } = useAppData();
 
   const params = route?.params || {};
+  const [lastParams, setLastParams] = useState(route?.params);
   const [activeTab, setActiveTab] = useState(
     params.initialTab && TABS.some((t) => t.key === params.initialTab)
       ? params.initialTab
       : 'book'
   );
+  // A spoken shortcut can switch sections without remounting this screen or losing drafts.
+  if (lastParams !== route?.params) {
+    setLastParams(route?.params);
+    if (TABS.some(tab => tab.key === params.initialTab)) setActiveTab(params.initialTab);
+  }
   const [bookingType, setBookingType] = useState('home_collection');
   const [selectedTests, setSelectedTests] = useState([]);
   const [labs, setLabs] = useState(DIAGNOSTIC_LABS);
@@ -468,7 +476,9 @@ export default function DiagnosticsScreen({ navigation, route }) {
                 onAction={() => setActiveTab('book')}
               />
             ) : (
-              diagnosticBookings.map((b) => {
+              <>
+              <FocusBanner navigation={navigation} id={focusId} rows={diagnosticBookings}/>
+              {focusedRows(diagnosticBookings,focusId).map((b) => {
                 const stepIdx = Math.max(0, DIAGNOSTIC_STATUS_SEQUENCE.indexOf(b.status));
                 const isReady = b.status === 'report_ready';
                 return (
@@ -587,7 +597,8 @@ export default function DiagnosticsScreen({ navigation, route }) {
                     ) : null}
                   </View>
                 );
-              })
+              })}
+              </>
             )
           ) : null}
 

@@ -1,7 +1,10 @@
+import {Hub,RequestScreen,Tracker,Donor,Desk,Incoming} from '../features/lifeline/Blood';
+import {LifelineNotificationBridge} from '../features/lifeline/notifications';
+import {Transport,Pharmacy} from '../features/lifeline/Operations';
 
 import MedminiHost from '../components/medmini/MedminiHost';
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { DefaultTheme, DarkTheme, NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
@@ -73,6 +76,25 @@ export default function AppNavigator() {
   },[COLORS,dark]);
   const navigationRef = useNavigationContainerRef();
   const [navReady, setNavReady] = useState(false);
+  const openedLink = React.useRef(false);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !navReady || openedLink.current || !navigationRef.isReady()) return;
+    const path = window.location.pathname.replace(/\/$/, '');
+    const tracker = /^\/emergency\/blood-tracker\/([a-zA-Z0-9_-]{1,64})$/.exec(path);
+    const name = tracker ? 'BloodTracker' : {
+      '/emergency': 'Lifeline',
+      '/emergency/blood-request': 'BloodRequest',
+      '/emergency/donor-onboarding': 'LifeDonor',
+      '/emergency/ambulance': 'LifeTransport',
+      '/emergency/medical-id': 'EmergencyCard',
+      '/emergency/pharmacy-stock': 'LifeStock',
+      '/hospital/blood-desk': 'BloodDesk',
+      '/pharmacy/stock-portal': 'StockPortal',
+    }[path];
+    if (!name || (!session?.signedIn && name !== 'LifeTransport')) return;
+    openedLink.current = true;
+    navigationRef.navigate(name, tracker ? {caseId: tracker[1]} : undefined);
+  }, [navReady, navigationRef, session?.signedIn]);
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(null);
   const [screen, setScreen] = useState('');
   const trackScreen = () =>
@@ -129,6 +151,8 @@ export default function AppNavigator() {
         trackScreen();
       }}
     >
+      {navReady && <Incoming navigation={navigationRef} screen={screen} />}
+      <LifelineNotificationBridge navigationRef={navigationRef} ready={navReady} />
       <MedicineReminderController navigationRef={navigationRef} ready={navReady} />
       <MedminiHost navigation={navigationRef} screen={screen}>
         <Stack.Navigator
@@ -152,6 +176,14 @@ export default function AppNavigator() {
           <Stack.Screen name="MedicineDetails" component={MedicineDetailsScreen} />
           <Stack.Screen name="MedicineHistory" component={MedicineHistoryScreen} />
           <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+          <Stack.Screen name="Lifeline" component={Hub} />
+          <Stack.Screen name="BloodRequest" component={RequestScreen} />
+          <Stack.Screen name="BloodTracker" component={Tracker} />
+          <Stack.Screen name="LifeDonor" component={Donor} />
+          <Stack.Screen name="BloodDesk" component={Desk} />
+          <Stack.Screen name="LifeTransport" component={Transport} />
+          <Stack.Screen name="LifeStock" component={Pharmacy} />
+          <Stack.Screen name="StockPortal" component={Pharmacy} />
           <Stack.Screen name="EmergencyCard" component={EmergencyCardScreen} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} />
           <Stack.Screen name="FamilyHub" component={FamilyHubScreen} />

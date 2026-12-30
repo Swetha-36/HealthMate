@@ -1,0 +1,54 @@
+item_id,category,name,linked_controls,linked_hazards,linked_findings,evidence_ids,android_status,ios_status,local_status,notes
+MOD-01,Router/Module,auth_patients (Auth Profiles Consent Notifications),SEC-001;SEC-002;SEC-003;SEC-004;SEC-005;PRV-001;PRV-002;PRV-005,HZ-007,F-006;F-008;F-012;F-016;F-021,E-003;E-005;E-012,N/A,N/A,PARTIAL,Reset email missing; logout push leak; QR default True
+MOD-02,Router/Module,patient_family (Meds Docs Uploads Family),SEC-010;SEC-011;SEC-012;PRV-005,HZ-011;HZ-020,F-011;F-017,E-005;E-012,N/A,N/A,PARTIAL,Active perm enforced; disk soft-delete & orphan dependent cleanup missing
+MOD-03,Router/Module,pharmacy (Refill & Orders),SEC-009,HZ-011,F-004,E-012,N/A,N/A,FAIL,PATIENT role can self-advance order status
+MOD-04,Router/Module,home_care (Caretakers & Companions),SEC-016,HZ-016,F-009,E-012,N/A,N/A,PARTIAL,Path missing from _redact_path; vetting external
+MOD-05,Router/Module,diagnostics_recovery (Labs Recovery OPD),SEC-009,HZ-015,F-004,E-012,N/A,N/A,FAIL,PATIENT role can self-advance booking and OPD queue
+MOD-06,Router/Module,vitals (Vitals & Biomarkers),CLN-002;CLN-004,HZ-014,F-015;F-026,E-012,N/A,N/A,FAIL,Adult-only bounds reject pediatric weight & BG <30 mg/dL
+MOD-07,Router/Module,pregnancy (Female-gated Maternity),CLN-004;SEC-016,HZ-012,F-009;F-026,E-005;E-012,N/A,N/A,PARTIAL,Female 403 gate passes; triage rules lack OB-GYN sign-off
+MOD-08,Router/Module,newborn_screening (NBS Ecosystem),CLN-003;CLN-004;PRV-004;SEC-015,HZ-013,F-019;F-020;F-026;F-028,E-005;E-012,N/A,N/A,PARTIAL,/providers unauth; no external escalation timer; no parental consent gate
+MOD-09,Router/Module,extended_features (Taxonomy Childcare Services Prefs),PRV-004;SEC-014,HZ-019,F-020,E-005;E-008,N/A,N/A,PARTIAL,Public catalogs ETag cached; childcare lacks parental consent gate
+MOD-10,Router/Module,medical_systems (8-System Directory),SEC-014,HZ-018,None,E-005;E-008,N/A,N/A,PASS,Read-only public catalog with ETag/304
+MOD-11,Router/Module,doctors_appointments (Doctors Slots Booking),CLN-006;SEC-014,HZ-017,None,E-005;E-012,N/A,N/A,PARTIAL,Booking works locally; NMC/SMC credential check unverified
+MOD-12,Router/Module,telehealth_chat (Video RTC & Chat),CLN-006;SEC-016,HZ-017,F-009,E-008;E-012,N/A,N/A,PARTIAL,Video SFU unconfigured; chat path omitted from _redact_path
+MOD-13,Router/Module,medmini (KB Chat & TTS),SEC-015;PRV-003;SEC-018,HZ-018,F-007;F-010;F-014;F-026,E-005;E-012,N/A,N/A,FAIL,/chat unthrottled; raw text to Gemini/TTS; plaintext disk MP3; unofficial edge-tts
+MOD-14,Router/Module,hospitals (Verified Hospitals Beds Equipment),SEC-014,HZ-006,None,E-005,N/A,N/A,PASS,Admin-scoped writes; public read
+MOD-15,Router/Module,maps (Google Maps Proxy),SEC-015,HZ-006,F-010,E-012,N/A,N/A,FAIL,/place-photo unauthenticated with follow_redirects=True
+MOD-16,Router/Module,emergency (Legacy SOS & QR),SEC-006;SEC-019,HZ-006;HZ-007,F-001;F-005;F-011,E-012,N/A,N/A,FAIL,emergencyQrToken exposed; cancel leaves assignment active; accept hospital_id None
+MOD-17,Router/Module,ambulances (Fleet & Telemetry),SEC-019,HZ-006,F-005,E-005,N/A,N/A,PARTIAL,Pass 3 locks & terminal guards pass in SQLite; PG concurrency pending
+MOD-18,Router/Module,lifeline (Pass 1-3 Coordination & Ops),SEC-008;SEC-020;CLN-001;OPS-001;OPS-002;OPS-003,HZ-001;HZ-002;HZ-003;HZ-004;HZ-005;HZ-006;HZ-007;HZ-008;HZ-009;HZ-010,F-003;F-018;F-022;F-023;F-024,E-004;E-005;E-006;E-007;E-009,N/A,N/A,PARTIAL,Strong local pass; donor rule mismatch (F-003) & blank bridge host allowlist (F-018)
+MOD-19,Router/Module,websocket/routes (4 WS Channels),SEC-007,HZ-006,F-002,E-012,N/A,N/A,FAIL,ws_ambulance_telemetry omits active-trip filter
+MOD-20,Workspace,provider-app/ (HealthMate Pro),OPS-005,None,F-013,E-002,N/A,N/A,FAIL,Empty shell with README claiming live multi-role app
+MOD-21,Frontend Client,frontend/ (Expo RN + AsyncStorage + apiClient),SEC-005;SEC-013;SEC-014;SUP-001,HZ-019,F-008;F-014,E-008;E-011;E-013,BLOCKED,BLOCKED,PARTIAL,76/76 pure unit tests pass; AsyncStorage plaintext; app.json identity gap
+LF01,Lifeline Surface,Hub and radar,OPS-001;PRV-006,HZ-001,F-022,E-005;E-008,BLOCKED,BLOCKED,PASS,Signed-out transport reachable; radar omits ward/owner; rare-group re-ID noted
+LF02,Lifeline Surface,Blood/SDP request,SEC-008;SEC-010;PRV-006,HZ-002,F-023,E-005,BLOCKED,BLOCKED,PASS,PENDING separate from broadcast; EXIF not stripped
+LF03,Lifeline Surface,Tracker and bank transfers,SEC-020,HZ-003,None,E-005,BLOCKED,BLOCKED,PASS,Distinct counts in UI/API; PG concurrent final-unit test pending
+LF04,Lifeline Surface,Donor onboarding,CLN-001;SEC-013,HZ-004,F-003;F-008,E-015,BLOCKED,BLOCKED,FAIL,90d/45kg coded defaults mismatch India Sch F XII-B rules
+LF05,Lifeline Surface,Alert and check-in,SEC-020;OPS-001,HZ-005,None,E-005;E-006,BLOCKED,BLOCKED,PASS,Accept != check-in != donation; 1-use QR verified locally
+LF06,Lifeline Surface,Ambulance and ETA,SEC-019;OPS-002,HZ-006,F-005;F-018,E-005;E-007,BLOCKED,BLOCKED,PARTIAL,Guest transport works; cancel bug F-005 & blank bridge allowlist F-018
+LF07,Lifeline Surface,Medical ID,SEC-006;PRV-001;PRV-002,HZ-007,F-001;F-006;F-016,E-005;E-012,BLOCKED,BLOCKED,PARTIAL,Lifeline card scopes consent; legacy SOS leaks token F-001; ORM default True F-006
+LF08,Lifeline Surface,Urgent stock search,CLN-005,HZ-008,None,E-005,BLOCKED,BLOCKED,PASS,Stale/expired/blocked hidden; hold disclaimer honest
+LF09,Lifeline Surface,Hospital blood desk,SEC-008;OPS-003,HZ-009,F-022,E-005,BLOCKED,BLOCKED,PASS,Site-scoped + instant revoke; maker/checker SOP absent
+LF10,Lifeline Surface,Pharmacy stock desk,SEC-020,HZ-010,None,E-005,BLOCKED,BLOCKED,PASS,Version lock 409 & quarantine verified in SQLite; PG concurrency pending
+P3-01,Pass 3 Check,Guest transport & retry idempotency,SEC-020,HZ-006,None,E-005,N/A,N/A,PASS,Duplicate receipt returns 1 AmbulanceAssignment
+P3-02,Pass 3 Check,Family permission grant & revoke,SEC-010,HZ-002,F-017,E-005,N/A,N/A,PASS,Permitted works; revoked 403
+P3-03,Pass 3 Check,Wrong-site bank desk isolation,SEC-008,HZ-009,None,E-005,N/A,N/A,PASS,desk_b rejected 403 on bank_a case
+P3-04,Pass 3 Check,Blood proof ownership privacy,SEC-008,HZ-002,None,E-005,N/A,N/A,PASS,Non-owner rejected 403 on /cases/{id}/proof
+P3-05,Pass 3 Check,Donor accept QR scan donated & staff revoke,SEC-008;SEC-020,HZ-005,None,E-005,N/A,N/A,PASS,Revoked lifeline_staff returns 403 mid-session
+P3-06,Pass 3 Check,Pharmacy hold release ownership,SEC-008,HZ-008,None,E-005,N/A,N/A,PASS,Unrelated user rejected 403
+P3-07,Pass 3 Check,Pharmacy optimistic version lock,SEC-020,HZ-010,None,E-005,N/A,N/A,PASS,Stale version returns 409
+P3-08,Pass 3 Check,Medical ID QR role gating,SEC-006,HZ-007,F-001,E-005,N/A,N/A,PASS,DOCTOR & crew allowed; PATIENT 403 (note legacy SOS F-001 separate)
+P3-09,Pass 3 Check,Minimal ops health probe,OPS-003,None,None,E-005,N/A,N/A,PASS,4 non-PHI keys + no-store
+P3-10,Pass 3 Check,Admin-only ops metrics & leak check,OPS-003;PRV-006,HZ-001,F-022,E-005,N/A,N/A,PASS,Admin-only aggregate + no-store + zero IDs (low-count k-anon gap F-022)
+D01,Device QA,Fresh install donor opt-in & GPS deny,SUP-001;SEC-013,HZ-004,F-008,E-014,BLOCKED,BLOCKED,NOT RUN,Needs signed native builds & physical devices
+D02,Device QA,Push permission token registration & rotation,SUP-001;OPS-001,HZ-005,None,E-014,BLOCKED,BLOCKED,NOT RUN,Needs EAS projectId + APNs/FCM keys
+D03,Device QA,Foreground Lifeline push vs Incoming poll,OPS-001,HZ-005,None,E-008;E-014,BLOCKED,BLOCKED,PARTIAL,JS deduper unit-tested; native OS pending
+D04,Device QA,Background tap Lifeline push routing,OPS-001,HZ-005,None,E-008;E-014,BLOCKED,BLOCKED,PARTIAL,JS allowlist unit-tested; native OS pending
+D05,Device QA,Cold-start killed-app Lifeline push tap,OPS-001,HZ-005,None,E-014,BLOCKED,BLOCKED,NOT RUN,Native only
+D06,Device QA,Coexistence with MedicineReminderController,OPS-001,HZ-011,None,E-008;E-014,BLOCKED,BLOCKED,PARTIAL,JS coexistence unit-tested; native channels pending
+D07,Device QA,Logout & account switch token/state cleanup,SEC-005,HZ-007,F-008,E-012;E-014,BLOCKED,BLOCKED,FAIL,Server logout omits donor push token clear; AsyncStorage persists
+D08,Device QA,Camera QR scan check-in & Medical ID,SEC-020,HZ-005,None,E-014,BLOCKED,BLOCKED,NOT RUN,Physical camera required
+D09,Device QA,Offline retry nonce guest transport & blood req,SEC-020,HZ-006,None,E-014,BLOCKED,BLOCKED,NOT RUN,Airplane mode/cellular handoff required
+D10,Device QA,Large Text + Dark Mode on <=390px phone,SUP-001,HZ-019,None,E-014,BLOCKED,BLOCKED,PARTIAL,Web viewport QA passed in Pass 2; native pending
+D11,Device QA,Crew background GPS Wi-Fi to cellular handoff,OPS-003,HZ-006,None,E-014,BLOCKED,BLOCKED,NOT RUN,Physical field test required
+D12,Device QA,TalkBack & VoiceOver keyboard/SR traversal,SUP-001,HZ-019,None,E-014,BLOCKED,BLOCKED,NOT RUN,Physical screen-reader test required
