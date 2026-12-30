@@ -1,3 +1,4 @@
+import { FocusBanner, focusedRows } from '../components/medmini/VoiceTools';
 import { useGuideHighlight } from '../hooks/useGuidedSections';
 import React, { useMemo, useState } from 'react';
 import {
@@ -75,7 +76,8 @@ const useGetNotificationVisual = createThemedStyles(({ COLORS }) => function get
   }
 });
 
-export default function NotificationsScreen({ navigation }) {
+export default function NotificationsScreen({ navigation, route }) {
+  const focusId = route?.params?.focusId;
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const getNotificationVisual = useGetNotificationVisual();
   const styles = useStyles();
@@ -215,7 +217,8 @@ export default function NotificationsScreen({ navigation }) {
         </View>
 
         <FlatList
-          data={filtered}
+          ListHeaderComponent={<FocusBanner id={focusId} navigation={navigation} rows={notifications}/>}
+          data={focusedRows(focusId ? notifications : filtered,focusId)}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}

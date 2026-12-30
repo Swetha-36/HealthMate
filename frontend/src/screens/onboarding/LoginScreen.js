@@ -83,15 +83,16 @@ export default function LoginScreen({ navigation }) {
   }, [remoteConfigured]);
 
   const navigateForRole = (role) => {
-    const routes = {
-      patient: 'MainTabs',
-      doctor: 'DoctorDashboard',
-      hospital_admin: 'HospitalDashboard',
-      ambulance_staff: 'AmbulanceDashboard',
-    };
+    if (role && role !== 'patient') {
+      setErrors({
+        submit:
+          'Patient sign-in accepts patient accounts only. Use Staff Portal for doctor, hospital, or ambulance accounts.',
+      });
+      return;
+    }
     navigation.reset({
       index: 0,
-      routes: [{ name: routes[role] || 'MainTabs' }],
+      routes: [{ name: 'MainTabs' }],
     });
   };
 
@@ -167,7 +168,12 @@ export default function LoginScreen({ navigation }) {
         });
       }
     } catch (err) {
-      if (err?.isNetworkError || err?.statusCode === 404) {
+      if (err?.statusCode === 403) {
+        setErrors({
+          submit:
+            'Demo login is only available from localhost. Create or sign in with a patient account on the connected server, or start Expo in LOCAL mode for offline demo.',
+        });
+      } else if (err?.isNetworkError || err?.statusCode === 404) {
         setServerState('offline');
         try {
           await enterOfflineDemo();

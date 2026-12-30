@@ -1,6 +1,7 @@
 """HealthMate Python FastAPI entrypoint."""
 import hashlib
 import logging
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -28,6 +29,7 @@ from app.routers import (
     extended_features,
     home_care,
     hospitals,
+    lifeline,
     maps,
     medical_systems,
     medmini,
@@ -42,6 +44,16 @@ from app.websocket.routes import router as ws_router
 
 settings = get_settings()
 logger = logging.getLogger("healthmate.api")
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+_DYNAMIC_SEGMENT_RE = re.compile(
+    r"/(lifeline/(?:cases|holds|beds|bridge/(?:donor|requester|pharmacy))|emergency|emergency-requests|ambulances(?:/assignments)?|medical-documents|appointments|patients|family|notifications)/([^/]+)"
+)
+
+
+def _redact_path(path: str) -> str:
+    return _DYNAMIC_SEGMENT_RE.sub(r"/\1/:id", path)
 
 
 @asynccontextmanager
@@ -81,7 +93,7 @@ async def pregnancy_female_gate_handler(_request: Request, exc: pregnancy.Female
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, _exc: Exception):
     req_id = getattr(request.state, "request_id", None) or secrets.token_hex(6)
-    logger.error("Unhandled server exception request_id=%s path=%s", req_id, request.url.path)
+    logger.error("Unhandled server exception request_id=%s path=%s", req_id, _redact_path(request.url.path))
     return JSONResponse(
         status_code=500,
         content={"detail": "An internal server error occurred.", "requestId": req_id},
@@ -162,7 +174,7 @@ async def request_context_middleware(request: Request, call_next):
             }
             not_modified = Response(status_code=304, headers=not_modified_headers)
             _apply_common_headers(not_modified, request_id)
-            logger.info("%s %s status=304 ms=%s req_id=%s", request.method, request.url.path, elapsed_ms, request_id)
+            logger.info("%s %s status=304 ms=%s req_id=%s", request.method, _redact_path(request.url.path), elapsed_ms, request_id)
             return not_modified
 
         cached_response = Response(
@@ -172,13 +184,13 @@ async def request_context_middleware(request: Request, call_next):
             media_type=response.media_type,
         )
         _apply_common_headers(cached_response, request_id)
-        logger.info("%s %s status=%s ms=%s req_id=%s", request.method, request.url.path, cached_response.status_code, elapsed_ms, request_id)
+        logger.info("%s %s status=%s ms=%s req_id=%s", request.method, _redact_path(request.url.path), cached_response.status_code, elapsed_ms, request_id)
         return cached_response
 
     response.headers["Cache-Control"] = "no-store"
     _apply_common_headers(response, request_id)
-    # Never log headers, request bodies, tokens, or PHI fields
-    logger.info("%s %s status=%s ms=%s req_id=%s", request.method, request.url.path, response.status_code, elapsed_ms, request_id)
+    # Never log headers, request bodies, tokens, path identifiers, or PHI fields
+    logger.info("%s %s status=%s ms=%s req_id=%s", request.method, _redact_path(request.url.path), response.status_code, elapsed_ms, request_id)
     return response
 
 
@@ -214,6 +226,7 @@ def health_check(db: Session = Depends(get_db)):
 
 
 for r in (
+    lifeline.router,
     extended_features.router,
     auth_patients.router,
     patient_family.router,

@@ -1,11 +1,8 @@
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import React from 'react';
-import { useIsFocused } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useAppTheme } from '../constants/theme';
-import { isMedminiEnabled } from '../constants/featureFlags';
 import BottomNavigation from '../components/common/BottomNavigation';
-import MedminiLauncher from '../components/medmini/MedminiLauncher';
 import HomeScreen from '../screens/HomeScreen';
 import MedicinesScreen from '../screens/MedicinesScreen';
 import HealthRecordsScreen from '../screens/HealthRecordsScreen';
@@ -17,12 +14,10 @@ const Tab = createBottomTabNavigator();
 export default function TabNavigator() {
   const { COLORS } = useAppTheme();
   const reduceMotion = useReducedMotion();
-  const focused = useIsFocused();
-  const medminiEnabled = isMedminiEnabled() && focused;
   return (
     <Tab.Navigator
       tabBar={(props) => (
-        <BottomNavigation {...props} assistant={medminiEnabled ? <MedminiLauncher /> : null} />
+        <BottomNavigation {...props} />
       )}
       screenOptions={{
         headerShown: false,

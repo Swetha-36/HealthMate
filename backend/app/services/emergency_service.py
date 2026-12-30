@@ -4,7 +4,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
 from app.core.dependencies import AuthPrincipal
@@ -30,9 +30,11 @@ def find_candidate_emergency_hospitals(
     latitude: float,
     longitude: float,
     exclude_hospital_ids: Optional[set[str]] = None,
+    require_bed: bool = True,
 ) -> List[tuple[Hospital, float]]:
     excluded = exclude_hospital_ids or set()
-    query = db.query(Hospital).filter(
+    query = db.query(Hospital).options(selectinload(Hospital.beds)).filter(
+        Hospital.deleted_at.is_(None),
         Hospital.is_open.is_(True),
         Hospital.emergency_available.is_(True),
     )
@@ -52,7 +54,7 @@ def find_candidate_emergency_hospitals(
             except Exception:
                 pass
         avail_beds = sum(b.available_beds for b in (hosp.beds or []))
-        if avail_beds <= 0:
+        if require_bed and avail_beds <= 0:
             continue
         dist = haversine_km(latitude, longitude, hosp.latitude, hosp.longitude) or 0.0
         candidates.append((hosp, dist))
@@ -65,11 +67,13 @@ def create_emergency_sos(
     db: Session,
     user: AuthPrincipal,
     payload: EmergencyTriggerRequest,
+    commit: bool = True,
+    transport_only: bool = False,
 ) -> EmergencyRequest:
     patient_id = user.linked_patient_id or user.sub
     patient_name = (payload.patientName or user.full_name or "Patient").strip()
 
-    candidates = find_candidate_emergency_hospitals(db, payload.latitude, payload.longitude)
+    candidates = find_candidate_emergency_hospitals(db, payload.latitude, payload.longitude, require_bed=not transport_only)
     chosen_hosp: Optional[Hospital] = None
     chosen_dist: Optional[float] = None
 
@@ -186,8 +190,9 @@ def create_emergency_sos(
             {"latitude": payload.latitude, "longitude": payload.longitude},
         )
 
-    db.commit()
-    db.refresh(sos)
+    if commit:
+        db.commit()
+        db.refresh(sos)
     return sos
 
 

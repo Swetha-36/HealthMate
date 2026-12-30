@@ -106,6 +106,8 @@ export const profileService = {
           includeAllergiesAndConditions: next.includeAllergiesAndConditions,
           includeEmergencyContact: next.includeEmergencyContact,
           includeInstructions: next.includeInstructions,
+          includeBloodGroup: patch.includeBloodGroup,
+          medicineIds: patch.medicineIds,
           rotateToken: Boolean(patch?.rotateToken),
         }),
       });
@@ -169,6 +171,7 @@ export const profileService = {
       const remoteSession = await authSessionService.loginWithBackend({
         email: normalizedEmail,
         password: trimmedPass,
+        expectedRole: 'PATIENT',
       });
       const session = {
         signedIn: true,
@@ -198,8 +201,14 @@ export const profileService = {
       isDemo: isDemoMatch,
       email: normalizedEmail,
       rememberMe,
+      role: 'patient',
+      userId: 'patient_primary',
       signedInAt: new Date().toISOString(),
     };
+    await authSessionService.setPatientSession({
+      userId: 'patient_primary',
+      displayName: isDemoMatch ? DEMO_CREDENTIALS.patientName : normalizedEmail,
+    });
     await storageService.setItem(STORAGE_KEYS.SESSION, session);
     return session;
   },
@@ -225,8 +234,14 @@ export const profileService = {
       isDemo: true,
       email: DEMO_CREDENTIALS.email,
       rememberMe,
+      role: 'patient',
+      userId: 'patient_primary',
       signedInAt: new Date().toISOString(),
     };
+    await authSessionService.setPatientSession({
+      userId: 'patient_primary',
+      displayName: DEMO_CREDENTIALS.patientName,
+    });
     await storageService.setItem(STORAGE_KEYS.SESSION, session);
     return session;
   },
@@ -234,6 +249,8 @@ export const profileService = {
   async signOut() {
     if (isRemoteEnabled()) {
       await authSessionService.logoutFromBackend();
+    } else {
+      await storageService.removeItem(STORAGE_KEYS.AUTH_SESSION);
     }
     const next = {
       signedIn: false,

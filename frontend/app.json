@@ -23,6 +23,12 @@
     },
     "plugins": [
       "expo-sharing",
+      "expo-secure-store",
+      ["expo-speech-recognition", {
+        "microphonePermission": "Use the microphone when you choose to speak to Medmini.",
+        "speechRecognitionPermission": "Recognize spoken commands to open HealthMate screens."
+      }],
+      ["expo-camera", {"cameraPermission": "Scan authorized HealthMate emergency and donor codes.", "recordAudioAndroid": false}],
       [
         "expo-notifications",
         {

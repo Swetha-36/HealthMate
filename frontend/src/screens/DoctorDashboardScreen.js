@@ -1,3 +1,4 @@
+import { prioritize, WorkspaceVoice } from '../components/medmini/VoiceTools';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -82,6 +83,7 @@ export default function DoctorDashboardScreen({ navigation }) {
   const [doctorOpdQueue, setDoctorOpdQueue] = useState(null);
   const [advancingQueue, setAdvancingQueue] = useState(false);
   const [authError, setAuthError] = useState(null);
+  const [focusId,setFocusId] = useState(null);
 
   const availableDoctors = React.useMemo(() => {
     const base = Array.isArray(doctors) ? doctors : [];
@@ -340,6 +342,11 @@ export default function DoctorDashboardScreen({ navigation }) {
       />
 
       <View style={[styles.container, isWide && styles.containerWide]}>
+        <WorkspaceVoice enabled={!authError && !loading && !!selectedDoctorId && authSession?.doctorId===selectedDoctorId}
+          navigation={navigation} scope="doctor" rows={[...doctorAppointments,...nbsAlerts.map(r=>({...r,workspaceTab:'nbsAlerts'}))]}
+          onTab={tab=>{setFocusId(null);setActiveTab(tab);}}
+          onPick={row=>{setActiveTab(row.workspaceTab || (row.status==='Upcoming'?'upcoming':'history'));setFocusId(row.id);}}
+          hint="Upcoming appointments, availability, patient name"/>
         {/* Clinician Role Selector & Auth Status */}
         <View style={styles.clinicianBar}>
           <View style={styles.authHeader}>
@@ -448,7 +455,7 @@ export default function DoctorDashboardScreen({ navigation }) {
           </View>
         ) : activeTab === 'nbsAlerts' ? (
           <FlatList
-            data={nbsAlerts}
+            data={prioritize(nbsAlerts,focusId)}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.listContent}
             renderItem={({ item }) => {
@@ -473,7 +480,7 @@ export default function DoctorDashboardScreen({ navigation }) {
                       ) : (
                         <Baby size={16} color={COLORS.primary} />
                       )}
-                      <Text style={TYPOGRAPHY.h3}>{item.babyName}</Text>
+                      <Text style={TYPOGRAPHY.h3}>{focusId===item.id?'Medmini · ':''}{item.babyName}</Text>
                     </View>
                     <StatusBadge label={item.status} tone={badgeTone} showDot />
                   </View>
@@ -651,13 +658,14 @@ export default function DoctorDashboardScreen({ navigation }) {
           </ScrollView>
         ) : (
           <FlatList
-            data={filteredAppointments}
+            data={prioritize(filteredAppointments,focusId)}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.listContent}
             renderItem={({ item }) => {
               const isVideo = item.consultationType === 'Video';
               return (
                 <View style={styles.apptCard}>
+                  {focusId===item.id && <Text>Medmini · Selected</Text>}
                   <View style={styles.apptTop}>
                     <View style={styles.patientRow}>
                       <UserCheck size={16} color={COLORS.primary} />

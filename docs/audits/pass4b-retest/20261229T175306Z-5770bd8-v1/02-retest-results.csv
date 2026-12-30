@@ -1,0 +1,30 @@
+finding_id,pass4_severity,pass4_priority,candidate_status,independent_verdict,reproduction_evidence,observed_current_state,correction_ticket
+CT-000,High,P0 Immediate,MISSING,FAIL_MISSING_CANDIDATE,R-001,No docs/audits/pass4b/ implementation run or 06-candidate-manifest.sha256 exists; tree matches Pass 4 manifest byte-for-byte,CT-000
+F-001,High,P0 Immediate,UNCHANGED,OPEN_REPRODUCED,R-004,HOSPITAL_ADMIN GET /api/v1/emergency/sos1 returned HTTP 200 with emergencyQrToken exposed (True),CT-001
+F-002,High,P0 Immediate,UNCHANGED,OPEN_REPRODUCED,R-004,WS /ws/ambulances/a1 allowed cancelled-SOS patient and emitted snapshot (got_snapshot=True closed=False),CT-002
+F-003,High,P0 Immediate,UNCHANGED,OPEN_STATIC_CONFIRMED,R-005,lifeline.py:381 still defaults 90d flat & Blood.js:948 still uses 45kg flat (diverges from 120d female WB / 50kg SDP),CT-003
+F-004,High,P0 Immediate,UNCHANGED,OPEN_REPRODUCED,R-004,PATIENT POST /api/v1/pharmacy/orders/ord1/advance-status returned HTTP 200; diagnostics/OPD routers unchanged,CT-004
+F-005,High,P0 Immediate,UNCHANGED,OPEN_REPRODUCED,R-004,Cancelling sos1 returned 200 with amb=Available and AmbulanceAssignment=Assigned (blocks subsequent accept),CT-005
+F-006,High,P1 Pre-Pilot,UNCHANGED,OPEN_REPRODUCED,R-004,Patient(id='p_orm') ORM default qr_consent_granted=True confirmed in isolated SQLite,CT-006
+F-007,High,P1 Pre-Pilot,UNCHANGED,OPEN_STATIC_CONFIRMED,R-005,medmini_kb_service.py forwards raw query/contextSummary to Gemini; medmini_tts_service.py writes plaintext .cache/medmini_tts/*.mp3,CT-007
+F-008,High,P1 Pre-Pilot,UNCHANGED,OPEN_STATIC_CONFIRMED,R-005,storageService.js persists plaintext AsyncStorage PHI; auth_patients.py:203 logout revokes jti only (push token retained),CT-008
+F-009,Moderate,P1 Pre-Pilot,UNCHANGED,OPEN_REPRODUCED,R-004,_redact_path('/api/v1/newborn-screening/profiles/nb_secret123/results') returned unchanged (redacted=False),CT-009
+F-010,High,P1 Pre-Pilot,UNCHANGED,OPEN_REPRODUCED,R-004,Unauthenticated GET /api/v1/maps/place-photo returned 503 (missing key) instead of 401; medmini /chat lacks @limiter.limit,CT-010
+F-011,Moderate,P1 Pre-Pilot,UNCHANGED,OPEN_STATIC_CONFIRMED,R-005,emergency.py accept/reject/readiness unchanged (allows amb.hospital_id None; lacks locks/terminal 409 guards),CT-011
+F-012,Moderate,P1 Pre-Pilot,UNCHANGED,OPEN_STATIC_CONFIRMED,R-005,auth_patients.py:213 creates PasswordResetToken without invoking SMTP delivery,CT-012
+F-013,Moderate,P2 Pre-Staging,UNCHANGED,OPEN_STATIC_CONFIRMED,R-005,provider-app/src subfolders remain empty; README still claims live multi-role app,CT-013
+F-014,High,P1 Pre-Production,UNCHANGED,OPEN_STATIC_CONFIRMED,R-002;R-005,backend/requirements.txt uses loose >= pins without lockfile/SBOM; edge-tts still listed; expo-constants transitive,CT-014
+F-015,High,P1 Pre-Pilot,UNCHANGED,OPEN_REPRODUCED,R-004,validate_vital_bounds rejected GLUCOSE=22 mg/dL (True) and WEIGHT=8 kg (True),CT-015
+F-016,Moderate,P1 Pre-Pilot,UNCHANGED,OPEN_STATIC_CONFIRMED,R-005,auth_patients.py:398 unchanged (shrinking medicineIds alone does not clear emergency_qr_token),CT-016
+F-017,Moderate,P1 Pre-Pilot,UNCHANGED,OPEN_STATIC_CONFIRMED,R-005,patient_family.py:665/810 unchanged (disk file kept on soft-delete; orphan dependent Patient rows remain),CT-017
+F-018,Moderate,P1 Pre-Providers,UNCHANGED,OPEN_REPRODUCED,R-004,is_bridge_url_valid('https://unlisted-host.example/call') returned True when LIFELINE_BRIDGE_ALLOWED_HOSTS is blank,CT-018
+F-019,Low,P2 Pre-Pilot,UNCHANGED,OPEN_STATIC_CONFIRMED,R-005,GET /newborn-screening/providers remains unauthenticated (no-store applied),CT-019
+F-020,High,P1 Pre-Pilot,UNCHANGED,BLOCKED_EXTERNAL_OR_OWNER,R-005,No parental-consent/age-gate workflow implemented; requires legal design before pediatric launch,CT-020
+F-021,High,P1 Pre-Pilot,UNCHANGED,OPEN_STATIC_CONFIRMED,R-005,No versioned notice export erasure-review nomination or grievance workflow implemented,CT-021
+F-022,Moderate,P2 Pre-Staging,UNCHANGED,OPEN_STATIC_CONFIRMED,R-005,lifeline_ops.py returns global point-in-time counts without site scope small-count suppression or windowed rates,CT-022
+F-023,Low,P2 Pre-Pilot,UNCHANGED,OPEN_STATIC_CONFIRMED,R-005,lifeline.py proof_data stores base64 JPEG/PNG without EXIF stripping,CT-023
+F-024,High,P1 Pre-Pilot,UNCHANGED,BLOCKED_EXTERNAL_OR_OWNER,R-005,No retention purge jobs or PG encrypted backup/restore evidence; requires DPO retention approval + PG staging,CT-024
+F-025,High,P1 Pre-Pilot,UNCHANGED,BLOCKED_EXTERNAL_OR_OWNER,R-005,No CERT-In PoC 6h playbook 180d India log store or NTP sync evidence,CT-025
+F-026,High,P1 Pre-Pilot,UNCHANGED,BLOCKED_EXTERNAL_OR_OWNER,R-005,No CDSCO MDR-2017 SaMD or Telemedicine 2020 AI counsel opinion on NBS/vitals/pregnancy/MedMini,CT-026
+F-027,Moderate,P2 Pre-Staging,UNCHANGED,OPEN_STATIC_CONFIRMED,R-005,backend/Dockerfile still runs root without --no-access-log; docker-compose.yml omits lifeline-worker,CT-027
+F-028,High,P1 Pre-Pilot,UNCHANGED,BLOCKED_EXTERNAL_OR_OWNER,R-005,newborn_screening_service.py creates DB Notification only (no SLA timer/external alert/backup neonatology escalation),CT-028

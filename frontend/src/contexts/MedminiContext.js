@@ -1,3 +1,11 @@
+import { useAppData } from '../hooks/useAppData';
+import { patientIntent, ordinal } from '../services/medminiIntent';
+import { newbornScreeningService } from '../features/newbornScreening/newbornScreeningService';
+import { life } from '../features/lifeline/service';
+import { isActiveOrder } from '../features/pharmacy/pharmacyService';
+import { isActiveCareBooking } from '../features/homeCare/homeCareService';
+import { isFemaleGender } from '../utils/pregnancyEngine';
+import { navigateMedmini, navigationScreens } from '../services/medminiNavigation';
 import { guides, patientTabs } from '../services/medminiGuides';
 import { SPOTLIGHT_TOURS } from '../components/medmini/SpotlightRegistry';
 import React, {
@@ -45,12 +53,17 @@ function makeMessageId(prefix = 'msg') {
  * }} props
  */
 export function MedminiProvider({ children, readOnlyData, navigation, screen }) {
-  const patientScreenActive = Object.hasOwn(guides, screen);
+  const data = useAppData();
+  const [choices,setChoices] = useState([]);
+  const [voiceOverride,setVoiceOverride] = useState('');
+  const patientScreenActive = (Object.hasOwn(guides, screen) || navigationScreens.has(screen)) &&
+    [readOnlyData?.session?.role, readOnlyData?.authSession?.role].every(role => !role || role.toLowerCase() === 'patient');
   const [guide, setGuide] = useState(null);
   const endGuide = useCallback(() => setGuide(null), []);
   const [previousScreen, setPreviousScreen] = useState(screen);
   if (previousScreen !== screen) {
     setPreviousScreen(screen);
+    setChoices([]);
     if (guide && guide.route !== screen) setGuide(null);
   }
 
@@ -93,6 +106,7 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
   const ttsSupported = useMemo(() => isTextToSpeechSupported(), []);
 
   const stopAllAudioAndWork = useCallback(() => {
+    setChoices([]);
     requestEpochRef.current += 1;
     if (pendingTimerRef.current) {
       pendingTimerRef.current();
@@ -183,6 +197,7 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
   }, [stopAllAudioAndWork]);
 
   const { speechLang } = useLanguage();
+  const voiceLanguage = voiceOverride || speechLang || 'en-IN';
   const speakIfEnabled = useCallback(
     (text) => {
       if (!readAloudRef.current || !ttsSupported || !text) return;
@@ -327,6 +342,68 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
     );
   }, [busy]);
 
+  const openDestination = useCallback((input, selected) => {
+    const epoch = ++requestEpochRef.current;
+    const current = () => epoch === requestEpochRef.current && snapshot.authorized &&
+      patientScreenActive && !hasBlockingOverlay && navigation?.getCurrentRoute?.()?.name === screen;
+    if (!current()) return false;
+    const position = ordinal(input);
+    if (choices.length && position >= 0 && !selected) {
+      selected = choices[position];
+      if (!selected) { setIsListening(false); setPose(MEDMINI_STATES.IDLE); setDraft(''); setFeedback('Choose a listed number.'); return true; }
+    }
+    const text = selected?.input || input;
+    const scoped = {...data, members:data.familySnapshot?.members};
+    const out = patientIntent(text, scoped);
+    if (!out) {setChoices([]);return false;}
+    setChoices([]);
+    setDraft('');
+    setIsListening(false);
+    setPose(MEDMINI_STATES.IDLE);
+    const present = (results,rows) => {
+      if (!current()) return;
+      const matches = selected ? results.filter(r=>r.key===selected.key && r.id===selected.id) : results;
+      if (!matches.length) { setFeedback('No matching record available in this profile.'); return; }
+      if (matches.length>1) {
+        setChoices(matches.map(m=>({...m,input:text})));
+        setFeedback('Tap a match or say its number.');
+        return;
+      }
+      const target = {...matches[0]};
+      if (target.route === 'PregnancyCareHub' && !isFemaleGender(readOnlyData?.profile?.gender)) {
+        setFeedback('Pregnancy care is unavailable for this profile.');
+        return;
+      }
+      const row = rows[target.key]?.find(r=>r.id===target.id);
+      if (target.key==='pharmacyOrders') target.params.initialTab=isActiveOrder(row)?'active':'history';
+      if (target.key==='homeCareBookings') target.params.initialTab=isActiveCareBooking(row)?'live':'past';
+      if (target.key==='diagnosticBookings') target.params.initialTab='track';
+      if (!navigateMedmini(navigation,target,patientTabs)) {setFeedback('Destination unavailable.');return;}
+      Keyboard.dismiss();
+      setGuide(null);
+      setSpotlightTour(null);
+      closeChat();
+    };
+    if (out.load==='board') {
+      setFeedback('Checking workspace access…');
+      life('board').then(board=>{
+        if(!current())return;
+        if(!board?.[out.grant]){setFeedback('Workspace unavailable for this account.');return;}
+        navigation.navigate(out.grant==='desk'?'BloodDesk':'StockPortal');
+        closeChat();
+      }).catch(()=>{if(current())setFeedback('Could not verify workspace access.');});
+    } else if (out.load) {
+      setFeedback('Looking up available records…');
+      const lookup = out.load==='babies' ? newbornScreeningService.listProfiles()
+        : life('board').then(board=>(board.cases||[]).filter(c=>!c.external));
+      lookup.then(items=>{
+        const rows={...scoped,[out.load]:items};
+        present(patientIntent(text,rows),rows);
+      }).catch(()=>{if(current())setFeedback('Could not load records. Please try again.');});
+    } else present(out,scoped);
+    return true;
+  }, [choices, data, closeChat, hasBlockingOverlay, navigation, patientScreenActive, readOnlyData?.profile?.gender, screen, snapshot.authorized]);
+
   const sendMessage = useCallback(
     async (rawText) => {
       const cleaned = String(rawText || '').trim();
@@ -334,6 +411,7 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
         return;
       }
 
+      if (openDestination(cleaned)) return;
       stopSpokenReply();
       setFeedback('');
       setDisclosureVisible(false);
@@ -431,7 +509,7 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
         );
       }
     },
-    [busy, screen, isListening, snapshot, speakIfEnabled, ttsSupported],
+    [busy, screen, isListening, snapshot, speakIfEnabled, ttsSupported, openDestination],
   );
 
   const retryMessage = useCallback(
@@ -509,26 +587,37 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
     if (latest?.text) speakIfEnabled(latest.text);
   }, [busy, disclosureVisible, isListening, messages, speakIfEnabled, ttsSupported]);
 
+  // Resolve against the latest authorized rows even if a refresh finished mid-speech.
+  const destinationRef = useRef(openDestination);
+  useEffect(()=>{ destinationRef.current = openDestination; }, [openDestination]);
+
   const beginDictation = useCallback(async () => {
     if (busy || isListening) return;
     setDisclosureVisible(false);
     stopSpokenReply();
+    const epoch = ++requestEpochRef.current;
     preDictationDraftRef.current = draft;
 
+    setIsListening(true);
     const sessionCtrl = await startVoiceDictation({
       initialDraft: draft,
-      language: speechLang || 'en-IN',
+      language: voiceLanguage,
+      isCurrent: () => epoch === requestEpochRef.current,
       onStart: () => {
+        if (epoch !== requestEpochRef.current) return;
         setIsListening(true);
         setPose(MEDMINI_STATES.LISTENING);
         setStatusNote(null);
         setFeedback('Listening… Tap Microphone to stop or Cancel.');
       },
       onInterimText: (combined) => {
+        if (epoch !== requestEpochRef.current) return;
         setDraft(combined);
       },
-      onComplete: ({ cancelled, finalText, feedback: completionMsg }) => {
+      onComplete: ({ cancelled, finalText, confirmed, feedback: completionMsg }) => {
+        if (epoch !== requestEpochRef.current) return;
         dictationRef.current = null;
+        if (confirmed && !cancelled && !draft.trim() && destinationRef.current(finalText)) return;
         setIsListening(false);
         setDraft(cancelled ? preDictationDraftRef.current : finalText);
         setPose(MEDMINI_STATES.IDLE);
@@ -536,6 +625,7 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
         setFeedback(completionMsg || '');
       },
       onError: (errMsg) => {
+        if (epoch !== requestEpochRef.current) return;
         dictationRef.current = null;
         setIsListening(false);
         setPose(MEDMINI_STATES.ERROR);
@@ -544,15 +634,16 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
       },
     });
 
+    if (epoch !== requestEpochRef.current) { sessionCtrl?.abort(); return; }
     if (sessionCtrl) {
       dictationRef.current = sessionCtrl;
     }
-  }, [busy, draft, isListening, speechLang]);
+  }, [busy, draft, isListening, voiceLanguage]);
 
   const handleMicPress = useCallback(() => {
     if (busy) return;
-    if (isListening && dictationRef.current) {
-      dictationRef.current.stop();
+    if (isListening) {
+      dictationRef.current?.stop();
       return;
     }
     if (!voiceCaps.available) {
@@ -575,6 +666,8 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
   }, [beginDictation]);
 
   const cancelDictation = useCallback(() => {
+    requestEpochRef.current++;
+    setDraft(preDictationDraftRef.current);
     setDisclosureVisible(false);
     if (dictationRef.current) {
       dictationRef.current.abort();
@@ -793,7 +886,7 @@ export function MedminiProvider({ children, readOnlyData, navigation, screen }) 
     isListening,
     readAloudEnabled,
     ttsSupported,
-    voiceCaps,
+    voiceCaps, choices, chooseDestination:item=>openDestination(item.input,item), voiceLanguage, setVoiceOverride,
     disclosureVisible,
     feedback,
     keyboardVisible,

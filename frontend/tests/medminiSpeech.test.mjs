@@ -13,7 +13,7 @@ const hooks = registerHooks({
       : next(name, context);
   },
 });
-const { speakReplyText, stopSpokenReply } = await import('../src/services/medminiSpeechService.js');
+const { speakReplyText, stopSpokenReply, startVoiceDictation } = await import('../src/services/medminiSpeechService.js');
 const { calls } = await import('expo-speech');
 const { Platform } = await import('react-native');
 hooks.deregister();
@@ -57,4 +57,30 @@ test('an unresponsive speech engine times out and cannot start late', async t =>
   t.mock.timers.tick(8000);
   assert.match(error, /did not start/);
   calls.at(-1).opts.onStart();
+});
+
+test('dictation distinguishes final commands from partial speech and cancellation', async () => {
+  const original = globalThis.expo;
+  const listeners = new Map();
+  const mock = {
+    start() {}, stop() {}, abort() { listeners.get('end')(); },
+    addListener(type, handler) {
+      listeners.set(type,handler);
+      return {remove:()=>listeners.delete(type)};
+    },
+    requestPermissionsAsync:async()=>({granted:true}),
+  };
+  try {
+    Platform.OS = 'android';
+    globalThis.expo = {modules:{ExpoSpeechRecognition:mock}};
+    for (const [isFinal,cancel] of [[true,false],[false,false],[true,true]]) {
+      let result;
+      const session = await startVoiceDictation({onComplete: value=>{result=value;}});
+      listeners.get('result')({isFinal,results:[{transcript:'open vitals'}]});
+      if (cancel) session.abort();
+      else listeners.get('end')();
+      assert.equal(result.confirmed,isFinal && !cancel);
+      assert.equal(listeners.size,0);
+    }
+  } finally { globalThis.expo = original; }
 });

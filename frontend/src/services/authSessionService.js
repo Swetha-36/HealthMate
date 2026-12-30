@@ -72,7 +72,13 @@ export const authSessionService = {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
-    if (expectedRole && data.user.role !== expectedRole) throw new Error('Choose the correct account type.');
+    if (expectedRole && data.user.role !== expectedRole) {
+      throw new Error(
+        expectedRole === 'PATIENT'
+          ? 'Patient sign-in accepts patient accounts only. Use Staff Portal for doctor, hospital, or ambulance accounts.'
+          : 'Choose the correct account type.',
+      );
+    }
     setAuthToken(data.token);
     const session = {
       authenticated: true,

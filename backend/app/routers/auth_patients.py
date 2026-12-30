@@ -11,6 +11,8 @@ from app.core.rate_limit import limiter
 from app.core.security import create_access_token, hash_password, hash_reset_token, verify_password
 from app.db.session import get_db
 from app.models.domain import (
+    EmergencyRequest,
+    Medicine,
     Notification,
     PasswordResetToken,
     Patient,
@@ -382,7 +384,23 @@ def update_emergency_qr_consent(
         pat.qr_include_emergency_contact = payload.includeEmergencyContact
     if payload.includeInstructions is not None:
         pat.qr_include_instructions = payload.includeInstructions
-    if payload.rotateToken or not pat.qr_access_token:
+    if payload.includeBloodGroup is not None:
+        pat.qr_include_blood = payload.includeBloodGroup
+    if payload.medicineIds is not None:
+        selected = set(payload.medicineIds)
+        valid = db.query(Medicine).filter_by(patient_id=pat_id, status="Active", deleted_at=None).filter(
+            Medicine.id.in_(selected)
+        ).count()
+        if valid != len(selected):
+            raise HTTPException(status_code=422, detail="Choose your own active medications.")
+        pat.qr_medicine_ids = sorted(selected)
+    if payload.rotateToken or not pat.qr_consent_granted or any(
+        value is False for value in (payload.includeBloodGroup, payload.includeAllergiesAndConditions, payload.includeEmergencyContact, payload.includeInstructions)
+    ):
+        db.query(EmergencyRequest).filter_by(patient_id=pat_id).update(
+            {"emergency_qr_token": None, "emergency_qr_expires_at": None}
+        )
+    if payload.rotateToken or not pat.qr_access_token or not pat.qr_consent_granted:
         pat.qr_access_token = f"MC-QR-{secrets.token_urlsafe(32)}"
 
     log_audit(db, "patient", pat_id, user.sub, user.role.value, "QR_CONSENT_UPDATED", {"consentGranted": pat.qr_consent_granted})
@@ -404,6 +422,8 @@ def _consent(pat):
         "consentGranted": pat.qr_consent_granted,
         "includeAllergiesAndConditions": pat.qr_include_allergies,
         "includeEmergencyContact": pat.qr_include_emergency_contact,
+        "includeBloodGroup": pat.qr_include_blood,
+        "medicineIds": pat.qr_medicine_ids or [],
         "includeInstructions": pat.qr_include_instructions,
         "accessToken": pat.qr_access_token,
     }

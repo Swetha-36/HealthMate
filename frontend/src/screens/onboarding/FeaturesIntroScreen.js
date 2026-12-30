@@ -1,3 +1,4 @@
+import {Entry} from '../../features/lifeline/Blood';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -354,6 +355,7 @@ export default function FeaturesIntroScreen({ navigation }) {
           isDesktopFrame && styles.frameDesktop,
         ]}
       >
+        <Entry navigation={navigation} guest />
         {/* Top Brand Bar & Skip Action */}
         <View style={styles.topBar}>
           <View style={styles.brandRow}>

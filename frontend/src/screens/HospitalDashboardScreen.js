@@ -1,3 +1,5 @@
+import { prioritize } from '../components/medmini/VoiceTools';
+import {StaffTools,HoldBed} from '../features/lifeline/Operations';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
@@ -63,6 +65,7 @@ export default function HospitalDashboardScreen({ navigation }) {
 
   const [session, setSession] = useState(null);
   const [authError, setAuthError] = useState(null);
+  const [focusId,setFocusId] = useState(null);
   const [activeTab, setActiveTab] = useState('sos');
   const [hospital, setHospital] = useState(null);
 
@@ -427,6 +430,11 @@ export default function HospitalDashboardScreen({ navigation }) {
         }
       />
 
+      <StaffTools voice={{enabled:!!session && !authError, scope:'hospital_admin', rows:[
+        ...sosRequests.map(r=>({...r,workspaceTab:'sos'})),
+        ...(hospital?.equipment||[]).map(r=>({...r,workspaceTab:'equipment'})),
+        ...(hospital?.doctors||[]).map(r=>({...r,workspaceTab:'doctors'})),
+      ], hint:'Beds, equipment, doctor, SOS or patient name', onTab:tab=>{setFocusId(null);setActiveTab(tab);}, onPick:row=>{setActiveTab(row.workspaceTab);setFocusId(row.id);}}} navigation={navigation} />
       {/* Section Tabs */}
       <View style={styles.tabStrip}>
         {TABS.map((t) => {
@@ -471,8 +479,9 @@ export default function HospitalDashboardScreen({ navigation }) {
                 onAction={loadDashboard}
               />
             ) : (
-              sosRequests.map((req) => (
+              prioritize(sosRequests,focusId).map((req) => (
                 <Card key={req.id} style={styles.card}>
+                  {focusId===req.id && <Text>Medmini · Selected</Text>}
                   <View style={styles.rowBetween}>
                     <View style={{ flex: 1 }}>
                       <Text style={TYPOGRAPHY.h3}>{req.patientName}</Text>
@@ -491,6 +500,7 @@ export default function HospitalDashboardScreen({ navigation }) {
                     {hospital?.emergencyDoctorsCount ?? 0}
                   </Text>
 
+                  {req.emergencyType?.endsWith(' requested') && <HoldBed id={req.id} />}
                   <SecondaryButton
                     title="View Consent QR Medical Summary"
                     size="sm"
@@ -506,7 +516,9 @@ export default function HospitalDashboardScreen({ navigation }) {
                     style={{ marginBottom: SPACING.sm }}
                   />
 
-                  {req.status === 'HOSPITAL_NOTIFIED' ? (
+                  {req.status === 'HOSPITAL_NOTIFIED' && req.emergencyType?.endsWith(' requested') ? (
+<View>{ambulances.filter(a=>a.availabilityStatus==='Available').map(a=><SecondaryButton key={a.id} title={'Assign '+a.vehicleNumber+' • '+a.category} onPress={()=>handleAcceptSos(req.id,a.id)}/>)}<SecondaryButton title="Decline and escalate" onPress={()=>setRejectId(req.id)}/></View>
+) : req.status === 'HOSPITAL_NOTIFIED' ? (
                     <>
                       <View style={styles.btnRow}>
                         <PrimaryButton
@@ -741,11 +753,11 @@ export default function HospitalDashboardScreen({ navigation }) {
               <PrimaryButton title="Add Equipment" onPress={handleAddEquipment} />
             </Card>
 
-            {(hospital.equipment || []).map((eq) => (
+            {prioritize(hospital.equipment || [],focusId).map((eq) => (
               <Card key={eq.id} style={styles.card}>
                 <View style={styles.rowBetween}>
                   <View style={{ flex: 1 }}>
-                    <Text style={TYPOGRAPHY.h3}>{eq.name}</Text>
+                    <Text style={TYPOGRAPHY.h3}>{focusId===eq.id?'Medmini · ':''}{eq.name}</Text>
                     <Text style={TYPOGRAPHY.caption}>
                       {eq.category} • {eq.availableQuantity}/{eq.totalQuantity} available
                     </Text>
@@ -776,11 +788,11 @@ export default function HospitalDashboardScreen({ navigation }) {
                 Connected to HealthMate&apos;s unified doctor catalog & booking schedules.
               </Text>
 
-              {(hospital.doctors || []).map((doc) => (
+              {prioritize(hospital.doctors || [],focusId).map((doc) => (
                 <View key={doc.id} style={styles.docRowCard}>
                   <DoctorAvatar doctorId={doc.id} name={doc.fullName} size={44} />
                   <View style={{ flex: 1 }}>
-                    <Text style={TYPOGRAPHY.h3}>{doc.fullName}</Text>
+                    <Text style={TYPOGRAPHY.h3}>{focusId===doc.id?'Medmini · ':''}{doc.fullName}</Text>
                     <Text style={TYPOGRAPHY.caption}>
                       {doc.specialization} • {doc.consultationTimings || '09:00 AM - 05:00 PM'}
                     </Text>

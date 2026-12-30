@@ -36,6 +36,11 @@ export default function VitalsScreen({ navigation, route }) {
   const { profile, pregnancyProfile, vitalsSnapshot, refreshVitals } = useAppData();
 
   const [selectedMetric, setSelectedMetric] = useState(route?.params?.metricType || 'BP');
+  const [handledRequest, setHandledRequest] = useState(null);
+  if (route?.params && route.params !== handledRequest) {
+    setHandledRequest(route.params);
+    if (route.params.metricType) setSelectedMetric(route.params.metricType);
+  }
   const [rangeDays, setRangeDays] = useState(30);
   const [referenceNow, setReferenceNow] = useState(() => Date.now());
   const [refreshing, setRefreshing] = useState(false);

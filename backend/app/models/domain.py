@@ -78,6 +78,8 @@ class Patient(Base):
     qr_include_allergies: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     qr_include_emergency_contact: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     qr_include_instructions: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    qr_include_blood: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"), nullable=False)
+    qr_medicine_ids: Mapped[Optional[list]] = mapped_column(JSON)
     qr_access_token: Mapped[Optional[str]] = mapped_column(String(120))
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

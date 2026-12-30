@@ -369,6 +369,7 @@ export function AppDataProvider({ children }) {
       setRuntimeBackendConfig({ enabled: true });
     }
     setSession(nextSession);
+    setAuthSession(null);
     if (isRemoteEnabled()) await refreshAll();
     return nextSession;
   }, [refreshAll]);

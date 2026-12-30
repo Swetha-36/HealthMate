@@ -196,7 +196,7 @@ export default function MedminiLauncher({ showNudge = false, nudgeLabel = 'Quick
       <Animated.View
         style={[
           styles.anchor,
-          { transform: [{ translateY: bobY }, { scale: pressScale }] },
+          { transform: [{ scale: pressScale }] },
         ]}
       >
         <Pressable
@@ -212,7 +212,7 @@ export default function MedminiLauncher({ showNudge = false, nudgeLabel = 'Quick
             <Animated.View pointerEvents="none" style={[styles.auraRing, auraStyle]} />
           ) : null}
           <View pointerEvents="none" style={styles.pedestal} />
-          <MedminiSprite pose={pose} width={width < 360 ? 36 : 45} active />
+          <Animated.View pointerEvents="none" style={{ transform: [{ translateY: bobY }] }}><MedminiSprite pose={pose} width={width < 360 ? 36 : 45} active /></Animated.View>
           <View pointerEvents="none" style={styles.labelPill}>
             <Text style={styles.labelText} numberOfLines={1} maxFontSizeMultiplier={1.2}>
               Medmini

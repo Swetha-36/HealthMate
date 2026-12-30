@@ -123,14 +123,32 @@ function SpotlightTourController() {
 }
 
 function GuideDock() {
+  const s = useStyles();
+  const { guide, screen, launcherVisible, spotlightTour } =
+    useMedmini();
+  const { bottom } = useSafeAreaInsets();
+  const tab = patientTabs.includes(screen);
+  if (!launcherVisible || spotlightTour) return null;
+  if (tab || !guides[screen]) {
+    return (
+      <>
+        {tab && guide && <GuidePanel />}
+        <View pointerEvents="box-none" style={[s.float, {bottom: bottom + (tab ? 88 : 18)}]}>
+          <MedminiLauncher />
+        </View>
+      </>
+    );
+  }
+  return <GuidePanel />;
+}
+
+function GuidePanel() {
   const { COLORS } = useAppTheme();
   const s = useStyles();
-  const { guide, screen, startGuide, moveGuide, endGuide, launcherVisible, spotlightTour } =
-    useMedmini();
+  const { guide, screen, startGuide, moveGuide, endGuide } = useMedmini();
   const { bottom } = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
   const tab = patientTabs.includes(screen);
-  if (!launcherVisible || spotlightTour || (tab && !guide)) return null;
   const plan = guide?.route === screen ? guide : null;
   return (
     <View style={[s.wrap, { paddingBottom: tab ? 6 : Math.max(6, bottom) }]}>
@@ -194,6 +212,7 @@ const hostStyles = StyleSheet.create({
 
 const useStyles = createThemedStyles(({ COLORS }) =>
   StyleSheet.create({
+    float: { position: 'absolute', right: 14, zIndex: 30 },
     wrap: {
       flexDirection: 'row',
       alignItems: 'center',

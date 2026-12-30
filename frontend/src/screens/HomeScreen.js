@@ -1,3 +1,4 @@
+import {Entry} from '../features/lifeline/Blood';
 import React, { useState } from 'react';
 import {
   Alert,
@@ -12,6 +13,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import {
+  Mic,
+  MessageCircle,
   Activity,
   AlertTriangle,
   Calendar,
@@ -255,6 +258,26 @@ export default function HomeScreen({ navigation }) {
           />
         }
       >
+        <Entry navigation={navigation} />
+        {medmini?.authorized && (
+          <View style={styles.assistant}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ask Medmini"
+              style={styles.assistantChat} onPress={medmini.openChat}>
+              <MessageCircle color={COLORS.primary} size={22} />
+              <View style={styles.assistantCopy}>
+                <Text style={styles.assistantTitle}>Ask Medmini</Text>
+                <Text style={styles.assistantHint}>Try “Open my appointments”</Text>
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Speak to Medmini"
+              style={styles.assistantMic} onPress={() => {
+                medmini.openChat();
+                medmini.handleMicPress();
+              }}>
+              <Mic color={COLORS.qrPaper} size={21} />
+            </TouchableOpacity>
+          </View>
+        )}
         {childcareEnabled ? (
           <ChildcareHomeContent
             navigation={navigation}
@@ -784,6 +807,13 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     gap: 10,
     marginBottom: 18,
   },
+  assistant: {flexDirection:'row', alignItems:'center', backgroundColor:COLORS.primarySoft,
+    borderRadius:18, marginVertical:12, padding:10, gap:8},
+  assistantChat: {flex:1, minHeight:48, flexDirection:'row', alignItems:'center', gap:10, paddingLeft:4},
+  assistantCopy: {flex:1},
+  assistantTitle: {...TYPOGRAPHY.h3, color:COLORS.textPrimary},
+  assistantHint: {...TYPOGRAPHY.caption, color:COLORS.textSecondary},
+  assistantMic: {height:46,width:46,borderRadius:23,alignItems:'center',justifyContent:'center',backgroundColor:COLORS.primaryFill},
   welcomeCopy: {
     gap: 3,
     flexShrink: 1,

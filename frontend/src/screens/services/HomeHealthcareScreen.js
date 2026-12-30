@@ -1,3 +1,4 @@
+import { FocusBanner, focusedRows } from '../../components/medmini/VoiceTools';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -73,6 +74,7 @@ function getQuickDates() {
 }
 
 export default function HomeHealthcareScreen({ navigation, route }) {
+  const focusId = route?.params?.focusId;
   const { COLORS, LAYER_STYLES } = useAppTheme();
   const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
@@ -85,11 +87,17 @@ export default function HomeHealthcareScreen({ navigation, route }) {
   } = useAppData();
 
   const params = route?.params || {};
+  const [lastParams, setLastParams] = useState(route?.params);
   const [activeTab, setActiveTab] = useState(
     params.initialTab && TABS.some((t) => t.key === params.initialTab)
       ? params.initialTab
       : 'find'
   );
+  // A spoken shortcut can switch sections without remounting this screen or losing drafts.
+  if (lastParams !== route?.params) {
+    setLastParams(route?.params);
+    if (TABS.some(tab => tab.key === params.initialTab)) setActiveTab(params.initialTab);
+  }
   const [category, setCategory] = useState(params.initialCategory || 'all');
   const [languageFilter, setLanguageFilter] = useState('Any');
   const [genderFilter, setGenderFilter] = useState('any');
@@ -495,7 +503,9 @@ export default function HomeHealthcareScreen({ navigation, route }) {
                 onAction={() => setActiveTab('find')}
               />
             ) : (
-              activeBookings.map((b) => (
+              <>
+              <FocusBanner navigation={navigation} id={focusId} rows={activeBookings}/>
+              {focusedRows(activeBookings,focusId).map((b) => (
                 <FamilyCareLogCard
                   key={b.id}
                   booking={b}
@@ -513,7 +523,8 @@ export default function HomeHealthcareScreen({ navigation, route }) {
                   }}
                   onCancel={() => setCancelTarget(b)}
                 />
-              ))
+              ))}
+              </>
             )
           ) : null}
 
@@ -525,7 +536,9 @@ export default function HomeHealthcareScreen({ navigation, route }) {
                 message="Completed shifts with archived care logs and receipts will appear here."
               />
             ) : (
-              pastBookings.map((b) => (
+              <>
+              <FocusBanner navigation={navigation} id={focusId} rows={pastBookings}/>
+              {focusedRows(pastBookings,focusId).map((b) => (
                 <View key={b.id} style={styles.pastCard}>
                   <View style={styles.pastTop}>
                     <View style={{ flex: 1 }}>
@@ -545,7 +558,8 @@ export default function HomeHealthcareScreen({ navigation, route }) {
                     </TouchableOpacity>
                   </View>
                 </View>
-              ))
+              ))}
+              </>
             )
           ) : null}
         </View>

@@ -160,6 +160,11 @@ export default function NewbornScreeningScreen({ navigation, route }) {
   const [loading, setLoading] = useState(true);
   const [profiles, setProfiles] = useState([]);
   const [selectedProfileId, setSelectedProfileId] = useState(null);
+  const [handledRequest, setHandledRequest] = useState(null);
+  if (route?.params && route.params !== handledRequest) {
+    setHandledRequest(route.params);
+    if (route.params.babyId) setSelectedProfileId(route.params.babyId);
+  }
   const [catalogGroups, setCatalogGroups] = useState(NEWBORN_SCREENING_GROUPS);
   const [swatches, setSwatches] = useState(STOOL_COLOR_SWATCHES);
   const [redFlags, setRedFlags] = useState(JAUNDICE_RED_FLAGS);

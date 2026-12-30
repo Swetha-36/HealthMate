@@ -5,10 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import AuthPrincipal, UserRole, require_roles
-from app.websocket.manager import ws_manager
-from app.models.domain import Ambulance, AmbulanceAssignment, AmbulanceLocation, EmergencyRequest
 from app.db.session import get_db
 from app.db.spatial import to_wkt_point
+from app.models.domain import Ambulance, AmbulanceAssignment, AmbulanceLocation, EmergencyRequest
 from app.schemas.emergency_ambulance import (
     AmbulanceCreate,
     AmbulanceLocationPush,
@@ -23,6 +22,7 @@ from app.services.serializers import (
     log_audit,
     sanitize_emergency_for_role,
 )
+from app.websocket.manager import ws_manager
 
 router = APIRouter(prefix="/ambulances", tags=["Ambulances & Live Tracking"])
 
@@ -230,15 +230,39 @@ async def accept_assignment(
     user: AuthPrincipal = Depends(require_roles(UserRole.AMBULANCE_STAFF)),
     db: Session = Depends(get_db),
 ):
-    assign = db.get(AmbulanceAssignment, assign_id)
+    assign = db.get(AmbulanceAssignment, assign_id, with_for_update=True)
     if not assign:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found.")
     if user.linked_ambulance_id and user.linked_ambulance_id != assign.ambulance_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden.")
+    if assign.status in ("Rejected", "Arrived"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Assignment is no longer active.")
+
+    amb = db.get(Ambulance, assign.ambulance_id, with_for_update=True)
+    sos = db.get(EmergencyRequest, assign.emergency_request_id, with_for_update=True)
+    if sos and sos.status in ("CANCELLED", "PATIENT_ARRIVED"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Emergency incident is already closed.")
+
+    other_active = (
+        db.query(AmbulanceAssignment)
+        .filter(
+            AmbulanceAssignment.ambulance_id == assign.ambulance_id,
+            AmbulanceAssignment.id != assign_id,
+            AmbulanceAssignment.status.in_(["Assigned", "Accepted", "En Route", "Picked Up"]),
+        )
+        .first()
+    )
+    if other_active:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ambulance already holds another active assignment.",
+        )
 
     assign.status = "Accepted"
-    sos = db.get(EmergencyRequest, assign.emergency_request_id)
+    if amb:
+        amb.availability_status = "Dispatched"
     if sos:
+        sos.assigned_ambulance_id = assign.ambulance_id
         sos.status = "AMBULANCE_ASSIGNED"
     log_audit(db, "emergency_request", assign.emergency_request_id, user.sub, user.role.value, "AMBULANCE_ACCEPTED", {"assignmentId": assign_id})
     db.commit()
@@ -256,18 +280,23 @@ async def reject_assignment(
     user: AuthPrincipal = Depends(require_roles(UserRole.AMBULANCE_STAFF)),
     db: Session = Depends(get_db),
 ):
-    assign = db.get(AmbulanceAssignment, assign_id)
+    assign = db.get(AmbulanceAssignment, assign_id, with_for_update=True)
     if not assign:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found.")
     if user.linked_ambulance_id and user.linked_ambulance_id != assign.ambulance_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden.")
+    if assign.status == "Arrived":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Completed assignment cannot be rejected.")
+
+    amb = db.get(Ambulance, assign.ambulance_id, with_for_update=True)
+    sos = db.get(EmergencyRequest, assign.emergency_request_id, with_for_update=True)
+    if sos and sos.status in ("CANCELLED", "PATIENT_ARRIVED"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Emergency incident is already closed.")
 
     assign.status = "Rejected"
     assign.rejection_reason = payload.reason.strip()
-    amb = db.get(Ambulance, assign.ambulance_id)
     if amb:
         amb.availability_status = "Available"
-    sos = db.get(EmergencyRequest, assign.emergency_request_id)
     if sos:
         sos.assigned_ambulance_id = None
         sos.status = "HOSPITAL_ACCEPTED"
@@ -298,15 +327,31 @@ async def update_trip_status(
     user: AuthPrincipal = Depends(require_roles(UserRole.AMBULANCE_STAFF)),
     db: Session = Depends(get_db),
 ):
-    assign = db.get(AmbulanceAssignment, assign_id)
+    assign = db.get(AmbulanceAssignment, assign_id, with_for_update=True)
     if not assign:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found.")
     if user.linked_ambulance_id and user.linked_ambulance_id != assign.ambulance_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden.")
 
     now = datetime.now(timezone.utc)
-    amb = db.get(Ambulance, assign.ambulance_id)
-    sos = db.get(EmergencyRequest, assign.emergency_request_id)
+    amb = db.get(Ambulance, assign.ambulance_id, with_for_update=True)
+    sos = db.get(EmergencyRequest, assign.emergency_request_id, with_for_update=True)
+
+    if sos and sos.status in ("CANCELLED", "PATIENT_ARRIVED"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot update a closed or arrived incident.")
+    if assign.status == "Rejected":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot update a rejected assignment.")
+
+    allowed_from = {
+        "En Route": {"Assigned", "Accepted", "En Route"},
+        "Picked Up": {"Assigned", "Accepted", "En Route", "Picked Up"},
+        "Arrived": {"Assigned", "Accepted", "En Route", "Picked Up", "Arrived"},
+    }
+    if assign.status not in allowed_from.get(payload.status, set()):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Invalid trip transition from {assign.status} to {payload.status}.",
+        )
 
     if payload.status == "En Route":
         assign.status = "En Route"
