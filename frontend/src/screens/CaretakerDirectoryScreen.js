@@ -1,3 +1,5 @@
+import { useAppData } from '../hooks/useAppData';
+import { isRemoteEnabled } from '../services/apiClient';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -39,6 +41,7 @@ import { useRegisterOverlayBlocker } from '../utils/launcherVisibility';
 export default function CaretakerDirectoryScreen({ navigation }) {
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
+  const { session } = useAppData();
 
   const [activeTab, setActiveTab] = useState('directory');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -139,14 +142,14 @@ export default function CaretakerDirectoryScreen({ navigation }) {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.portalStrip}>
-          <SecondaryButton
+          {session?.isDemo && !isRemoteEnabled() && <SecondaryButton
             title="Open Caretaker Dashboard"
             size="sm"
             variant="soft"
             icon={<Briefcase size={15} color={COLORS.primary} />}
             onPress={() => navigation.navigate('CaretakerDashboard')}
             style={{ flex: 1 }}
-          />
+          />}
           <SecondaryButton
             title="Home Nursing (Clinical)"
             size="sm"

@@ -12,7 +12,7 @@ limiter_kwargs: dict = {
     "in_memory_fallback_enabled": True,
     "in_memory_fallback": [settings.rate_limit_default],
 }
-if (settings.redis_url or "").strip():
+if settings.redis_url and settings.redis_url.strip():
     limiter_kwargs["storage_uri"] = settings.redis_url.strip()
 
 limiter = Limiter(**limiter_kwargs)

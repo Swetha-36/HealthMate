@@ -794,7 +794,7 @@ def create_newborn_profile(
     db.flush()
 
     records: list[NewbornScreeningRecord] = []
-    for code in _build_initial_test_codes(payload.gestationalWeeks, payload.birthWeightGrams, risks):
+    for code in _build_initial_test_codes(payload.gestationalWeeks, payload.birthWeightGrams, set[str](risks)):
         meta = TEST_META_MAP.get(code, {})
         summary = None
         if code == "ddh_hip" and "breech" in risks:

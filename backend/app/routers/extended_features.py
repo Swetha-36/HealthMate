@@ -7,8 +7,8 @@
 - Medicine reminder settings (/medicines/reminder-settings)
 - Medmini capabilities status (/medmini/status)
 """
-from datetime import datetime, timezone
 import secrets
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -371,7 +371,7 @@ def list_pediatric_doctors(
     tokens = [tok for tok in search_text.split() if tok]
     loc_low = location.strip().lower()
 
-    results = []
+    results: list[dict] = []
     for r in rows:
         if ageBand and ageBand != "all" and ageBand not in (r.age_bands_json or []):
             continue

@@ -119,3 +119,5 @@ __all__ = [
     "User",
     "VitalReading",
 ]
+
+from app.models import ecosystem as ecosystem

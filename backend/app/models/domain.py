@@ -38,6 +38,9 @@ class User(Base):
     linked_patient_id: Mapped[Optional[str]] = mapped_column(String(64))
     linked_doctor_id: Mapped[Optional[str]] = mapped_column(String(64))
     linked_hospital_id: Mapped[Optional[str]] = mapped_column(String(64))
+    linked_blood_bank_id: Mapped[Optional[str]] = mapped_column(String(64))
+    linked_caretaker_id: Mapped[Optional[str]] = mapped_column(String(64))
+    linked_provider_id: Mapped[Optional[str]] = mapped_column(String(64))
     linked_ambulance_id: Mapped[Optional[str]] = mapped_column(String(64))
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     password_changed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
@@ -47,7 +50,7 @@ class User(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "role IN ('PATIENT', 'DOCTOR', 'HOSPITAL_ADMIN', 'AMBULANCE_STAFF')",
+            "role IN ('PATIENT', 'DOCTOR', 'HOSPITAL_ADMIN', 'AMBULANCE_STAFF', 'BLOOD_BANK_STAFF', 'CARETAKER', 'SERVICE_PROVIDER', 'NURSE', 'PHYSIOTHERAPIST', 'LAB_STAFF', 'PHARMACY_STAFF', 'SUPER_ADMIN', 'OPERATIONS_ADMIN', 'VERIFICATION_ADMIN', 'FINANCE_ADMIN', 'SUPPORT_ADMIN')",
             name="valid_user_role",
         ),
     )

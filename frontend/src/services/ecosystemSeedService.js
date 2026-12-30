@@ -4,12 +4,6 @@ import { STORAGE_KEYS, storageService } from './storageService';
 export async function ensureEcosystemSeeded() {
   if (isRemoteEnabled()) return false;
 
-  const already = await storageService.getItem(STORAGE_KEYS.ECOSYSTEM_SEEDED, false);
-  const existingServices = await storageService.getItem(STORAGE_KEYS.HEALTHCARE_SERVICES, []);
-  if (already && Array.isArray(existingServices) && existingServices.length > 0) {
-    return false;
-  }
-
   const nowIso = new Date().toISOString();
 
   const providers = [
@@ -438,16 +432,20 @@ export async function ensureEcosystemSeeded() {
     },
   ];
 
-  await Promise.all([
-    storageService.setItem(STORAGE_KEYS.SERVICE_PROVIDERS, providers),
-    storageService.setItem(STORAGE_KEYS.HEALTHCARE_SERVICES, services),
-    storageService.setItem(STORAGE_KEYS.BLOOD_BANKS, bloodBanks),
-    storageService.setItem(STORAGE_KEYS.BLOOD_DONORS, donors),
-    storageService.setItem(STORAGE_KEYS.CARETAKERS, caretakers),
-    storageService.setItem(STORAGE_KEYS.ADMIN_COMPLAINTS, complaints),
-    storageService.setItem(STORAGE_KEYS.ADMIN_ANNOUNCEMENTS, announcements),
-    storageService.setItem(STORAGE_KEYS.ECOSYSTEM_SEEDED, true),
-  ]);
-
+  // Never replace existing bookings, edited inventory, or other saved data.
+  const fixtures = [
+    [STORAGE_KEYS.SERVICE_PROVIDERS, providers],
+    [STORAGE_KEYS.HEALTHCARE_SERVICES, services],
+    [STORAGE_KEYS.BLOOD_BANKS, bloodBanks],
+    [STORAGE_KEYS.BLOOD_DONORS, donors],
+    [STORAGE_KEYS.CARETAKERS, caretakers],
+    [STORAGE_KEYS.ADMIN_COMPLAINTS, complaints],
+    [STORAGE_KEYS.ADMIN_ANNOUNCEMENTS, announcements],
+  ];
+  const saved = await Promise.all(fixtures.map(([key]) => storageService.hasItem(key)));
+  const absent = fixtures.filter((_, i) => !saved[i]);
+  if (!absent.length) return false;
+  await Promise.all(absent.map(([key, value]) => storageService.setItem(key, value)));
+  await storageService.setItem(STORAGE_KEYS.ECOSYSTEM_SEEDED, true);
   return true;
 }

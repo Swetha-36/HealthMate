@@ -1,3 +1,5 @@
+import { useAppData } from '../hooks/useAppData';
+import { isRemoteEnabled } from '../services/apiClient';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -22,6 +24,12 @@ import { caretakerService } from '../services/caretakerService';
 export default function CaretakerDashboardScreen({ navigation }) {
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
+  const { authSession, signOut } = useAppData();
+  const remote = isRemoteEnabled();
+  const leave = async () => {
+    if (!remote) return navigation.goBack();
+    await signOut();
+  };
 
   const [loading, setLoading] = useState(true);
   const [caretakers, setCaretakers] = useState([]);
@@ -33,8 +41,8 @@ export default function CaretakerDashboardScreen({ navigation }) {
       caretakerService.searchCaretakers(),
       caretakerService.listBookings(),
     ]);
-    return { cts, bks };
-  }, []);
+    return { cts: remote ? cts.filter(c => c.id === authSession?.caretakerId) : cts, bks };
+  }, [remote, authSession?.caretakerId]);
 
   useEffect(() => {
     let active = true;
@@ -82,7 +90,7 @@ export default function CaretakerDashboardScreen({ navigation }) {
         overline="CARETAKER PORTAL"
         title="Caretaker Shift Dashboard"
         subtitle="Manage requests, arrival check-in & shift earnings"
-        onBack={() => navigation.goBack()}
+        onBack={leave}
       />
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
@@ -90,13 +98,13 @@ export default function CaretakerDashboardScreen({ navigation }) {
           <ActivityIndicator size="large" color={COLORS.primary} style={{ marginVertical: 40 }} />
         ) : (
           <>
-            <ChipSelector
+            {!remote && <ChipSelector
               label="Active Caretaker Profile"
               horizontal
               options={caretakers.map((c) => ({ label: c.fullName, value: c.id }))}
               selectedValue={selectedId}
               onSelect={setSelectedId}
-            />
+            />}
 
             {activeCaretaker ? (
               <Card variant="tinted" style={styles.profileCard}>

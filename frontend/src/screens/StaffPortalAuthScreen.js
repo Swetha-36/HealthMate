@@ -1,3 +1,4 @@
+import { ecosystemRoute } from '../navigation/ecosystemRoutes';
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
@@ -33,6 +34,7 @@ const PORTAL_ROLES = [
   { key: 'DOCTOR', label: 'Doctor', Icon: Stethoscope },
   { key: 'HOSPITAL_ADMIN', label: 'Hospital', Icon: Building2 },
   { key: 'AMBULANCE_STAFF', label: 'Ambulance', Icon: Ambulance },
+  { key: 'ECOSYSTEM', label: 'Providers & Admin', Icon: ShieldCheck },
   { key: 'PATIENT', label: 'Patient', Icon: ShieldCheck },
 ];
 
@@ -78,6 +80,8 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
   }, []);
 
   const routeAfterAuth = (userRole, sessionObj) => {
+    // The navigator mounts the assigned portal after refreshAll updates the session.
+    if (ecosystemRoute(sessionObj?.role)) return;
     if (userRole === 'DOCTOR' || sessionObj?.role === 'doctor') {
       navigation.replace('DoctorDashboard');
     } else if (userRole === 'HOSPITAL_ADMIN' || sessionObj?.role === 'hospital_admin') {
@@ -181,7 +185,7 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
       <AppHeader
         overline="Role-Based Access Control"
         title="Staff & Backend Portal"
-        subtitle="Hospital Admin, Ambulance Crew & SOS Sync"
+        subtitle="Clinical, operations and ambulance teams"
         onBack={() => navigation.goBack()}
       />
 
@@ -202,7 +206,7 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
               return (
                 <TouchableOpacity
                   key={item.key}
-                  onPress={() => setRole(item.key)}
+                  onPress={() => {setRole(item.key); if (item.key === 'ECOSYSTEM') setMode('login');}}
                   style={[styles.roleChip, active && styles.roleChipActive]}
                 >
                   <IconComp
@@ -266,7 +270,7 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => setMode('register')}
+                disabled={role === 'ECOSYSTEM'} onPress={() => setMode('register')}
                 style={[styles.modeTab, mode === 'register' && styles.modeTabActive]}
               >
                 <Text style={[styles.modeText, mode === 'register' && styles.modeTextActive]}>
@@ -405,7 +409,7 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
           </Card>
 
           {/* Local Mode Portal Access (without pretending backend sync works) */}
-          {role !== 'PATIENT' ? (
+          {role !== 'PATIENT' && role !== 'ECOSYSTEM' ? (
             <Card variant="tinted" style={styles.card}>
               <Text style={TYPOGRAPHY.h3}>Local Device Configuration Mode</Text>
               <Text style={styles.localHint}>

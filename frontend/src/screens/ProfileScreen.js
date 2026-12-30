@@ -1,3 +1,4 @@
+import { isRemoteEnabled } from '../services/apiClient';
 import { useGuideHighlight } from '../hooks/useGuidedSections';
 import CareSurface from '../components/common/CareSurface';
 import React from 'react';
@@ -61,7 +62,7 @@ export default function ProfileScreen({ navigation }) {
   const styles = useStyles();
   const highlight = useGuideHighlight('Profile');
   const {
-    profile,
+    profile, session,
     familySnapshot,
     preferences,
     updatePreferences,
@@ -193,6 +194,61 @@ export default function ProfileScreen({ navigation }) {
           </View>
           <ChevronRight size={18} color={COLORS.textMuted} />
         </TouchableOpacity>
+        <TouchableOpacity
+          activeOpacity={0.82}
+          onPress={() => navigation.navigate('ServicesDirectory')}
+          accessibilityRole="button"
+          accessibilityLabel="Open Healthcare services"
+          style={[styles.familyHubCard, depthEnabled && LAYER_STYLES.card]}
+        >
+          <View style={[styles.familyHubIcon, depthEnabled && LAYER_STYLES.tileMint]}>
+            <Users size={18} color={COLORS.primary} />
+          </View>
+          <View style={styles.familyHubCopy}>
+            <Text style={TYPOGRAPHY.h3}>Healthcare services</Text>
+            <Text style={styles.familyHubMeta}>
+              Nursing, blood availability, caretakers and transport
+            </Text>
+          </View>
+          <ChevronRight size={18} color={COLORS.textMuted} />
+        </TouchableOpacity>
+        {session?.isDemo && !isRemoteEnabled() && <>
+        <TouchableOpacity
+          activeOpacity={0.82}
+          onPress={() => navigation.navigate('ProviderDashboard')}
+          accessibilityRole="button"
+          accessibilityLabel="Open Provider demo"
+          style={[styles.familyHubCard, depthEnabled && LAYER_STYLES.card]}
+        >
+          <View style={[styles.familyHubIcon, depthEnabled && LAYER_STYLES.tileMint]}>
+            <Users size={18} color={COLORS.primary} />
+          </View>
+          <View style={styles.familyHubCopy}>
+            <Text style={TYPOGRAPHY.h3}>Provider demo</Text>
+            <Text style={styles.familyHubMeta}>
+              Local service bookings and staff workspaces
+            </Text>
+          </View>
+          <ChevronRight size={18} color={COLORS.textMuted} />
+        </TouchableOpacity>        <TouchableOpacity
+          activeOpacity={0.82}
+          onPress={() => navigation.navigate('AdminDashboard')}
+          accessibilityRole="button"
+          accessibilityLabel="Open Administration demo"
+          style={[styles.familyHubCard, depthEnabled && LAYER_STYLES.card]}
+        >
+          <View style={[styles.familyHubIcon, depthEnabled && LAYER_STYLES.tileMint]}>
+            <Users size={18} color={COLORS.primary} />
+          </View>
+          <View style={styles.familyHubCopy}>
+            <Text style={TYPOGRAPHY.h3}>Administration demo</Text>
+            <Text style={styles.familyHubMeta}>
+              Local demo roles and approvals
+            </Text>
+          </View>
+          <ChevronRight size={18} color={COLORS.textMuted} />
+        </TouchableOpacity>
+        </>}
 
         <TouchableOpacity
           activeOpacity={0.85}

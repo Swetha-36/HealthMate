@@ -249,6 +249,9 @@ export default function AmbulanceDashboardScreen({ navigation }) {
 
       <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
         <StaffTools voice={{enabled:!!session && !authError, scope:'ambulance_staff', rows:assignments, hint:'Assignments or patient name', onTab:tab=>{setFocusId(null);}, onPick:row=>{setFocusId(row.id);}}} navigation={navigation} crew />
+        <TouchableOpacity accessibilityRole="button" style={styles.exitBtn} onPress={() => navigation.navigate('AmbulanceBooking')}>
+          <Text style={styles.exitText}>Scheduled transport</Text>
+        </TouchableOpacity>
         {/* GPS Broadcast Card */}
         <Card style={styles.card}>
           <View style={styles.rowBetween}>

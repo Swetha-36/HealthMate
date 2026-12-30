@@ -44,6 +44,9 @@ def _user_out(user: User) -> dict:
         "linkedDoctorId": user.linked_doctor_id,
         "linkedHospitalId": user.linked_hospital_id,
         "linkedAmbulanceId": user.linked_ambulance_id,
+        "linkedBloodBankId": user.linked_blood_bank_id,
+        "linkedCaretakerId": user.linked_caretaker_id,
+        "linkedProviderId": user.linked_provider_id,
     }
 
 
@@ -123,6 +126,9 @@ def register(request: Request, payload: RegisterRequest, db: Session = Depends(g
             "linked_doctor_id": user.linked_doctor_id,
             "linked_hospital_id": user.linked_hospital_id,
             "linked_ambulance_id": user.linked_ambulance_id,
+            "linked_blood_bank_id": user.linked_blood_bank_id,
+            "linked_caretaker_id": user.linked_caretaker_id,
+            "linked_provider_id": user.linked_provider_id,
         }
     )
     return {"token": token, "user": _user_out(user)}
@@ -150,6 +156,9 @@ def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)
             "linked_doctor_id": user.linked_doctor_id,
             "linked_hospital_id": user.linked_hospital_id,
             "linked_ambulance_id": user.linked_ambulance_id,
+            "linked_blood_bank_id": user.linked_blood_bank_id,
+            "linked_caretaker_id": user.linked_caretaker_id,
+            "linked_provider_id": user.linked_provider_id,
         }
     )
     return {"token": token, "user": _user_out(user)}
@@ -195,6 +204,9 @@ def demo_patient_login(request: Request, db: Session = Depends(get_db)):
             "linked_doctor_id": user.linked_doctor_id,
             "linked_hospital_id": user.linked_hospital_id,
             "linked_ambulance_id": user.linked_ambulance_id,
+            "linked_blood_bank_id": user.linked_blood_bank_id,
+            "linked_caretaker_id": user.linked_caretaker_id,
+            "linked_provider_id": user.linked_provider_id,
         }
     )
     return {"token": token, "user": _user_out(user)}
@@ -294,20 +306,9 @@ def confirm_password_reset(
 @router.get("/auth/me")
 def get_me(user: AuthPrincipal = Depends(get_current_user), db: Session = Depends(get_db)):
     db_user = db.get(User, user.sub)
-    return {
-        "user": _user_out(db_user)
-        if db_user
-        else {
-            "id": user.sub,
-            "email": user.email,
-            "role": user.role.value,
-            "fullName": user.full_name,
-            "linkedPatientId": user.linked_patient_id,
-            "linkedDoctorId": user.linked_doctor_id,
-            "linkedHospitalId": user.linked_hospital_id,
-            "linkedAmbulanceId": user.linked_ambulance_id,
-        }
-    }
+    if db_user is None:
+        raise HTTPException(401, "Account unavailable")
+    return {"user": _user_out(db_user)}
 
 
 @router.get("/patients/me")
@@ -466,7 +467,6 @@ def mark_notification_read(
     if not row or row.user_id != user.sub:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found.")
     row.is_read = True
-    row.updated_at = datetime.now(timezone.utc) if hasattr(row, "updated_at") else None
     db.commit()
     return {"ok": True}
 

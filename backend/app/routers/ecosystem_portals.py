@@ -1,4 +1,5 @@
 """Scheduled Ambulance Bookings, Provider Dashboards, and Role-Based Admin System."""
+
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -16,28 +17,22 @@ from app.core.dependencies import (
 )
 from app.db.session import get_db
 from app.db.spatial import haversine_km
-from app.models.domain import (
+from app.models.domain import Ambulance, Appointment, Doctor, EmergencyRequest, Hospital, Notification, User
+from app.models.ecosystem import (
     AdminAnnouncement,
-    Ambulance,
     AmbulanceBooking,
-    Appointment,
     BloodBank,
     BloodDonor,
     BloodRequest,
     Caretaker,
     CaretakerBooking,
-    Doctor,
-    EmergencyRequest,
     HealthcareService,
-    Hospital,
-    Notification,
     PaymentTransaction,
     ServiceBooking,
     ServiceProvider,
-    User,
     UserComplaint,
 )
-from app.services.serializers import create_id, hydrate_ambulance, log_audit
+from app.services.serializers import create_id, log_audit
 
 router = APIRouter(tags=["Ambulance Bookings, Providers & Admin"])
 
@@ -89,6 +84,7 @@ class AdminRefundRequest(BaseModel):
 
 @router.get("/ambulance-bookings/search")
 def search_nearby_ambulances(
+    user: AuthPrincipal = Depends(require_roles(UserRole.PATIENT)),
     category: str = Query(default=""),
     lat: Optional[float] = Query(default=None),
     lng: Optional[float] = Query(default=None),
@@ -100,7 +96,7 @@ def search_nearby_ambulances(
     for a in rows:
         if cat_low and cat_low != "all" and cat_low not in a.category.lower():
             continue
-        item = hydrate_ambulance(a)
+        item: dict = {"id": a.id, "category": a.category, "availabilityStatus": a.availability_status}
         item["distanceKm"] = (
             haversine_km(lat, lng, a.current_latitude, a.current_longitude)
             if lat is not None and lng is not None and a.current_latitude is not None
@@ -124,23 +120,39 @@ def list_ambulance_bookings(
     elif user.role == UserRole.AMBULANCE_STAFF and user.linked_ambulance_id:
         query = query.filter(
             (AmbulanceBooking.ambulance_id == user.linked_ambulance_id)
-            | (AmbulanceBooking.ambulance_id.is_(None))
+            | (AmbulanceBooking.ambulance_id.is_(None) & (AmbulanceBooking.status == "Requested"))
         )
+    elif user.role == UserRole.HOSPITAL_ADMIN:
+        query = query.join(Ambulance, Ambulance.id == AmbulanceBooking.ambulance_id).filter(
+            Ambulance.hospital_id == user.linked_hospital_id
+        )
+    elif user.role not in (UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN):
+        raise HTTPException(403, "No ambulance booking scope")
     rows = query.order_by(AmbulanceBooking.created_at.desc()).all()
     return {
         "bookings": [
             {
                 "id": b.id,
                 "bookingCode": b.booking_code,
-                "patientId": b.patient_id,
-                "patientName": b.patient_name,
+                "patientId": b.patient_id
+                if user.role != UserRole.AMBULANCE_STAFF or b.ambulance_id
+                else None,
+                "patientName": b.patient_name
+                if user.role != UserRole.AMBULANCE_STAFF or b.ambulance_id
+                else None,
                 "ambulanceId": b.ambulance_id,
                 "ambulanceType": b.ambulance_type,
-                "pickupAddress": b.pickup_address,
-                "destinationAddress": b.destination_address,
+                "pickupAddress": b.pickup_address
+                if user.role != UserRole.AMBULANCE_STAFF or b.ambulance_id
+                else None,
+                "destinationAddress": b.destination_address
+                if user.role != UserRole.AMBULANCE_STAFF or b.ambulance_id
+                else None,
                 "scheduledAt": b.scheduled_at,
-                "contactPhone": b.contact_phone,
-                "notes": b.notes,
+                "contactPhone": b.contact_phone
+                if user.role != UserRole.AMBULANCE_STAFF or b.ambulance_id
+                else None,
+                "notes": b.notes if user.role != UserRole.AMBULANCE_STAFF or b.ambulance_id else None,
                 "estimatedFee": b.estimated_fee,
                 "status": b.status,
                 "dispatchedConfirmed": b.status in {"Accepted", "En Route", "Picked Up", "Completed"},
@@ -157,6 +169,8 @@ def create_ambulance_booking(
     user: AuthPrincipal = Depends(require_roles(UserRole.PATIENT)),
     db: Session = Depends(get_db),
 ):
+    if payload.ambulanceId and not db.get(Ambulance, payload.ambulanceId):
+        raise HTTPException(404, "Ambulance not found")
     bid = create_id("abk")
     code = f"AMB-{datetime.now(timezone.utc).strftime('%y%m')}-{bid[-4:].upper()}"
     fee_map = {
@@ -215,7 +229,13 @@ def update_ambulance_booking_status(
     booking_id: str,
     action: str,
     user: AuthPrincipal = Depends(
-        require_roles(UserRole.PATIENT, UserRole.AMBULANCE_STAFF, UserRole.HOSPITAL_ADMIN, UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN)
+        require_roles(
+            UserRole.PATIENT,
+            UserRole.AMBULANCE_STAFF,
+            UserRole.HOSPITAL_ADMIN,
+            UserRole.SUPER_ADMIN,
+            UserRole.OPERATIONS_ADMIN,
+        )
     ),
     db: Session = Depends(get_db),
 ):
@@ -232,11 +252,50 @@ def update_ambulance_booking_status(
     }
     if action not in action_map:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid booking action.")
-    if user.role == UserRole.PATIENT and action != "cancel":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Patients may only cancel requests.")
-    if action == "accept" and user.linked_ambulance_id and not booking.ambulance_id:
-        booking.ambulance_id = user.linked_ambulance_id
-    booking.status = action_map[action]
+    if user.role == UserRole.HOSPITAL_ADMIN:
+        vehicle = db.get(Ambulance, booking.ambulance_id) if booking.ambulance_id else None
+        if not vehicle or vehicle.hospital_id != user.linked_hospital_id:
+            raise HTTPException(403, "Booking outside hospital")
+    if (
+        user.role == UserRole.AMBULANCE_STAFF
+        and booking.ambulance_id != user.linked_ambulance_id
+        and not (action == "accept" and booking.ambulance_id is None)
+    ):
+        raise HTTPException(403, "Booking outside crew")
+    if user.role == UserRole.PATIENT and (action != "cancel" or booking.patient_id != user.linked_patient_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Patients may only cancel requests."
+        )
+    previous = {
+        "accept": {"Requested"},
+        "reject": {"Requested"},
+        "en-route": {"Accepted"},
+        "picked-up": {"En Route"},
+        "complete": {"Picked Up"},
+        "cancel": {"Requested", "Accepted"},
+    }
+    if booking.status not in previous[action]:
+        raise HTTPException(409, "Invalid booking transition")
+    vehicle_id = booking.ambulance_id
+    if action == "accept" and not vehicle_id:
+        if user.role != UserRole.AMBULANCE_STAFF:
+            raise HTTPException(403, "Assigned ambulance required")
+        vehicle_id = user.linked_ambulance_id
+    changed = (
+        db.query(AmbulanceBooking)
+        .filter(
+            AmbulanceBooking.id == booking_id,
+            AmbulanceBooking.status == booking.status,
+            AmbulanceBooking.ambulance_id == booking.ambulance_id,
+        )
+        .update(
+            {AmbulanceBooking.ambulance_id: vehicle_id, AmbulanceBooking.status: action_map[action]},
+            synchronize_session=False,
+        )
+    )
+    if not changed:
+        raise HTTPException(409, "Booking changed. Refresh and retry.")
+    db.refresh(booking)
     db.commit()
     return {
         "booking": {
@@ -260,7 +319,9 @@ def provider_portal_overview(
     if not prov:
         prov = db.query(ServiceProvider).filter(ServiceProvider.user_id == user.sub).first()
     if not prov:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service provider profile not linked.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Service provider profile not linked."
+        )
 
     services = db.query(HealthcareService).filter(HealthcareService.provider_id == prov.id).all()
     bookings = (
@@ -277,6 +338,7 @@ def provider_portal_overview(
             "organizationName": prov.organization_name,
             "providerType": prov.provider_type,
             "qualifications": prov.qualifications,
+            "licenseNumber": prov.license_number,
             "verificationStatus": prov.verification_status,
             "operatingHours": prov.operating_hours,
             "available": prov.available,
@@ -320,7 +382,9 @@ def provider_add_service(
     if not prov:
         prov = db.query(ServiceProvider).filter(ServiceProvider.user_id == user.sub).first()
     if not prov:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service provider profile not linked.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Service provider profile not linked."
+        )
     srv = HealthcareService(
         id=create_id("srv"),
         provider_id=prov.id,
@@ -345,14 +409,24 @@ def provider_update_booking(
     user: AuthPrincipal = Depends(require_roles(*PROVIDER_ROLES)),
     db: Session = Depends(get_db),
 ):
-    booking = db.get(ServiceBooking, booking_id)
+    booking = db.get(ServiceBooking, booking_id, with_for_update=True)
     if not booking:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found.")
     if user.linked_provider_id and booking.provider_id != user.linked_provider_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden for another provider's booking.")
-    status_map = {"confirm": "Confirmed", "start": "In Progress", "complete": "Completed", "reject": "Rejected"}
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden for another provider's booking."
+        )
+    status_map = {
+        "confirm": "Confirmed",
+        "start": "In Progress",
+        "complete": "Completed",
+        "reject": "Rejected",
+    }
     if action not in status_map:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported action.")
+    previous = {"confirm": "Requested", "reject": "Requested", "start": "Confirmed", "complete": "In Progress"}
+    if booking.status != previous[action]:
+        raise HTTPException(409, "Invalid service booking transition")
     booking.status = status_map[action]
     db.commit()
     return {"booking": {"id": booking.id, "status": booking.status}}
@@ -393,7 +467,9 @@ def admin_dashboard_overview(
             "registeredDoctors": db.query(Doctor).filter(Doctor.deleted_at.is_(None)).count(),
             "registeredHospitals": db.query(Hospital).filter(Hospital.deleted_at.is_(None)).count(),
             "registeredCaretakers": db.query(Caretaker).count(),
-            "registeredNurses": db.query(ServiceProvider).filter(ServiceProvider.provider_type == "NURSE").count(),
+            "registeredNurses": db.query(ServiceProvider)
+            .filter(ServiceProvider.provider_type == "NURSE")
+            .count(),
             "registeredBloodBanks": db.query(BloodBank).count(),
             "registeredDonors": db.query(BloodDonor).count(),
             "registeredAmbulances": db.query(Ambulance).count(),
@@ -410,7 +486,9 @@ def admin_dashboard_overview(
 
 @router.get("/admin/users")
 def admin_list_users(
-    user: AuthPrincipal = Depends(require_roles(UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN, UserRole.SUPPORT_ADMIN)),
+    user: AuthPrincipal = Depends(
+        require_roles(UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN, UserRole.SUPPORT_ADMIN)
+    ),
     db: Session = Depends(get_db),
 ):
     rows = db.query(User).filter(User.deleted_at.is_(None)).order_by(User.created_at.desc()).all()
@@ -439,6 +517,8 @@ def admin_toggle_user_active(
     target = db.get(User, target_user_id)
     if not target:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+    if target.id == user.sub or (target.role in ADMIN_ROLES and user.role != UserRole.SUPER_ADMIN):
+        raise HTTPException(403, "Cannot modify this account")
     target.active = active
     log_audit(db, "user", target_user_id, user.sub, user.role.value, "ADMIN_USER_STATUS", {"active": active})
     db.commit()
@@ -447,7 +527,9 @@ def admin_toggle_user_active(
 
 @router.get("/admin/verifications")
 def admin_list_verifications(
-    user: AuthPrincipal = Depends(require_roles(UserRole.SUPER_ADMIN, UserRole.VERIFICATION_ADMIN, UserRole.OPERATIONS_ADMIN)),
+    user: AuthPrincipal = Depends(
+        require_roles(UserRole.SUPER_ADMIN, UserRole.VERIFICATION_ADMIN, UserRole.OPERATIONS_ADMIN)
+    ),
     db: Session = Depends(get_db),
 ):
     return {
@@ -504,6 +586,7 @@ def admin_verify_entity(
 ):
     if payload.verificationStatus not in {"Verified", "Rejected", "Pending"}:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid verificationStatus.")
+    obj: BloodBank | Caretaker | ServiceProvider | None
     if entity_type == "blood_bank":
         obj = db.get(BloodBank, entity_id)
     elif entity_type == "caretaker":
@@ -514,18 +597,35 @@ def admin_verify_entity(
     elif entity_type == "provider":
         obj = db.get(ServiceProvider, entity_id)
     elif entity_type == "hospital":
-        obj = db.get(Hospital, entity_id)
-        if obj:
-            obj.verified_badge = payload.verificationStatus == "Verified"
-            log_audit(db, entity_type, entity_id, user.sub, user.role.value, "ADMIN_VERIFY", {"status": payload.verificationStatus})
+        hospital = db.get(Hospital, entity_id)
+        if hospital:
+            hospital.verified_badge = payload.verificationStatus == "Verified"
+            log_audit(
+                db,
+                entity_type,
+                entity_id,
+                user.sub,
+                user.role.value,
+                "ADMIN_VERIFY",
+                {"status": payload.verificationStatus},
+            )
             db.commit()
-            return {"id": obj.id, "verificationStatus": payload.verificationStatus}
+            return {"id": hospital.id, "verificationStatus": payload.verificationStatus}
+        raise HTTPException(404, "Hospital not found")
     else:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported entity_type.")
     if not obj:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Entity not found.")
     obj.verification_status = payload.verificationStatus
-    log_audit(db, entity_type, entity_id, user.sub, user.role.value, "ADMIN_VERIFY", {"status": payload.verificationStatus})
+    log_audit(
+        db,
+        entity_type,
+        entity_id,
+        user.sub,
+        user.role.value,
+        "ADMIN_VERIFY",
+        {"status": payload.verificationStatus},
+    )
     db.commit()
     return {"id": obj.id, "verificationStatus": obj.verification_status}
 
@@ -564,16 +664,16 @@ def admin_refund_payment(
     tx = db.get(PaymentTransaction, payment_id)
     if not tx:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found.")
-    tx.status = "Refunded"
-    tx.refund_reason = payload.reason.strip()
-    log_audit(db, "payment", payment_id, user.sub, user.role.value, "ADMIN_REFUND", {"reason": tx.refund_reason})
-    db.commit()
-    return {"id": tx.id, "status": tx.status, "refundReason": tx.refund_reason}
+    if not tx.gateway_configured or tx.status not in ("Paid", "Completed"):
+        raise HTTPException(409, "No settled payment to refund")
+    raise HTTPException(503, "Refund provider not connected")
 
 
 @router.get("/admin/complaints")
 def admin_list_complaints(
-    user: AuthPrincipal = Depends(require_roles(UserRole.SUPER_ADMIN, UserRole.SUPPORT_ADMIN, UserRole.OPERATIONS_ADMIN)),
+    user: AuthPrincipal = Depends(
+        require_roles(UserRole.SUPER_ADMIN, UserRole.SUPPORT_ADMIN, UserRole.OPERATIONS_ADMIN)
+    ),
     db: Session = Depends(get_db),
 ):
     rows = db.query(UserComplaint).order_by(UserComplaint.created_at.desc()).all()
@@ -597,7 +697,9 @@ def admin_list_complaints(
 def admin_update_complaint(
     complaint_id: str,
     payload: AdminComplaintUpdate,
-    user: AuthPrincipal = Depends(require_roles(UserRole.SUPER_ADMIN, UserRole.SUPPORT_ADMIN, UserRole.OPERATIONS_ADMIN)),
+    user: AuthPrincipal = Depends(
+        require_roles(UserRole.SUPER_ADMIN, UserRole.SUPPORT_ADMIN, UserRole.OPERATIONS_ADMIN)
+    ),
     db: Session = Depends(get_db),
 ):
     c = db.get(UserComplaint, complaint_id)
@@ -614,7 +716,9 @@ def admin_update_complaint(
 @router.post("/admin/announcements", status_code=status.HTTP_201_CREATED)
 def admin_create_announcement(
     payload: AdminAnnouncementCreate,
-    user: AuthPrincipal = Depends(require_roles(UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN, UserRole.SUPPORT_ADMIN)),
+    user: AuthPrincipal = Depends(
+        require_roles(UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN, UserRole.SUPPORT_ADMIN)
+    ),
     db: Session = Depends(get_db),
 ):
     ann = AdminAnnouncement(
@@ -625,6 +729,14 @@ def admin_create_announcement(
         created_by_user_id=user.sub,
     )
     db.add(ann)
-    log_audit(db, "announcement", ann.id, user.sub, user.role.value, "ANNOUNCEMENT_SENT", {"target": ann.target_audience})
+    log_audit(
+        db,
+        "announcement",
+        ann.id,
+        user.sub,
+        user.role.value,
+        "ANNOUNCEMENT_SENT",
+        {"target": ann.target_audience},
+    )
     db.commit()
     return {"announcement": {"id": ann.id, "title": ann.title, "targetAudience": ann.target_audience}}

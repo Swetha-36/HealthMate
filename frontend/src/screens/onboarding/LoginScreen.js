@@ -400,7 +400,7 @@ export default function LoginScreen({ navigation }) {
           </View>
 
           <View style={[styles.switchRow, { marginTop: 10 }]}>
-            <Text style={styles.switchLabel}>Hospital Admin or Ambulance Staff?</Text>
+            <Text style={styles.switchLabel}>Doctor, provider, admin or ambulance staff?</Text>
             <TouchableOpacity
               onPress={() => navigation.navigate('StaffPortalAuth')}
               accessibilityRole="button"

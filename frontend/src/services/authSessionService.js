@@ -1,3 +1,4 @@
+import { ecosystemRoute } from '../navigation/ecosystemRoutes.js';
 import {
   API_ENDPOINTS,
   apiRequest,
@@ -28,8 +29,11 @@ function mapBackendRoleToClient(role) {
       return 'hospital_admin';
     case 'AMBULANCE_STAFF':
       return 'ambulance_staff';
-    default:
+    case 'PATIENT':
       return 'patient';
+    default:
+      if (ecosystemRoute(role)) return role.toLowerCase();
+      throw new Error('Unrecognized account role.');
   }
 }
 
@@ -48,6 +52,10 @@ export const authSessionService = {
             doctorId: res.user.linkedDoctorId || null,
             hospitalId: res.user.linkedHospitalId || null,
             ambulanceId: res.user.linkedAmbulanceId || null,
+            providerId: res.user.linkedProviderId || null,
+            bloodBankId: res.user.linkedBloodBankId || null,
+            caretakerId: res.user.linkedCaretakerId || null,
+
             authMode: 'REMOTE_BEARER',
             updatedAt: new Date().toISOString(),
           };
@@ -72,7 +80,7 @@ export const authSessionService = {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
-    if (expectedRole && data.user.role !== expectedRole) {
+    if (expectedRole === 'ECOSYSTEM' ? !ecosystemRoute(data.user.role) : expectedRole && data.user.role !== expectedRole) {
       throw new Error(
         expectedRole === 'PATIENT'
           ? 'Patient sign-in accepts patient accounts only. Use Staff Portal for doctor, hospital, or ambulance accounts.'
@@ -90,6 +98,10 @@ export const authSessionService = {
       doctorId: data.user.linkedDoctorId || null,
       hospitalId: data.user.linkedHospitalId || null,
       ambulanceId: data.user.linkedAmbulanceId || null,
+            providerId: data.user.linkedProviderId || null,
+            bloodBankId: data.user.linkedBloodBankId || null,
+            caretakerId: data.user.linkedCaretakerId || null,
+
       authMode: 'REMOTE_BEARER',
       updatedAt: new Date().toISOString(),
     };
@@ -121,6 +133,10 @@ export const authSessionService = {
       doctorId: data.user.linkedDoctorId || null,
       hospitalId: data.user.linkedHospitalId || null,
       ambulanceId: data.user.linkedAmbulanceId || null,
+            providerId: data.user.linkedProviderId || null,
+            bloodBankId: data.user.linkedBloodBankId || null,
+            caretakerId: data.user.linkedCaretakerId || null,
+
       authMode: 'REMOTE_BEARER',
       isDemo: true,
       updatedAt: new Date().toISOString(),
@@ -154,6 +170,10 @@ export const authSessionService = {
       doctorId: data.user.linkedDoctorId || null,
       hospitalId: data.user.linkedHospitalId || null,
       ambulanceId: data.user.linkedAmbulanceId || null,
+            providerId: data.user.linkedProviderId || null,
+            bloodBankId: data.user.linkedBloodBankId || null,
+            caretakerId: data.user.linkedCaretakerId || null,
+
       authMode: 'REMOTE_BEARER',
       updatedAt: new Date().toISOString(),
     };

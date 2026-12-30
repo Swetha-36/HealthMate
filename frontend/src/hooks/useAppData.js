@@ -15,6 +15,7 @@ import { documentService } from '../services/documentService';
 import { appointmentService } from '../services/appointmentService';
 import { doctorService } from '../services/doctorService';
 import { hospitalService } from '../services/hospitalService';
+import { ensureEcosystemSeeded } from '../services/ecosystemSeedService';
 import { authSessionService } from '../services/authSessionService';
 import { notificationService } from '../services/notificationService';
 import { familyService } from '../services/familyService';
@@ -125,7 +126,7 @@ export function AppDataProvider({ children }) {
           setRecoveryPlans([]);
           setDoctors([]);
           setHospitals([]);
-          if (current.authenticated) {
+          if (current.authenticated && ['doctor', 'hospital_admin', 'ambulance_staff'].includes(current.role)) {
             const catalog = await doctorService.getDoctors();
             setDoctors(current.role === 'doctor' ? catalog.filter(d => d.id === current.doctorId) : catalog);
             setHospitals(await hospitalService.getHospitals());
@@ -133,6 +134,7 @@ export function AppDataProvider({ children }) {
           return;
         }
       }
+      if (!isRemoteEnabled()) await ensureEcosystemSeeded();
       const todayStr = toLocalDateString(new Date());
       await medicineService.reconcileMissedAndUnconfirmedAlerts().catch(() => {});
 

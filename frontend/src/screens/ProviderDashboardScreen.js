@@ -1,3 +1,5 @@
+import { useAppData } from '../hooks/useAppData';
+import { isRemoteEnabled } from '../services/apiClient';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -21,8 +23,14 @@ import { providerAdminService } from '../services/providerAdminService';
 export default function ProviderDashboardScreen({ navigation }) {
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
+  const { authSession, signOut } = useAppData();
+  const remote = isRemoteEnabled();
+  const leave = async () => {
+    if (!remote) return navigation.goBack();
+    await signOut();
+  };
 
-  const [selectedProviderId, setSelectedProviderId] = useState('prv_iv_care');
+  const [selectedProviderId, setSelectedProviderId] = useState(remote ? authSession.providerId : 'prv_iv_care');
   const [loading, setLoading] = useState(true);
   const [dashboard, setDashboard] = useState({
     providers: [],
@@ -66,11 +74,11 @@ export default function ProviderDashboardScreen({ navigation }) {
         overline="PROVIDER WORKSPACE"
         title="Service Provider Portal"
         subtitle="Nurses, physio, labs, pharmacy & equipment partners"
-        onBack={() => navigation.goBack()}
+        onBack={leave}
       />
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        <View style={styles.portalLinks}>
+        {!remote && <View style={styles.portalLinks}>
           <SecondaryButton
             title="Blood Bank Portal"
             size="sm"
@@ -85,13 +93,13 @@ export default function ProviderDashboardScreen({ navigation }) {
             onPress={() => navigation.navigate('CaretakerDashboard')}
             style={{ flex: 1 }}
           />
-        </View>
+        </View>}
 
         {loading ? (
           <ActivityIndicator size="large" color={COLORS.primary} style={{ marginVertical: 40 }} />
         ) : (
           <>
-            <ChipSelector
+            {!remote && <ChipSelector
               label="Select Provider Account"
               horizontal
               options={(providers || []).map((p) => ({
@@ -100,7 +108,7 @@ export default function ProviderDashboardScreen({ navigation }) {
               }))}
               selectedValue={selectedProviderId}
               onSelect={setSelectedProviderId}
-            />
+            />}
 
             {provider ? (
               <Card variant="tinted" style={styles.summaryCard}>
@@ -144,7 +152,7 @@ export default function ProviderDashboardScreen({ navigation }) {
                 icon={<Stethoscope size={24} color={COLORS.primary} />}
                 title="No incoming bookings for this provider"
                 message="Service bookings requested by patients from Medical Services will appear here."
-                actionTitle="Open Medical Services"
+                actionTitle={remote ? undefined : 'Open Medical Services'}
                 onAction={() => navigation.navigate('ServicesDirectory')}
               />
             ) : (

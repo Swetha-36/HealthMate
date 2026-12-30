@@ -301,6 +301,8 @@ def delete_hospital_photo(
     db.delete(photo)
     db.commit()
     hosp = db.get(Hospital, hospital_id)
+    if not hosp:
+        raise HTTPException(404, "Hospital not found.")
     return {"hospital": hydrate_hospital(db, hosp)}
 
 
@@ -393,6 +395,8 @@ def update_equipment(
         eq.status = payload.status
     db.commit()
     hosp = db.get(Hospital, hospital_id)
+    if not hosp:
+        raise HTTPException(404, "Hospital not found.")
     return {"hospital": hydrate_hospital(db, hosp)}
 
 
@@ -410,6 +414,8 @@ def delete_equipment(
     db.delete(eq)
     db.commit()
     hosp = db.get(Hospital, hospital_id)
+    if not hosp:
+        raise HTTPException(404, "Hospital not found.")
     return {"hospital": hydrate_hospital(db, hosp)}
 
 

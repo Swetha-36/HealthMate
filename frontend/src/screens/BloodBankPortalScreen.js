@@ -1,3 +1,5 @@
+import { useAppData } from '../hooks/useAppData';
+import { isRemoteEnabled } from '../services/apiClient';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -40,6 +42,12 @@ const REQUEST_STATUS_ACTIONS = [
 export default function BloodBankPortalScreen({ navigation }) {
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
+  const { authSession, signOut } = useAppData();
+  const remote = isRemoteEnabled();
+  const leave = async () => {
+    if (!remote) return navigation.goBack();
+    await signOut();
+  };
 
   const [tab, setTab] = useState('inventory'); // 'inventory' | 'requests' | 'register'
   const [loading, setLoading] = useState(true);
@@ -66,8 +74,8 @@ export default function BloodBankPortalScreen({ navigation }) {
       bloodBankService.listBloodBanks(),
       bloodBankService.listBloodRequests(),
     ]);
-    return { bbList, reqList };
-  }, []);
+    return { bbList: remote ? bbList.filter(b => b.id === authSession?.bloodBankId) : bbList, reqList };
+  }, [remote, authSession?.bloodBankId]);
 
   useEffect(() => {
     let active = true;
@@ -161,7 +169,7 @@ export default function BloodBankPortalScreen({ navigation }) {
         overline="FACILITY PORTAL"
         title="Blood Bank Management"
         subtitle="Licensed inventory updates & patient request triage"
-        onBack={() => navigation.goBack()}
+        onBack={leave}
       />
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>

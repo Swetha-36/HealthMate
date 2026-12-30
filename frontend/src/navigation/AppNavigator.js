@@ -1,3 +1,16 @@
+import { ecosystemRoute } from './ecosystemRoutes';
+import { isRemoteEnabled } from '../services/apiClient';
+import AdminDashboardScreen from '../screens/AdminDashboardScreen';
+import BloodBankPortalScreen from '../screens/BloodBankPortalScreen';
+import CaretakerDashboardScreen from '../screens/CaretakerDashboardScreen';
+import ProviderDashboardScreen from '../screens/ProviderDashboardScreen';
+import BloodSearchScreen from '../screens/BloodSearchScreen';
+import CaretakerBookingScreen from '../screens/CaretakerBookingScreen';
+import CaretakerDirectoryScreen from '../screens/CaretakerDirectoryScreen';
+import DonorRegistrationScreen from '../screens/DonorRegistrationScreen';
+import ServiceBookingScreen from '../screens/ServiceBookingScreen';
+import ServicesDirectoryScreen from '../screens/ServicesDirectoryScreen';
+import AmbulanceBookingScreen from '../screens/AmbulanceBookingScreen';
 import {Hub,RequestScreen,Tracker,Donor,Desk,Incoming} from '../features/lifeline/Blood';
 import {LifelineNotificationBridge} from '../features/lifeline/notifications';
 import {Transport,Pharmacy} from '../features/lifeline/Operations';
@@ -68,7 +81,7 @@ const Stack = createNativeStackNavigator();
 export default function AppNavigator() {
   const { COLORS, TYPOGRAPHY, dark } = useAppTheme();
   const styles = useStyles();
-  const { loading, error, session, refreshAll } = useAppData();
+  const { loading, error, session, authSession, refreshAll } = useAppData();
   const reduceMotion = useReducedMotion();
   const navigationTheme=React.useMemo(()=>{
     const base=dark?DarkTheme:DefaultTheme;
@@ -136,14 +149,17 @@ export default function AppNavigator() {
     );
   }
 
-  const initialRoute = !hasCompletedOnboarding
+  const portal = authSession?.authenticated && ecosystemRoute(authSession.role);
+  const patient = session?.signedIn && authSession?.role === 'patient';
+  const demo = patient && session?.isDemo && !isRemoteEnabled();
+  const initialRoute = portal || (!hasCompletedOnboarding
     ? 'SimpleOnboarding'
     : session?.signedIn
       ? 'MainTabs'
-      : 'FeaturesIntro';
+      : 'FeaturesIntro');
 
   return (
-    <NavigationContainer theme={navigationTheme}
+    <NavigationContainer key={portal || 'standard'} theme={navigationTheme}
       ref={navigationRef}
       onStateChange={trackScreen}
       onReady={() => {
@@ -153,7 +169,7 @@ export default function AppNavigator() {
     >
       {navReady && <Incoming navigation={navigationRef} screen={screen} />}
       <LifelineNotificationBridge navigationRef={navigationRef} ready={navReady} />
-      <MedicineReminderController navigationRef={navigationRef} ready={navReady} />
+      {patient && <MedicineReminderController navigationRef={navigationRef} ready={navReady} />}
       <MedminiHost navigation={navigationRef} screen={screen}>
         <Stack.Navigator
         initialRouteName={initialRoute}
@@ -163,6 +179,11 @@ export default function AppNavigator() {
           animation: reduceMotion ? 'none' : 'slide_from_right',
         }}
       >
+          {(demo || portal === 'AdminDashboard') && <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} />}
+          {(demo || portal === 'BloodBankPortal') && <Stack.Screen name="BloodBankPortal" component={BloodBankPortalScreen} />}
+          {(demo || portal === 'CaretakerDashboard') && <Stack.Screen name="CaretakerDashboard" component={CaretakerDashboardScreen} />}
+          {(demo || portal === 'ProviderDashboard') && <Stack.Screen name="ProviderDashboard" component={ProviderDashboardScreen} />}
+          {!portal && <Stack.Group>
         <Stack.Screen name="SimpleOnboarding" component={SimpleOnboardingScreen} />
         <Stack.Screen name="FeaturesIntro" component={FeaturesIntroScreen} />
         <Stack.Screen name="Login" component={LoginScreen} />
@@ -170,6 +191,13 @@ export default function AppNavigator() {
         <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
         <Stack.Screen name="PatientDetails" component={PatientDetailsScreen} />
         <Stack.Screen name="OnboardingHome" component={OnboardingHomeScreen} />
+          {patient && <Stack.Screen name="BloodSearch" component={BloodSearchScreen} />}
+          {patient && <Stack.Screen name="CaretakerBooking" component={CaretakerBookingScreen} />}
+          {patient && <Stack.Screen name="CaretakerDirectory" component={CaretakerDirectoryScreen} />}
+          {patient && <Stack.Screen name="DonorRegistration" component={DonorRegistrationScreen} />}
+          {patient && <Stack.Screen name="ServiceBooking" component={ServiceBookingScreen} />}
+          {patient && <Stack.Screen name="ServicesDirectory" component={ServicesDirectoryScreen} />}
+          {(patient || authSession?.role === 'ambulance_staff') && <Stack.Screen name="AmbulanceBooking" component={AmbulanceBookingScreen} />}
           <Stack.Screen name="MainTabs" component={TabNavigator} />
 
           <Stack.Screen name="AddMedicine" component={AddMedicineScreen} />
@@ -222,6 +250,7 @@ export default function AppNavigator() {
           <Stack.Screen name="Vitals" component={VitalsScreen} />
           <Stack.Screen name="VisitSummary" component={VisitSummaryScreen} />
           <Stack.Screen name="RecoveryAtHome" component={RecoveryAtHomeScreen} />
+          </Stack.Group>}
         </Stack.Navigator>
       </MedminiHost>
     </NavigationContainer>

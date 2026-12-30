@@ -11,7 +11,7 @@ from app.core.config import get_settings
 def build_engine(database_url: str | None = None) -> Engine:
     settings = get_settings()
     url = database_url or settings.database_url
-    connect_args = {}
+    connect_args: dict[str, bool | None] = {}
     if url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
     elif "psycopg" in url:

@@ -198,41 +198,41 @@ def deliver_batch(
     # Phase 3: Re-validate live state before persisting provider outcomes
     now_commit = utc(clock())
     for idx, item in enumerate(outbound):
-        inv = db.get(Invite, item["invite_id"], with_for_update=True)
-        if not inv or inv.lease_owner != worker_id:
+        live_inv = db.get(Invite, item["invite_id"], with_for_update=True)
+        if not live_inv or live_inv.lease_owner != worker_id:
             continue
-        case = db.get(Case, item["case_id"])
-        donor = db.get(Donor, item["donor_id"])
+        live_case = db.get(Case, item["case_id"])
+        live_donor = db.get(Donor, item["donor_id"])
 
         # Mid-flight cancellation / expiration wins over stale retry updates
-        if inv.state != "OFFERED":
-            inv.delivery_state = "CANCELLED"
-            inv.lease_owner = None
-            inv.lease_expires_at = None
+        if live_inv.state != "OFFERED":
+            live_inv.delivery_state = "CANCELLED"
+            live_inv.lease_owner = None
+            live_inv.lease_expires_at = None
             stats["cancelled"] += 1
             continue
-        if not case or case.state != "VERIFIED" or not case.expires or utc(case.expires) <= now_commit:
-            inv.delivery_state = "EXPIRED"
-            inv.lease_owner = None
-            inv.lease_expires_at = None
+        if not live_case or live_case.state != "VERIFIED" or not live_case.expires or utc(live_case.expires) <= now_commit:
+            live_inv.delivery_state = "EXPIRED"
+            live_inv.lease_owner = None
+            live_inv.lease_expires_at = None
             stats["cancelled"] += 1
             continue
 
         if http_error_code is not None:
             if http_error_code.startswith("CredentialError") or http_error_code == "RedirectBlocked":
-                _requeue_or_exhaust(inv, now_commit, http_error_code, inv.delivery_attempts)
+                _requeue_or_exhaust(live_inv, now_commit, http_error_code, live_inv.delivery_attempts)
                 stats["exhausted"] += 1
             else:
-                _requeue_or_exhaust(inv, now_commit, http_error_code, max_tries, retry_after=retry_after)
-                if inv.delivery_state == "EXHAUSTED":
+                _requeue_or_exhaust(live_inv, now_commit, http_error_code, max_tries, retry_after=retry_after)
+                if live_inv.delivery_state == "EXHAUSTED":
                     stats["exhausted"] += 1
                 else:
                     stats["retry"] += 1
             continue
 
         if tickets is None or idx >= len(tickets) or not isinstance(tickets[idx], dict):
-            _requeue_or_exhaust(inv, now_commit, "PartialResponse", max_tries)
-            if inv.delivery_state == "EXHAUSTED":
+            _requeue_or_exhaust(live_inv, now_commit, "PartialResponse", max_tries)
+            if live_inv.delivery_state == "EXHAUSTED":
                 stats["exhausted"] += 1
             else:
                 stats["retry"] += 1
@@ -241,36 +241,36 @@ def deliver_batch(
         ticket = tickets[idx]
         t_status = ticket.get("status")
         if t_status == "ok":
-            inv.sent = now_commit
-            inv.delivery_state = "TICKET_ACCEPTED"
+            live_inv.sent = now_commit
+            live_inv.delivery_state = "TICKET_ACCEPTED"
             raw_tid = ticket.get("id")
             if isinstance(raw_tid, str) and raw_tid.strip():
-                inv.provider_ticket_id = raw_tid.strip()[:96]
-            inv.last_error_code = None
-            inv.next_attempt_at = None
-            inv.lease_owner = None
-            inv.lease_expires_at = None
+                live_inv.provider_ticket_id = raw_tid.strip()[:96]
+            live_inv.last_error_code = None
+            live_inv.next_attempt_at = None
+            live_inv.lease_owner = None
+            live_inv.lease_expires_at = None
             stats["accepted"] += 1
         else:
             err_code = _safe_error_code((ticket.get("details") or {}).get("error") or ticket.get("message") or "PushError")
             if err_code == "DeviceNotRegistered":
-                _clear_token_if_unchanged(donor, item["token_updated_at"])
-                inv.delivery_state = "INVALID_DESTINATION"
-                inv.last_error_code = err_code
-                inv.lease_owner = None
-                inv.lease_expires_at = None
+                _clear_token_if_unchanged(live_donor, item["token_updated_at"])
+                live_inv.delivery_state = "INVALID_DESTINATION"
+                live_inv.last_error_code = err_code
+                live_inv.lease_owner = None
+                live_inv.lease_expires_at = None
                 stats["invalid"] += 1
             elif err_code in RETRYABLE_ERROR_CODES:
-                _requeue_or_exhaust(inv, now_commit, err_code, max_tries)
-                if inv.delivery_state == "EXHAUSTED":
+                _requeue_or_exhaust(live_inv, now_commit, err_code, max_tries)
+                if live_inv.delivery_state == "EXHAUSTED":
                     stats["exhausted"] += 1
                 else:
                     stats["retry"] += 1
             else:
-                inv.delivery_state = "INVALID_DESTINATION"
-                inv.last_error_code = err_code
-                inv.lease_owner = None
-                inv.lease_expires_at = None
+                live_inv.delivery_state = "INVALID_DESTINATION"
+                live_inv.last_error_code = err_code
+                live_inv.lease_owner = None
+                live_inv.lease_expires_at = None
                 stats["invalid"] += 1
 
     db.commit()
@@ -335,7 +335,7 @@ def check_receipts(
     now_checked = utc(clock())
     for inv in rows:
         inv.receipt_checked_at = now_checked
-        rec = receipt_map.get(inv.provider_ticket_id)
+        rec = receipt_map.get(inv.provider_ticket_id or "")
         if not isinstance(rec, dict):
             continue
         stats["checked"] += 1

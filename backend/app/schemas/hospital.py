@@ -104,7 +104,7 @@ class HospitalDoctorAssign(BaseModel):
     about: str = ""
     consultationTimings: str = "09:00 AM - 05:00 PM"
     workingDays: List[int] = Field(default_factory=lambda: [1, 2, 3, 4, 5])
-    consultationTypes: List[Literal["In-Person", "Video"]] = Field(default_factory=lambda: ["In-Person", "Video"])
+    consultationTypes: List[Literal["In-Person", "Video"]] = Field(default=["In-Person", "Video"])
     emergencyAvailable: Optional[bool] = None
     currentStatus: Literal["Available", "In Surgery", "Emergency Duty", "Off Duty"] = "Available"
     isPrimary: bool = True

@@ -1,4 +1,5 @@
 """Healthcare services directory (14 categories), bookings, and provider reviews."""
+
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -6,18 +7,18 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import AuthPrincipal, UserRole, get_current_user, require_roles
+from app.core.dependencies import PROVIDER_ROLES, AuthPrincipal, UserRole, get_current_user, require_roles
 from app.db.session import get_db
 from app.db.spatial import haversine_km
-from app.models.domain import (
+from app.models.domain import Notification
+from app.models.ecosystem import (
     HealthcareService,
-    Notification,
     PaymentTransaction,
     ProviderReview,
     ServiceBooking,
     ServiceProvider,
 )
-from app.services.patient_access import assert_patient_access
+from app.services.patient_access import resolve_patient_access
 from app.services.serializers import create_id, log_audit
 
 router = APIRouter(prefix="/services", tags=["Healthcare Services"])
@@ -59,7 +60,9 @@ class ServiceReviewCreate(BaseModel):
     comment: str = Field(default="", max_length=500)
 
 
-def _service_out(srv: HealthcareService, prov: Optional[ServiceProvider], lat: Optional[float], lng: Optional[float]) -> dict:
+def _service_out(
+    srv: HealthcareService, prov: Optional[ServiceProvider], lat: Optional[float], lng: Optional[float]
+) -> dict:
     dist_km = (
         haversine_km(lat, lng, prov.latitude, prov.longitude)
         if prov and lat is not None and lng is not None
@@ -98,7 +101,9 @@ def _service_out(srv: HealthcareService, prov: Optional[ServiceProvider], lat: O
     }
 
 
-def _booking_out(b: ServiceBooking, srv: Optional[HealthcareService] = None, prov: Optional[ServiceProvider] = None) -> dict:
+def _booking_out(
+    b: ServiceBooking, srv: Optional[HealthcareService] = None, prov: Optional[ServiceProvider] = None
+) -> dict:
     return {
         "id": b.id,
         "bookingCode": b.booking_code,
@@ -123,7 +128,7 @@ def _booking_out(b: ServiceBooking, srv: Optional[HealthcareService] = None, pro
     }
 
 
-@router.get("/categories")
+@router.get("/booking-categories")
 def list_service_categories():
     return {"categories": SERVICE_CATEGORIES}
 
@@ -143,8 +148,14 @@ def list_services(
     city_low = city.strip().lower()
 
     results = []
+    providers = {
+        p.id: p
+        for p in db.query(ServiceProvider).filter(ServiceProvider.id.in_({s.provider_id for s in rows})).all()
+    }
     for srv in rows:
-        prov = db.get(ServiceProvider, srv.provider_id)
+        prov = providers.get(srv.provider_id)
+        if not prov or not prov.available or prov.verification_status != "Verified":
+            continue
         if cat_low and cat_low != "all" and cat_low not in srv.category.lower():
             continue
         if city_low and prov and city_low not in f"{prov.city} {prov.area or ''} {prov.address}".lower():
@@ -156,7 +167,13 @@ def list_services(
         results.append(_service_out(srv, prov, lat, lng))
 
     if lat is not None and lng is not None:
-        results.sort(key=lambda x: x["provider"]["distanceKm"] if x.get("provider") and x["provider"]["distanceKm"] is not None else 99999)
+        results.sort(
+            key=lambda x: (
+                x["provider"]["distanceKm"]
+                if x.get("provider") and x["provider"]["distanceKm"] is not None
+                else 99999
+            )
+        )
     return {"services": results, "categories": SERVICE_CATEGORIES}
 
 
@@ -169,14 +186,23 @@ def list_my_service_bookings(
     if user.role == UserRole.PATIENT:
         pid = user.linked_patient_id or user.sub
         query = query.filter(ServiceBooking.patient_id == pid)
-    elif user.linked_provider_id:
+    elif user.role in PROVIDER_ROLES and user.linked_provider_id:
         query = query.filter(ServiceBooking.provider_id == user.linked_provider_id)
+    else:
+        raise HTTPException(403, "No service booking scope")
     rows = query.order_by(ServiceBooking.created_at.desc()).all()
+    services = {
+        s.id: s
+        for s in db.query(HealthcareService)
+        .filter(HealthcareService.id.in_({b.service_id for b in rows}))
+        .all()
+    }
+    providers = {
+        p.id: p
+        for p in db.query(ServiceProvider).filter(ServiceProvider.id.in_({b.provider_id for b in rows})).all()
+    }
     return {
-        "bookings": [
-            _booking_out(b, db.get(HealthcareService, b.service_id), db.get(ServiceProvider, b.provider_id))
-            for b in rows
-        ]
+        "bookings": [_booking_out(b, services.get(b.service_id), providers.get(b.provider_id)) for b in rows]
     }
 
 
@@ -190,6 +216,8 @@ def create_service_booking(
     if not srv or not srv.available:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Service not found or unavailable.")
     prov = db.get(ServiceProvider, srv.provider_id)
+    if not prov or not prov.available or prov.verification_status != "Verified":
+        raise HTTPException(409, "Provider unavailable")
     if srv.requires_prescription and not (payload.prescriptionReference or "").strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -197,7 +225,7 @@ def create_service_booking(
         )
 
     target_patient_id = payload.patientId or user.linked_patient_id or user.sub
-    assert_patient_access(db, user, target_patient_id, "appointments")
+    resolve_patient_access(db, user, target_patient_id, "can_manage_appointments")
 
     bid = create_id("sbk")
     code = f"SVC-{datetime.now(timezone.utc).strftime('%y%m')}-{bid[-4:].upper()}"
@@ -256,7 +284,15 @@ def create_service_booking(
                 related_id=bid,
             )
         )
-    log_audit(db, "service_booking", bid, user.sub, user.role.value, "SERVICE_BOOKING_CREATED", {"category": srv.category})
+    log_audit(
+        db,
+        "service_booking",
+        bid,
+        user.sub,
+        user.role.value,
+        "SERVICE_BOOKING_CREATED",
+        {"category": srv.category},
+    )
     db.commit()
     db.refresh(booking)
     return {"booking": _booking_out(booking, srv, prov)}
@@ -268,12 +304,14 @@ def cancel_service_booking(
     user: AuthPrincipal = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    booking = db.get(ServiceBooking, booking_id)
+    booking = db.get(ServiceBooking, booking_id, with_for_update=True)
     if not booking:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found.")
     pid = user.linked_patient_id or user.sub
-    if user.role == UserRole.PATIENT and booking.patient_id != pid:
+    if user.role != UserRole.PATIENT or booking.patient_id != pid:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden for this booking.")
+    if booking.status not in {"Requested", "Confirmed"}:
+        raise HTTPException(409, "Booking cannot be cancelled")
     booking.status = "Cancelled"
     log_audit(db, "service_booking", booking_id, user.sub, user.role.value, "SERVICE_BOOKING_CANCELLED", {})
     db.commit()

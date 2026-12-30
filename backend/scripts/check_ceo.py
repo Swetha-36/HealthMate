@@ -1,8 +1,9 @@
 """Synthetic demo only. Creates a cancelled appointment and corresponding audit trail."""
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
-import sys
+
 import httpx
 
 

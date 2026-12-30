@@ -1,3 +1,5 @@
+import { useAppData } from '../hooks/useAppData';
+import { isRemoteEnabled } from '../services/apiClient';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -29,8 +31,14 @@ const ADMIN_ROLES = Object.keys(ADMIN_ROLE_LABELS);
 export default function AdminDashboardScreen({ navigation }) {
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
+  const { authSession, signOut } = useAppData();
+  const remote = isRemoteEnabled();
+  const leave = async () => {
+    if (!remote) return navigation.goBack();
+    await signOut();
+  };
 
-  const [adminRole, setAdminRole] = useState('SUPER_ADMIN');
+  const [adminRole, setAdminRole] = useState(remote ? authSession.role.toUpperCase() : 'SUPER_ADMIN');
   const [activeTab, setActiveTab] = useState('overview');
   const [loading, setLoading] = useState(true);
   const [dashboard, setDashboard] = useState({
@@ -129,7 +137,7 @@ export default function AdminDashboardScreen({ navigation }) {
         overline="PLATFORM GOVERNANCE"
         title="Admin Control Center"
         subtitle="Role-based operational, verification & analytics console"
-        onBack={() => navigation.goBack()}
+        onBack={leave}
       />
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
@@ -140,13 +148,13 @@ export default function AdminDashboardScreen({ navigation }) {
           </Text>
         </View>
 
-        <ChipSelector
+        {!remote && <ChipSelector
           label="Active Admin Role (RBAC)"
           horizontal
           options={ADMIN_ROLES.map((r) => ({ label: ADMIN_ROLE_LABELS[r], value: r }))}
           selectedValue={adminRole}
           onSelect={setAdminRole}
-        />
+        />}
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll}>
           <View style={styles.tabRow}>

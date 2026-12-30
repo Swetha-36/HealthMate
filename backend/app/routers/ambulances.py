@@ -67,7 +67,7 @@ def register_ambulance(
         availability_status="Available",
         current_latitude=payload.latitude if has_coords else None,
         current_longitude=payload.longitude if has_coords else None,
-        current_location=to_wkt_point(payload.latitude, payload.longitude) if has_coords else None,
+        current_location=to_wkt_point(payload.latitude, payload.longitude) if payload.latitude is not None and payload.longitude is not None else None,
         last_location_at=datetime.now(timezone.utc) if has_coords else None,
     )
     db.add(amb)
@@ -269,7 +269,8 @@ async def accept_assignment(
     if sos:
         db.refresh(sos)
         payload = sanitize_emergency_for_role(db, sos, user, include_decrypted_medical=False)
-        await ws_manager.broadcast(f"emergency:{sos.id}", "emergency.updated", payload)
+        if payload is not None:
+            await ws_manager.broadcast(f"emergency:{sos.id}", "emergency.updated", payload)
     return {"ok": True, "emergencyStatus": sos.status if sos else None}
 
 

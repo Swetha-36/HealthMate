@@ -48,9 +48,7 @@ class BridgeProvider(Protocol):
     def request_call(self, req: BridgeCallRequest) -> BridgeCallResult: ...
 
 
-def _utc(dt: datetime | None) -> datetime | None:
-    if dt is None:
-        return None
+def _utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
 
 

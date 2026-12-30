@@ -102,7 +102,7 @@ def create_vital_reading(
         user_id=user.sub,
         metric_type=payload.metricType,
         value_primary=float(payload.valuePrimary),
-        value_secondary=float(payload.valueSecondary) if payload.metricType == "BP" else None,
+        value_secondary=float(payload.valueSecondary) if payload.metricType == "BP" and payload.valueSecondary is not None else None,
         unit=METRIC_UNITS[payload.metricType],
         context=(payload.context or "").strip() or None,
         status_level=classification["statusLevel"],

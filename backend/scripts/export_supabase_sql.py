@@ -4,8 +4,8 @@ from pathlib import Path
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.schema import CreateIndex, CreateTable
 
-from app.db.base import Base
 import app.models.domain  # noqa: F401
+from app.db.base import Base
 
 
 def generate_supabase_sql() -> str:

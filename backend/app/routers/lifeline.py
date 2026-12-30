@@ -49,6 +49,7 @@ from app.schemas.emergency_ambulance import EmergencyTriggerRequest
 from app.services.emergency_service import build_tracking_snapshot, create_emergency_sos
 from app.services.lifeline import active, banks, close, expand, utc
 from app.services.lifeline_bridge import (
+    BridgeKind,
     apply_bridge_webhook_status,
     is_bridge_enabled,
     request_masked_call,
@@ -184,7 +185,7 @@ def _masked_enabled() -> bool:
     return is_bridge_enabled()
 
 
-def _dispatch_bridge(db: Session, kind: str, record: str, caller: str, deadline) -> dict:
+def _dispatch_bridge(db: Session, kind: BridgeKind, record: str, caller: str, deadline) -> dict:
     return request_masked_call(
         db,
         kind=kind,
@@ -301,7 +302,8 @@ def verify(db, c):
 @router.get("/cases/{cid}/proof")
 def evidence(cid: str, u: Actor, db: DB):
     c = db.get(Case, cid)
-    check(c and (allowed(db, u, c) or desk(db, u) == c.bank))
+    if not (c and (allowed(db, u, c) or desk(db, u) == c.bank)):
+        raise HTTPException(403, "Access denied")
     audit(db, u, "PROOF_VIEW", cid)
     db.commit()
     return decrypt_sensitive_json(c.proof) or {}
@@ -310,19 +312,23 @@ def evidence(cid: str, u: Actor, db: DB):
 @router.post("/cases/{cid}")
 def change(cid: str, p: Change, u: Actor, db: DB):
     c = db.get(Case, cid, with_for_update=True)
-    check(c, "Unknown case", 404)
+    if not (c):
+        raise HTTPException(404, "Unknown case")
+    if c.units is None or c.filled is None:
+        raise HTTPException(409, "Incomplete unit counts")
     a = p.action
     t = now()
     bank = desk(db, u)
     accepted_token = None
     if a in ("accept", "decline", "withdraw"):
         i = db.query(Invite).filter_by(case_id=cid, donor=u.sub).with_for_update().first()
-        check(i and u.role == UserRole.PATIENT)
+        if not (i and u.role == UserRole.PATIENT):
+            raise HTTPException(403, "Access denied")
         check(c.state == "VERIFIED" and utc(c.expires) > t, "Request expired", 409)
         if a == "accept":
             d = db.get(Donor, u.sub, with_for_update=True)
             check(
-                active(d, t) and d.group == c.group and i.state in ("OFFERED", "ACCEPTED"),
+                d is not None and active(d, t) and d.group == c.group and i.state in ("OFFERED", "ACCEPTED"),
                 "Invitation unavailable",
                 409,
             )
@@ -343,7 +349,8 @@ def change(cid: str, p: Change, u: Actor, db: DB):
             i.next_attempt_at = None
     elif a in ("reserve", "release"):
         o = db.query(BankOffer).filter_by(case_id=cid, bank=bank).first()
-        check(bank and o)
+        if not (bank and o):
+            raise HTTPException(403, "Access denied")
         check(c.state == "VERIFIED" and utc(c.expires) > t, "Case inactive", 409)
         other = (
             db.query(func.sum(BankOffer.units))
@@ -389,13 +396,15 @@ def change(cid: str, p: Change, u: Actor, db: DB):
             check(c.state == "VERIFIED" and utc(c.expires) > t, "Request inactive", 409)
             if a == "receive":
                 o = db.query(BankOffer).filter_by(case_id=cid, bank=p.bank).first()
-                check(o and o.units and utc(o.expires) > t, "Reservation expired", 409)
+                if not (o and o.units and utc(o.expires) > t):
+                    raise HTTPException(409, "Reservation expired")
                 c.filled += o.units
                 o.units = 0
             else:
                 check(bool(p.token), "Check-in code required", 422)
                 i = db.query(Invite).filter_by(case_id=cid, token=p.token).with_for_update().first()
-                check(i, "Invalid check-in code", 409)
+                if not (i):
+                    raise HTTPException(409, "Invalid check-in code")
                 if a == "scan":
                     check(i.state == "ACCEPTED", "Already checked in", 409)
                     i.state = "CHECKED_IN"
@@ -406,13 +415,12 @@ def change(cid: str, p: Change, u: Actor, db: DB):
                         cooldown_days = 14 if c.product == "SDP" else 90
                         review_dt = t + timedelta(days=cooldown_days)
                     else:
-                        check(
-                            p.until and p.until > t.date(),
-                            "Bank must record a future review date",
-                            422,
-                        )
+                        if p.until is None or p.until <= t.date():
+                            raise HTTPException(422, "Bank must record a future review date")
                         review_dt = t.replace(year=p.until.year, month=p.until.month, day=p.until.day)
                     d = db.get(Donor, i.donor, with_for_update=True)
+                    if not d:
+                        raise HTTPException(409, "Donor unavailable")
                     d.active = False
                     d.until = review_dt
                     i.state = a.upper()
@@ -446,7 +454,7 @@ def inbox(u: Member, db: DB):
     t = now()
     masked = _masked_enabled()
     d = db.get(Donor, u.sub)
-    if not active(d, t):
+    if d is None or not active(d, t):
         return {"alerts": [], "masked": masked}
     rows = (
         db.query(Invite, Case, Hospital.name)
@@ -469,7 +477,7 @@ def inbox(u: Member, db: DB):
                 id=c.id,
                 group=c.group,
                 product=c.product,
-                units=c.units - c.filled,
+                units=(c.units or 0) - (c.filled or 0),
                 expires=utc(c.expires),
                 bank=name,
                 state=i.state,
@@ -557,7 +565,7 @@ def board(u: Actor, db: DB):
             )
         )
     alerts = []
-    if active(d, t):
+    if d is not None and active(d, t):
         for i, c in (
             db.query(Invite, Case)
             .join(Case, Case.id == Invite.case_id)
@@ -575,7 +583,7 @@ def board(u: Actor, db: DB):
                     bank=sites.get(c.bank),
                     group=c.group,
                     product=c.product,
-                    units=c.units - c.filled,
+                    units=(c.units or 0) - (c.filled or 0),
                     distance=i.distance,
                     state=i.state,
                     token=i.token if i.state == "ACCEPTED" else None,
@@ -601,7 +609,7 @@ def board(u: Actor, db: DB):
             if not bobj:
                 continue
             dist = None
-            if has_donor_loc:
+            if has_donor_loc and d is not None:
                 raw_dist = haversine_km(d.lat, d.lon, bobj.latitude, bobj.longitude)
                 if raw_dist is None or raw_dist > 5.0:
                     continue
@@ -612,7 +620,7 @@ def board(u: Actor, db: DB):
                     bank=sites.get(c.bank),
                     group=c.group,
                     product=c.product,
-                    remaining=c.units - c.filled,
+                    remaining=(c.units or 0) - (c.filled or 0),
                     critical=c.critical,
                     distance=dist,
                 )
@@ -771,6 +779,8 @@ def count(p: list[Count], u: Actor, db: DB):
         lot.count = item.count
         lot.observed = t
         lot.blocked = lot.count < reserved.get(lot.id, 0)
+        if lot.version is None:
+            raise HTTPException(409, "Missing stock version")
         lot.version += 1
         audit(db, u, "QUARANTINE" if lot.blocked else "STOCK_COUNT", lot.id)
     db.commit()
@@ -781,7 +791,8 @@ def count(p: list[Count], u: Actor, db: DB):
 def reserve(p: Reserve, u: Member, db: DB):
     t = now()
     lot = db.get(Lot, p.id, with_for_update=True)
-    check(lot, "Unknown lot", 404)
+    if not (lot):
+        raise HTTPException(404, "Unknown lot")
     h = db.query(Hold).filter_by(owner=u.sub, nonce=p.nonce).first()
     if h:
         check(
@@ -790,8 +801,12 @@ def reserve(p: Reserve, u: Member, db: DB):
             409,
         )
         return {"id": h.id, "expires": h.expires}
+    partner = db.get(PharmacyPartner, lot.pharmacy)
     check(
-        db.get(PharmacyPartner, lot.pharmacy).is_active
+        partner
+        and partner.is_active
+        and lot.count is not None
+        and lot.expiry is not None
         and lot.version == p.version
         and not lot.blocked
         and lot.expiry > t.date().isoformat()
@@ -807,6 +822,8 @@ def reserve(p: Reserve, u: Member, db: DB):
         units=p.units,
         expires=t + timedelta(minutes=10),
     )
+    if lot.version is None:
+        raise HTTPException(409, "Missing stock version")
     lot.version += 1
     db.add(h)
     db.flush()
@@ -818,7 +835,9 @@ def reserve(p: Reserve, u: Member, db: DB):
 @router.post("/holds/{hid}/release")
 def release(hid: str, u: Actor, db: DB):
     h = db.get(Hold, hid, with_for_update=True)
-    check(h and (h.owner == u.sub or db.get(Lot, h.lot).pharmacy == shop(db, u)))
+    lot = db.get(Lot, h.lot) if h and h.owner != u.sub else None
+    if not h or (h.owner != u.sub and (not lot or lot.pharmacy != shop(db, u))):
+        raise HTTPException(403, "Access denied")
     if h.state == "HELD":
         h.state = "RELEASED"
         audit(db, u, "RELEASE", hid)
@@ -859,13 +878,11 @@ async def bridge_webhook(request: Request, db: DB):
 def bridge_ambulance(request: Request, p: Receipt, db: DB):
     t = now()
     r = db.get(Ride, lookup(p.receipt))
-    check(r and r.incident and utc(r.created) > t - timedelta(hours=24), "Receipt unknown or expired", 404)
+    if not (r and r.incident and utc(r.created) > t - timedelta(hours=24)):
+        raise HTTPException(404, "Receipt unknown or expired")
     s = db.get(EmergencyRequest, r.incident)
-    check(
-        s and s.status not in ("CANCELLED", "PATIENT_ARRIVED") and s.assigned_ambulance_id,
-        "No active ambulance assigned",
-        409,
-    )
+    if not (s and s.status not in ("CANCELLED", "PATIENT_ARRIVED") and s.assigned_ambulance_id):
+        raise HTTPException(409, "No active ambulance assigned")
     deadline = utc(r.created) + timedelta(hours=24)
     res = _dispatch_bridge(db, "ambulance", s.id, r.id[:12], deadline)
     log_audit(db, "lifeline", s.id, "guest", "PATIENT", "BRIDGE_REQUESTED", {})
@@ -879,11 +896,13 @@ def bridge(kind: Literal["donor", "pharmacy", "requester"], ident: str, u: Membe
     if kind == "donor":
         i = db.query(Invite).filter_by(case_id=ident, donor=u.sub, state="ACCEPTED").first()
         c = db.get(Case, ident)
-        check(i and c and c.state == "VERIFIED" and utc(c.expires) > t)
+        if not (i and c and c.state == "VERIFIED" and utc(c.expires) > t):
+            raise HTTPException(403, "Access denied")
         deadline = c.expires
     elif kind == "requester":
         c = db.get(Case, ident)
-        check(c and allowed(db, u, c))
+        if not (c and allowed(db, u, c)):
+            raise HTTPException(403, "Access denied")
         check(c.state == "VERIFIED" and utc(c.expires) > t, "Request inactive", 409)
         accepted = (
             db.query(Invite)
@@ -894,7 +913,8 @@ def bridge(kind: Literal["donor", "pharmacy", "requester"], ident: str, u: Membe
         deadline = c.expires
     else:
         h = db.get(Hold, ident)
-        check(h and h.owner == u.sub and h.state == "HELD" and utc(h.expires) > t)
+        if not (h and h.owner == u.sub and h.state == "HELD" and utc(h.expires) > t):
+            raise HTTPException(403, "Access denied")
         deadline = h.expires
     res = _dispatch_bridge(db, kind, ident, u.sub, deadline)
     audit(db, u, "BRIDGE_REQUESTED", ident)
@@ -1042,13 +1062,11 @@ def track(request: Request, p: Receipt, db: DB):
 @router.post("/beds/{incident}")
 def bed(incident: str, u: Actor, db: DB):
     s = db.get(EmergencyRequest, incident, with_for_update=True)
-    check(s and u.role == UserRole.HOSPITAL_ADMIN and u.linked_hospital_id == s.assigned_hospital_id)
+    if not (s and u.role == UserRole.HOSPITAL_ADMIN and u.linked_hospital_id == s.assigned_hospital_id):
+        raise HTTPException(403, "Access denied")
     r = db.query(Ride).filter_by(incident=incident).first()
-    check(
-        r and s.status not in ("CANCELLED", "PATIENT_ARRIVED"),
-        "Not an active Lifeline request",
-        409,
-    )
+    if not (r and s.status not in ("CANCELLED", "PATIENT_ARRIVED")):
+        raise HTTPException(409, "Not an active Lifeline request")
     b = (
         db.query(HospitalBed)
         .filter_by(hospital_id=s.assigned_hospital_id, category="Emergency")
@@ -1082,18 +1100,18 @@ def resolve_card(p: Card, u: Actor, db: DB):
     patient = (
         db.query(Patient).filter_by(qr_access_token=p.token, qr_consent_granted=True, deleted_at=None).first()
     )
-    check(
-        patient and secrets.compare_digest(patient.qr_access_token, p.token),
-        "Card invalid or revoked",
-        403,
-    )
+    if not (patient and patient.qr_access_token and secrets.compare_digest(patient.qr_access_token, p.token)):
+        raise HTTPException(403, "Card invalid or revoked")
     audit(db, u, "READ_CARD", patient.id)
     db.commit()
     return dict(
         blood=patient.blood_group if patient.qr_include_blood else None,
         patientSelectedMedicines=[
-            m.name for m in db.query(Medicine).filter_by(patient_id=patient.id, status="Active", deleted_at=None)
-            .filter(Medicine.id.in_(patient.qr_medicine_ids or [])).all()
+            m.name
+            for m in db.query(Medicine)
+            .filter_by(patient_id=patient.id, status="Active", deleted_at=None)
+            .filter(Medicine.id.in_(patient.qr_medicine_ids or []))
+            .all()
         ],
         allergies=patient.allergies if patient.qr_include_allergies else None,
         instructions=patient.emergency_instructions if patient.qr_include_instructions else None,

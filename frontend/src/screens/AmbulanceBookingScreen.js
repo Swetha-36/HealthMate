@@ -1,8 +1,8 @@
+import { isRemoteEnabled } from '../services/apiClient';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Linking,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -10,7 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { AlertTriangle, MapPin, PhoneCall, ShieldAlert, Truck } from 'lucide-react-native';
+import { AlertTriangle, MapPin, ShieldAlert, Truck } from 'lucide-react-native';
 import AppHeader from '../components/common/AppHeader';
 import Card from '../components/common/Card';
 import ChipSelector from '../components/common/ChipSelector';
@@ -34,16 +34,19 @@ function defaultPickupTimeLabel() {
 export default function AmbulanceBookingScreen({ navigation }) {
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
-  const { profile } = useAppData();
+  const { profile, authSession, session } = useAppData();
+  const crew = authSession?.role === 'ambulance_staff';
+  const demo = session?.isDemo && !isRemoteEnabled();
+  const operator = crew || demo;
 
-  const [tab, setTab] = useState('book'); // 'book' | 'bookings'
+  const [tab, setTab] = useState(crew ? 'bookings' : 'book'); // 'book' | 'bookings'
   const [ambulanceType, setAmbulanceType] = useState(SCHEDULED_AMBULANCE_TYPES[0]);
   const [pickupAddress, setPickupAddress] = useState(
-    profile?.address || '420 Oak Avenue, Springfield'
+    profile?.address || (demo ? '420 Oak Avenue, Springfield' : '')
   );
-  const [destinationAddress, setDestinationAddress] = useState('St. Jude Regional Hospital');
+  const [destinationAddress, setDestinationAddress] = useState((demo ? 'St. Jude Regional Hospital' : ''));
   const [scheduledAt, setScheduledAt] = useState(defaultPickupTimeLabel);
-  const [contactPhone, setContactPhone] = useState(profile?.phone || '+1 (555) 234-9000');
+  const [contactPhone, setContactPhone] = useState(profile?.phone || (demo ? '+1 (555) 234-9000' : ''));
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -112,7 +115,11 @@ export default function AmbulanceBookingScreen({ navigation }) {
   };
 
   const handleOperatorAction = async (bookingId, action) => {
-    await ambulanceBookingService.performAction(bookingId, action);
+    try {
+      await ambulanceBookingService.performAction(bookingId, action);
+    } catch (err) {
+      Alert.alert('Booking update failed', err.message);
+    }
     const list = await loadBookings();
     setBookings(list);
   };
@@ -136,14 +143,6 @@ export default function AmbulanceBookingScreen({ navigation }) {
             Direct emergency calls remain independent of scheduled transport bookings.
           </Text>
           <View style={styles.rowGap}>
-            <PrimaryButton
-              danger
-              size="sm"
-              title="Call Emergency (911)"
-              icon={<PhoneCall size={14} color={COLORS.textInverse} />}
-              onPress={() => Linking.openURL('tel:911')}
-              style={{ flex: 1 }}
-            />
             <SecondaryButton
               size="sm"
               variant="outlineDanger"
@@ -155,14 +154,14 @@ export default function AmbulanceBookingScreen({ navigation }) {
         </Card>
 
         <View style={styles.tabRow}>
-          <TouchableOpacity
+          {!crew && <TouchableOpacity
             style={[styles.tabBtn, tab === 'book' && styles.tabBtnActive]}
             onPress={() => setTab('book')}
           >
             <Text style={[styles.tabText, tab === 'book' && styles.tabTextActive]}>
               Request Transport
             </Text>
-          </TouchableOpacity>
+          </TouchableOpacity>}
           <TouchableOpacity
             style={[styles.tabBtn, tab === 'bookings' && styles.tabBtnActive]}
             onPress={() => setTab('bookings')}
@@ -251,7 +250,7 @@ export default function AmbulanceBookingScreen({ navigation }) {
             icon={<Truck size={24} color={COLORS.primary} />}
             title="No ambulance bookings yet"
             message="Submit an ambulance transport request or open Live Emergency SOS."
-            actionTitle="Request Transport"
+            actionTitle={crew ? undefined : 'Request Transport'}
             onAction={() => setTab('book')}
           />
         ) : (
@@ -260,14 +259,16 @@ export default function AmbulanceBookingScreen({ navigation }) {
               <View style={styles.gpsRow}>
                 <Text style={TYPOGRAPHY.overline}>{b.bookingCode}</Text>
                 <StatusBadge
-                  label={b.dispatchedConfirmed ? `${b.status} · Dispatched` : `${b.status} · Awaiting Accept`}
+                  label={b.status === 'Requested' ? 'Requested · Awaiting acceptance' : b.status}
                   tone={b.dispatchedConfirmed ? 'success' : 'warning'}
                   showDot
                 />
               </View>
               <Text style={TYPOGRAPHY.h3}>{b.ambulanceType}</Text>
               <Text style={TYPOGRAPHY.body}>
-                Pickup: {b.pickupAddress}{'\n'}Destination: {b.destinationAddress}
+                {crew && !b.ambulanceId
+                  ? 'Addresses are available to the assigned crew after acceptance.'
+                  : `Pickup: ${b.pickupAddress}\nDestination: ${b.destinationAddress}`}
               </Text>
               <Text style={TYPOGRAPHY.caption}>
                 Scheduled: {b.scheduledAt} · Est. Fee: ₹{b.estimatedFee}
@@ -276,34 +277,34 @@ export default function AmbulanceBookingScreen({ navigation }) {
               <View style={styles.actionWrap}>
                 {b.status === 'Requested' ? (
                   <>
-                    <PrimaryButton
+                    {operator && <PrimaryButton
                       title="Operator: Accept Dispatch"
                       size="sm"
                       onPress={() => handleOperatorAction(b.id, 'accept')}
-                    />
-                    <SecondaryButton
+                    />}
+                    {!crew && <SecondaryButton
                       title="Cancel"
                       size="sm"
                       variant="outlineDanger"
                       onPress={() => handleOperatorAction(b.id, 'cancel')}
-                    />
+                    />}
                   </>
                 ) : null}
-                {b.status === 'Accepted' ? (
+                {operator && b.status === 'Accepted' ? (
                   <PrimaryButton
                     title="Mark En Route"
                     size="sm"
                     onPress={() => handleOperatorAction(b.id, 'en-route')}
                   />
                 ) : null}
-                {b.status === 'En Route' ? (
+                {operator && b.status === 'En Route' ? (
                   <PrimaryButton
                     title="Mark Picked Up"
                     size="sm"
                     onPress={() => handleOperatorAction(b.id, 'picked-up')}
                   />
                 ) : null}
-                {b.status === 'Picked Up' ? (
+                {operator && b.status === 'Picked Up' ? (
                   <PrimaryButton
                     title="Mark Completed"
                     size="sm"

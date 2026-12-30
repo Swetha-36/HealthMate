@@ -190,7 +190,7 @@ def search_doctors(
     elif sortBy == "fee_asc":
         results.sort(key=lambda d: d.get("effectiveFee") or 0)
     elif sortBy == "distance":
-        results.sort(key=lambda d: d.get("distanceKm") if d.get("distanceKm") is not None else 999999.0)
+        results.sort(key=lambda d: d["distanceKm"] if d.get("distanceKm") is not None else 999999.0)
     else:
         results.sort(key=lambda d: (-(d.get("relevanceScore") or 0), -(d.get("rating") or 0)))
 
@@ -238,7 +238,7 @@ def get_doctor_availability(
         doctor_id=doctor_id, hospital_id=avail.hospital_id, status="Active"
     ).first() if avail else None
     is_day_blocked = (
-        date_iso in unavailable_dates or target_date < now.date() or not link
+        date_iso in unavailable_dates or target_date < now.date() or not avail or not link
         or target_date.isoweekday() % 7 not in link.working_days
         or consultationType not in avail.consultation_types
         or (target_date == now.date() and avail.current_status == "Off Duty")

@@ -1,22 +1,22 @@
 """Comprehensive pytest suite for HealthMate FastAPI backend (Phases 1-7)."""
+import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-import sqlite3
 from typing import Generator
 from unittest.mock import AsyncMock, patch
 
-from fastapi.testclient import TestClient
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import sessionmaker
 
+import app.models.domain  # noqa: F401
 from app.core.config import get_settings
 from app.db.base import Base
-import app.models.domain  # noqa: F401
-from app.models.domain import EmergencyRequest
 from app.db.session import get_db
 from app.main import app
+from app.models.domain import EmergencyRequest
 from scripts.seed_and_migrate import import_legacy_sqlite, seed_baseline_catalog
 
 

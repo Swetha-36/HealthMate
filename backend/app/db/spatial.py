@@ -22,7 +22,7 @@ def haversine_km(
     lat2: Optional[float],
     lng2: Optional[float],
 ) -> Optional[float]:
-    if None in (lat1, lng1, lat2, lng2):
+    if lat1 is None or lng1 is None or lat2 is None or lng2 is None:
         return None
     r = 6371.0
     d_lat = math.radians(lat2 - lat1)

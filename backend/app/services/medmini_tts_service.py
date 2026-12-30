@@ -135,7 +135,7 @@ async def _synthesize_fish(text: str, api_key: str, voice_id: str) -> Optional[b
 
 async def _synthesize_edge(text: str, language: str) -> Optional[bytes]:
     try:
-        import edge_tts  # type: ignore[import-untyped]
+        import edge_tts
     except ImportError:
         return None
 

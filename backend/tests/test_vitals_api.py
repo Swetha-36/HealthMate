@@ -1,21 +1,21 @@
 """Tests for Vitals & Biomarker Trend Hub API, ownership isolation, and pregnancy-aware BP alert."""
 import os
-from pathlib import Path
 import tempfile
+from pathlib import Path
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+import app.models.pregnancy  # noqa: F401
+import app.models.vitals  # noqa: F401
 from app.core.rate_limit import limiter
 from app.core.security import hash_password
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app as fastapi_app
 from app.models.domain import Patient, User
-import app.models.pregnancy  # noqa: F401
-import app.models.vitals  # noqa: F401
 from app.services.vitals_service import PREGNANCY_BP_WARNING, classify_vital
 
 
