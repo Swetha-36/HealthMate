@@ -1,10 +1,10 @@
 {
-  "python.defaultInterpreterPath": "${workspaceFolder}/backend/.venv/bin/python",
+  "python.defaultInterpreterPath": "${workspaceFolder}/backend/.venv/Scripts/python.exe",
   "python.analysis.extraPaths": ["${workspaceFolder}/backend"],
   "basedpyright.analysis.typeCheckingMode": "basic",
   "basedpyright.analysis.extraPaths": ["${workspaceFolder}/backend"],
-  "ruff.interpreter": ["${workspaceFolder}/backend/.venv/bin/python"],
-  "ruff.path": ["${workspaceFolder}/backend/.venv/bin/ruff"],
+  "ruff.interpreter": ["${workspaceFolder}/backend/.venv/Scripts/python.exe"],
+  "ruff.path": ["${workspaceFolder}/backend/.venv/Scripts/ruff.exe"],
   "ruff.configuration": "${workspaceFolder}/backend/pyproject.toml",
   "eslint.workingDirectories": ["frontend"],
   "editor.formatOnSave": false,
