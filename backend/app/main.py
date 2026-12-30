@@ -23,8 +23,11 @@ from app.db.session import get_db
 from app.routers import (
     ambulances,
     auth_patients,
+    blood,
+    caretakers,
     diagnostics_recovery,
     doctors_appointments,
+    ecosystem_portals,
     emergency,
     extended_features,
     home_care,
@@ -37,6 +40,7 @@ from app.routers import (
     patient_family,
     pharmacy,
     pregnancy,
+    services,
     telehealth_chat,
     vitals,
 )
@@ -79,7 +83,15 @@ app = FastAPI(
 )
 
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+def handle_rate_limit(request: Request, exc: Exception) -> Response:
+    if not isinstance(exc, RateLimitExceeded):
+        raise exc
+    return _rate_limit_exceeded_handler(request, exc)
+
+
+app.add_exception_handler(RateLimitExceeded, handle_rate_limit)
 
 
 @app.exception_handler(pregnancy.FemaleProfileRequiredError)
@@ -226,6 +238,10 @@ def health_check(db: Session = Depends(get_db)):
 
 
 for r in (
+    services.router,
+    blood.router,
+    caretakers.router,
+    ecosystem_portals.router,
     lifeline.router,
     extended_features.router,
     auth_patients.router,

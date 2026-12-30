@@ -2,21 +2,25 @@
 from pathlib import Path
 from typing import Generator
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.core.config import get_settings
-from app.db.base import Base
 import app.models.domain  # noqa: F401
+from app.core.config import get_settings
+from app.core.rate_limit import limiter
+from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
+from app.models.domain import User
+from app.models.ecosystem import ServiceProvider
 from scripts.seed_and_migrate import seed_baseline_catalog, seed_ecosystem_catalog
 
 
 @pytest.fixture()
 def eco_client(tmp_path: Path) -> Generator[tuple[TestClient, sessionmaker], None, None]:
+    limiter.reset()
     db_path = tmp_path / "test_eco.sqlite"
     test_engine = create_engine(
         f"sqlite:///{db_path}",
@@ -41,6 +45,7 @@ def eco_client(tmp_path: Path) -> Generator[tuple[TestClient, sessionmaker], Non
     with TestClient(app) as tc:
         yield tc, TestingSessionLocal
     app.dependency_overrides.clear()
+    limiter.reset()
     test_engine.dispose()
 
 
@@ -95,6 +100,13 @@ def test_services_directory_and_prescription_enforcement(eco_client):
     conf = tc.post(f"/api/v1/providers/bookings/{bid}/confirm", headers={"Authorization": f"Bearer {nurse_tok}"})
     assert conf.status_code == 200
     assert conf.json()["booking"]["status"] == "Confirmed"
+    staff = {"Authorization": f"Bearer {nurse_tok}"}
+    path = f"/api/v1/providers/bookings/{bid}"
+    assert tc.post(path + "/complete", headers=staff).status_code == 409
+    for action in ("start", "complete"):
+        assert tc.post(f"{path}/{action}", headers=staff).status_code == 200
+    assert tc.post(f"/api/v1/services/bookings/{bid}/cancel",
+                   headers={"Authorization": f"Bearer {patient_tok}"}).status_code == 409
 
 
 def test_blood_availability_verified_inventory_and_requests(eco_client):
@@ -170,9 +182,18 @@ def test_caretaker_workflow_and_non_clinical_scope(eco_client):
     assert book.status_code == 201
     bid = book.json()["booking"]["id"]
 
+    path = f"/api/v1/caretakers/bookings/{bid}"
+    patient = {"Authorization": f"Bearer {patient_tok}"}
+    feedback = {"rating": 4, "comment": "Helpful"}
+    assert tc.post(path + "/feedback", headers=patient, json=feedback).status_code == 409
     for action in ("accept", "check-in", "check-out"):
         r = tc.post(f"/api/v1/caretakers/bookings/{bid}/{action}", headers={"Authorization": f"Bearer {ct_tok}"})
         assert r.status_code == 200
+    rated = tc.post(path + "/feedback", headers=patient, json=feedback)
+    assert rated.status_code == 200
+    assert rated.json()["booking"]["feedbackRating"] == 4
+    assert tc.post(path + "/feedback", headers=patient, json=feedback).status_code == 409
+    assert tc.post(path + "/cancel", headers=patient).status_code == 409
 
 
 def test_ambulance_booking_acceptance_and_admin_rbac(eco_client):
@@ -197,6 +218,20 @@ def test_ambulance_booking_acceptance_and_admin_rbac(eco_client):
     assert amb_book.status_code == 201
     assert amb_book.json()["booking"]["dispatchedConfirmed"] is False
 
+    path = "/api/v1/ambulance-bookings"
+    assert tc.get(path + "/search").status_code == 401
+    patient = {"Authorization": f"Bearer {patient_tok}"}
+    vehicles = tc.get(path + "/search", headers=patient).json()["ambulances"]
+    assert vehicles and set(vehicles[0]) <= {"id", "category", "availabilityStatus", "distanceKm"}
+    crew = {"Authorization": "Bearer " + _login(tc, "ambulance101@mediconnect.local")}
+    booking = tc.get(path, headers=crew).json()["bookings"][0]
+    assert not any(booking[k] for k in ("patientId", "patientName", "contactPhone", "pickupAddress", "notes"))
+    action = f"{path}/{booking['id']}/accept"
+    assert tc.post(action, headers=patient).status_code == 403
+    assert tc.post(action, headers=crew).status_code == 200
+    assert tc.post(action, headers=crew).status_code == 409
+    assert tc.get(path, headers=crew).json()["bookings"][0]["pickupAddress"] == "418 Maplewood Terrace"
+
     # Finance Admin can view payments, cannot access user management
     assert tc.get("/api/v1/admin/payments", headers={"Authorization": f"Bearer {fin_tok}"}).status_code == 200
     assert tc.get("/api/v1/admin/users", headers={"Authorization": f"Bearer {fin_tok}"}).status_code == 403
@@ -204,3 +239,27 @@ def test_ambulance_booking_acceptance_and_admin_rbac(eco_client):
     # Verification Admin can verify facilities, Super Admin can inspect overview
     assert tc.get("/api/v1/admin/verifications", headers={"Authorization": f"Bearer {verif_tok}"}).status_code == 200
     assert tc.get("/api/v1/admin/overview", headers={"Authorization": f"Bearer {super_tok}"}).status_code == 200
+
+
+def test_staff_access_and_reassignment(eco_client):
+    tc, sessions = eco_client
+    token = _login(tc, "financeadmin@mediconnect.demo")
+    for path in ("services/bookings", "blood/requests", "caretakers/bookings", "ambulance-bookings"):
+        res = tc.get("/api/v1/" + path, headers={"Authorization": f"Bearer {token}"})
+        assert res.status_code == 403, path
+
+    email = "nurse@mediconnect.demo"
+    nurse = {"Authorization": "Bearer " + _login(tc, email)}
+    profile = tc.get("/api/v1/auth/me", headers=nurse).json()["user"]
+    assert profile["linkedProviderId"]
+    with sessions() as db:
+        row = db.query(User).filter_by(email=email).one()
+        assert row.linked_provider_id == profile["linkedProviderId"]
+        provider = db.get(ServiceProvider, row.linked_provider_id)
+        provider.verification_status = "Rejected"
+        db.commit()
+        assert seed_ecosystem_catalog(db) == {}
+        assert tc.get("/api/v1/providers/portal/me", headers=nurse).status_code == 403
+        row.linked_provider_id = None
+        db.commit()
+    assert tc.get("/api/v1/services/bookings", headers=nurse).status_code == 401

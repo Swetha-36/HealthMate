@@ -48,7 +48,7 @@ def collect_lifeline_metrics(db: Session, *, clock=now, settings: Settings | Non
     ws = db.get(WorkerState, WORKER_NAME)
     last_ok = utc(ws.last_cycle_ok_at) if ws and ws.last_cycle_ok_at else None
     worker_age_sec = int((t - last_ok).total_seconds()) if last_ok else None
-    worker_stale = last_ok is None or worker_age_sec > stale_sec
+    worker_stale = worker_age_sec is None or worker_age_sec > stale_sec
 
     oldest_pending = (
         db.query(func.min(Case.opened)).filter(Case.state == "PENDING").scalar()

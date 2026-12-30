@@ -1,17 +1,16 @@
 """Recover only the dedicated, already seeded HealthMate demo."""
 import getpass
 import os
-from dotenv import dotenv_values
-from sqlalchemy import make_url
-from pathlib import Path
 import secrets
 import sys
+from pathlib import Path
 
-from sqlalchemy import URL, create_engine, text
+from dotenv import dotenv_values
+from sqlalchemy import URL, create_engine, make_url, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.security import verify_password
-from scripts.demo_policies import policy_plan, apply_demo_policies
+from scripts.demo_policies import apply_demo_policies, policy_plan
 from scripts.setup_supabase import CLOUD, private_file, runtime_checks
 
 HOST = "aws-0-eu-west-1.pooler.supabase.com"

@@ -1,4 +1,5 @@
 """Home Caretaker directory, family-aware bookings, workflow, and caretaker portal."""
+
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -9,8 +10,9 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import AuthPrincipal, UserRole, get_current_user, require_roles
 from app.db.session import get_db
 from app.db.spatial import haversine_km
-from app.models.domain import Caretaker, CaretakerBooking, Notification, PaymentTransaction, ProviderReview
-from app.services.patient_access import assert_patient_access
+from app.models.domain import Notification
+from app.models.ecosystem import Caretaker, CaretakerBooking, PaymentTransaction, ProviderReview
+from app.services.patient_access import resolve_patient_access
 from app.services.serializers import create_id, log_audit
 
 router = APIRouter(prefix="/caretakers", tags=["Home Caretakers"])
@@ -166,11 +168,18 @@ def list_caretaker_bookings(
     query = db.query(CaretakerBooking)
     if user.role == UserRole.PATIENT:
         pid = user.linked_patient_id or user.sub
-        query = query.filter((CaretakerBooking.requester_user_id == user.sub) | (CaretakerBooking.patient_id == pid))
+        query = query.filter(
+            (CaretakerBooking.requester_user_id == user.sub) | (CaretakerBooking.patient_id == pid)
+        )
     elif user.role == UserRole.CARETAKER and user.linked_caretaker_id:
         query = query.filter(CaretakerBooking.caretaker_id == user.linked_caretaker_id)
+    else:
+        raise HTTPException(403, "No caretaker booking scope")
     rows = query.order_by(CaretakerBooking.created_at.desc()).all()
-    return {"bookings": [_booking_out(b, db.get(Caretaker, b.caretaker_id)) for b in rows]}
+    assigned = {
+        c.id: c for c in db.query(Caretaker).filter(Caretaker.id.in_({b.caretaker_id for b in rows})).all()
+    }
+    return {"bookings": [_booking_out(b, assigned.get(b.caretaker_id)) for b in rows]}
 
 
 @router.post("/bookings", status_code=status.HTTP_201_CREATED)
@@ -180,11 +189,19 @@ def create_caretaker_booking(
     db: Session = Depends(get_db),
 ):
     c = db.get(Caretaker, payload.caretakerId)
-    if not c or not c.available:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Caretaker not found or currently unavailable.")
+    if (
+        not c
+        or not c.available
+        or c.verification_status != "Verified"
+        or not c.identity_verified
+        or not c.background_verified
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Caretaker not found or currently unavailable."
+        )
 
     target_patient_id = payload.patientId or user.linked_patient_id or user.sub
-    assert_patient_access(db, user, target_patient_id, "appointments")
+    resolve_patient_access(db, user, target_patient_id, "can_manage_appointments")
 
     rate_map = {
         "Hourly": c.hourly_rate,
@@ -255,6 +272,40 @@ def create_caretaker_booking(
     return {"booking": _booking_out(booking, c)}
 
 
+@router.post("/bookings/{booking_id}/feedback")
+def submit_caretaker_feedback(
+    booking_id: str,
+    payload: CaretakerFeedbackCreate,
+    user: AuthPrincipal = Depends(require_roles(UserRole.PATIENT)),
+    db: Session = Depends(get_db),
+):
+    booking = db.get(CaretakerBooking, booking_id, with_for_update=True)
+    if not booking or booking.requester_user_id != user.sub:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found.")
+    if booking.status != "Completed" or booking.feedback_rating is not None:
+        raise HTTPException(409, "Feedback requires a completed, unrated booking")
+    c = db.get(Caretaker, booking.caretaker_id, with_for_update=True)
+    booking.feedback_rating = payload.rating
+    booking.feedback_comment = payload.comment.strip()
+    if c:
+        db.add(
+            ProviderReview(
+                id=create_id("rev"),
+                entity_type="CARETAKER",
+                entity_id=c.id,
+                patient_id=booking.patient_id,
+                patient_name=user.full_name,
+                rating=payload.rating,
+                comment=payload.comment.strip(),
+            )
+        )
+        total = c.review_count + 1
+        c.rating = round(((c.rating * c.review_count) + payload.rating) / total, 2)
+        c.review_count = total
+    db.commit()
+    return {"booking": _booking_out(booking, c)}
+
+
 @router.post("/bookings/{booking_id}/{action}")
 def transition_caretaker_booking(
     booking_id: str,
@@ -262,19 +313,34 @@ def transition_caretaker_booking(
     user: AuthPrincipal = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    booking = db.get(CaretakerBooking, booking_id)
+    booking = db.get(CaretakerBooking, booking_id, with_for_update=True)
     if not booking:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Caretaker booking not found.")
     c = db.get(Caretaker, booking.caretaker_id)
     now = datetime.now(timezone.utc)
 
     if action == "cancel":
-        if user.role == UserRole.PATIENT and booking.requester_user_id != user.sub:
+        if user.role != UserRole.PATIENT or booking.requester_user_id != user.sub:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden for this booking.")
+        if booking.status not in {"Requested", "Accepted"}:
+            raise HTTPException(409, "Booking cannot be cancelled")
         booking.status = "Cancelled"
     elif action in {"accept", "decline", "check-in", "check-out"}:
-        if user.role != UserRole.CARETAKER or (user.linked_caretaker_id and user.linked_caretaker_id != booking.caretaker_id):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the assigned caretaker may perform this action.")
+        if user.role != UserRole.CARETAKER or (
+            user.linked_caretaker_id and user.linked_caretaker_id != booking.caretaker_id
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the assigned caretaker may perform this action.",
+            )
+        required = {
+            "accept": "Requested",
+            "decline": "Requested",
+            "check-in": "Accepted",
+            "check-out": "CheckedIn",
+        }
+        if booking.status != required[action]:
+            raise HTTPException(409, "Invalid caretaker transition")
         if action == "accept":
             booking.status = "Accepted"
         elif action == "decline":
@@ -310,46 +376,16 @@ def reschedule_caretaker_booking(
     user: AuthPrincipal = Depends(require_roles(UserRole.PATIENT)),
     db: Session = Depends(get_db),
 ):
-    booking = db.get(CaretakerBooking, booking_id)
+    booking = db.get(CaretakerBooking, booking_id, with_for_update=True)
     if not booking or booking.requester_user_id != user.sub:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found.")
+    if booking.status not in {"Requested", "Accepted"}:
+        raise HTTPException(409, "Booking cannot be rescheduled")
     booking.booking_date = payload.bookingDate.strip()
     booking.start_time = payload.startTime.strip()
     db.commit()
     db.refresh(booking)
     return {"booking": _booking_out(booking, db.get(Caretaker, booking.caretaker_id))}
-
-
-@router.post("/bookings/{booking_id}/feedback")
-def submit_caretaker_feedback(
-    booking_id: str,
-    payload: CaretakerFeedbackCreate,
-    user: AuthPrincipal = Depends(require_roles(UserRole.PATIENT)),
-    db: Session = Depends(get_db),
-):
-    booking = db.get(CaretakerBooking, booking_id)
-    if not booking or booking.requester_user_id != user.sub:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found.")
-    c = db.get(Caretaker, booking.caretaker_id)
-    booking.feedback_rating = payload.rating
-    booking.feedback_comment = payload.comment.strip()
-    if c:
-        db.add(
-            ProviderReview(
-                id=create_id("rev"),
-                entity_type="CARETAKER",
-                entity_id=c.id,
-                patient_id=booking.patient_id,
-                patient_name=user.full_name,
-                rating=payload.rating,
-                comment=payload.comment.strip(),
-            )
-        )
-        total = c.review_count + 1
-        c.rating = round(((c.rating * c.review_count) + payload.rating) / total, 2)
-        c.review_count = total
-    db.commit()
-    return {"booking": _booking_out(booking, c)}
 
 
 @router.get("/portal/me")

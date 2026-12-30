@@ -1,21 +1,21 @@
 """Tests for additive Pregnancy Care & Maternity Journey API, RBAC female gate, and triage engine."""
-from datetime import date, timedelta
 import os
-from pathlib import Path
 import tempfile
+from datetime import date, timedelta
+from pathlib import Path
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+import app.models.pregnancy  # noqa: F401
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app as fastapi_app
 from app.models.domain import Patient, User
-import app.models.pregnancy  # noqa: F401
 from app.services.pregnancy_service import (
     RED_FLAG_RULES,
     evaluate_symptoms,

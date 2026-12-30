@@ -213,6 +213,8 @@ async def accept_emergency_request(
     _authorize_sos_viewer(user, sos)
 
     sos=db.get(EmergencyRequest, request_id, with_for_update=True,populate_existing=True)
+    if sos is None:
+        raise HTTPException(404, "Emergency request not found.")
     _authorize_sos_viewer(user,sos)
     if sos.status not in ("HOSPITAL_NOTIFIED","HOSPITAL_ACCEPTED") or sos.assigned_ambulance_id:
         raise HTTPException(409,"Incident already assigned or no longer active.")

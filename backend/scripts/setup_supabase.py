@@ -1,18 +1,17 @@
 """Provision an empty, dedicated demo project. Run from backend/."""
 import getpass
 import os
-from pathlib import Path
 import re
 import secrets
 import subprocess
 import sys
+from pathlib import Path
 
 from dotenv import dotenv_values, load_dotenv
 from sqlalchemy import URL, create_engine, make_url, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.db.base import Base
-import app.models.domain  # register tables
 
 CLOUD = Path.home() / ".healthmate-cloud.env"
 

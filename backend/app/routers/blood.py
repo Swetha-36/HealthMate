@@ -1,4 +1,5 @@
 """Blood availability & nearby hospital/blood-bank search, inventory, donors, and requests."""
+
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -9,14 +10,8 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import AuthPrincipal, UserRole, get_current_user, require_roles
 from app.db.session import get_db
 from app.db.spatial import haversine_km, to_wkt_point
-from app.models.domain import (
-    BloodBank,
-    BloodDonor,
-    BloodInventory,
-    BloodRequest,
-    BloodRequestResponse,
-    Notification,
-)
+from app.models.domain import Notification
+from app.models.ecosystem import BloodBank, BloodDonor, BloodInventory, BloodRequest, BloodRequestResponse
 from app.services.serializers import create_id, log_audit
 
 router = APIRouter(prefix="/blood", tags=["Blood Availability & Blood Banks"])
@@ -87,9 +82,25 @@ def _effective_status(item: BloodInventory) -> str:
     return item.availability_status
 
 
-def _blood_bank_out(db: Session, bb: BloodBank, lat: Optional[float] = None, lng: Optional[float] = None) -> dict:
-    inv_rows = db.query(BloodInventory).filter(BloodInventory.blood_bank_id == bb.id).all()
-    dist_km = haversine_km(lat, lng, bb.latitude, bb.longitude) if lat is not None and lng is not None else None
+def _inventory(db: Session, banks: list[BloodBank]) -> dict[str, list[BloodInventory]]:
+    items: dict[str, list[BloodInventory]] = {bb.id: [] for bb in banks}
+    for item in db.query(BloodInventory).filter(BloodInventory.blood_bank_id.in_(items.keys())).all():
+        items[item.blood_bank_id].append(item)
+    return items
+
+
+def _blood_bank_out(
+    db: Session,
+    bb: BloodBank,
+    lat: Optional[float] = None,
+    lng: Optional[float] = None,
+    inv_rows: list[BloodInventory] | None = None,
+) -> dict:
+    if inv_rows is None:
+        inv_rows = _inventory(db, [bb])[bb.id]
+    dist_km = (
+        haversine_km(lat, lng, bb.latitude, bb.longitude) if lat is not None and lng is not None else None
+    )
     return {
         "id": bb.id,
         "hospitalId": bb.hospital_id,
@@ -149,14 +160,15 @@ def search_nearby_blood(
     requiredUnits: int = Query(default=1, ge=1, le=50),
     db: Session = Depends(get_db),
 ):
-    banks = db.query(BloodBank).all()
+    banks = db.query(BloodBank).filter(BloodBank.verification_status == "Verified").all()
+    inventory = _inventory(db, banks)
     bg = bloodGroup.strip().upper()
     comp_low = component.strip().lower()
     q_low = q.strip().lower()
 
     results = []
     for bb in banks:
-        out = _blood_bank_out(db, bb, lat, lng)
+        out = _blood_bank_out(db, bb, lat, lng, inventory[bb.id])
         if radiusKm and out["distanceKm"] is not None and out["distanceKm"] > radiusKm:
             continue
         if q_low and q_low not in f"{bb.name} {bb.address} {bb.city} {bb.area or ''}".lower():
@@ -193,7 +205,13 @@ def search_nearby_blood(
         out["_rank"] = best_rank
         results.append(out)
 
-    results.sort(key=lambda r: (r["_rank"], not r["verified"], r["distanceKm"] if r["distanceKm"] is not None else 99999))
+    results.sort(
+        key=lambda r: (
+            r["_rank"],
+            not r["verified"],
+            r["distanceKm"] if r["distanceKm"] is not None else 99999,
+        )
+    )
     for r in results:
         r.pop("_rank", None)
     return {
@@ -210,13 +228,22 @@ def list_blood_banks(
     lng: Optional[float] = Query(default=None),
     db: Session = Depends(get_db),
 ):
-    return {"bloodBanks": [_blood_bank_out(db, bb, lat, lng) for bb in db.query(BloodBank).all()]}
+    banks = db.query(BloodBank).filter(BloodBank.verification_status == "Verified").all()
+    inventory = _inventory(db, banks)
+    return {"bloodBanks": [_blood_bank_out(db, bb, lat, lng, inventory[bb.id]) for bb in banks]}
 
 
 @router.post("/banks", status_code=status.HTTP_201_CREATED)
 def register_blood_bank(
     payload: BloodBankRegister,
-    user: AuthPrincipal = Depends(require_roles(UserRole.BLOOD_BANK_STAFF, UserRole.HOSPITAL_ADMIN, UserRole.SUPER_ADMIN, UserRole.VERIFICATION_ADMIN)),
+    user: AuthPrincipal = Depends(
+        require_roles(
+            UserRole.BLOOD_BANK_STAFF,
+            UserRole.HOSPITAL_ADMIN,
+            UserRole.SUPER_ADMIN,
+            UserRole.VERIFICATION_ADMIN,
+        )
+    ),
     db: Session = Depends(get_db),
 ):
     bb = BloodBank(
@@ -237,7 +264,15 @@ def register_blood_bank(
         location=to_wkt_point(payload.latitude, payload.longitude),
     )
     db.add(bb)
-    log_audit(db, "blood_bank", bb.id, user.sub, user.role.value, "BLOOD_BANK_REGISTERED", {"license": bb.license_number})
+    log_audit(
+        db,
+        "blood_bank",
+        bb.id,
+        user.sub,
+        user.role.value,
+        "BLOOD_BANK_REGISTERED",
+        {"license": bb.license_number},
+    )
     db.commit()
     db.refresh(bb)
     return {"bloodBank": _blood_bank_out(db, bb)}
@@ -253,7 +288,9 @@ def update_blood_inventory(
     bb = db.get(BloodBank, blood_bank_id)
     if not bb:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Blood bank not found.")
-    if user.role == UserRole.BLOOD_BANK_STAFF and user.linked_blood_bank_id and user.linked_blood_bank_id != blood_bank_id:
+    if user.role == UserRole.HOSPITAL_ADMIN and bb.hospital_id != user.linked_hospital_id:
+        raise HTTPException(403, "Bank outside hospital")
+    if user.role == UserRole.BLOOD_BANK_STAFF and user.linked_blood_bank_id != blood_bank_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden for another blood bank.")
     if bb.verification_status != "Verified":
         raise HTTPException(
@@ -317,10 +354,13 @@ def list_blood_requests(
     if user.role == UserRole.PATIENT:
         query = query.filter(BloodRequest.requester_user_id == user.sub)
     elif user.role == UserRole.BLOOD_BANK_STAFF and user.linked_blood_bank_id:
-        query = query.filter(
-            (BloodRequest.target_blood_bank_id == user.linked_blood_bank_id)
-            | (BloodRequest.target_blood_bank_id.is_(None))
+        query = query.filter((BloodRequest.target_blood_bank_id == user.linked_blood_bank_id))
+    elif user.role == UserRole.HOSPITAL_ADMIN:
+        query = query.join(BloodBank, BloodBank.id == BloodRequest.target_blood_bank_id).filter(
+            BloodBank.hospital_id == user.linked_hospital_id
         )
+    elif user.role not in (UserRole.SUPER_ADMIN, UserRole.OPERATIONS_ADMIN):
+        raise HTTPException(403, "No blood request scope")
     return {"requests": [_blood_req_out(r) for r in query.order_by(BloodRequest.created_at.desc()).all()]}
 
 
@@ -333,6 +373,12 @@ def create_blood_request(
     bg = payload.bloodGroup.strip().upper()
     if bg not in BLOOD_GROUPS:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid blood group.")
+    if user.role != UserRole.PATIENT:
+        raise HTTPException(403, "Patient account required")
+    if payload.targetBloodBankId:
+        bank = db.get(BloodBank, payload.targetBloodBankId)
+        if not bank or bank.verification_status != "Verified":
+            raise HTTPException(409, "Blood bank unavailable")
     rid = create_id("breq")
     code = f"BLD-{datetime.now(timezone.utc).strftime('%y%m')}-{rid[-4:].upper()}"
     req = BloodRequest(
@@ -361,7 +407,7 @@ def create_blood_request(
             related_id=rid,
         )
     )
-    log_audit(db, "blood_request", rid, user.sub, user.role.value, "BLOOD_REQUEST_CREATED", {"bloodGroup": bg})
+    log_audit(db, "blood_request", rid, user.sub, user.role.value, "BLOOD_REQUEST_CREATED", {})
     db.commit()
     db.refresh(req)
     return {"request": _blood_req_out(req)}
@@ -386,7 +432,18 @@ def update_blood_request_status(
     if not req:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Blood request not found.")
     if user.role == UserRole.PATIENT and (req.requester_user_id != user.sub or payload.status != "Cancelled"):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Patients may only cancel their own requests.")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Patients may only cancel their own requests."
+        )
+    if user.role in (UserRole.BLOOD_BANK_STAFF, UserRole.HOSPITAL_ADMIN):
+        bank = db.get(BloodBank, req.target_blood_bank_id) if req.target_blood_bank_id else None
+        if (
+            not bank
+            or bank.verification_status != "Verified"
+            or (user.role == UserRole.BLOOD_BANK_STAFF and bank.id != user.linked_blood_bank_id)
+            or (user.role == UserRole.HOSPITAL_ADMIN and bank.hospital_id != user.linked_hospital_id)
+        ):
+            raise HTTPException(403, "Request outside assigned bank")
     req.status = payload.status
     if payload.note:
         req.facility_response_note = payload.note.strip()
@@ -421,7 +478,11 @@ def list_public_donors(
     city: str = Query(default=""),
     db: Session = Depends(get_db),
 ):
-    rows = db.query(BloodDonor).filter(BloodDonor.available.is_(True), BloodDonor.allow_direct_requests.is_(True)).all()
+    rows = (
+        db.query(BloodDonor)
+        .filter(BloodDonor.available.is_(True), BloodDonor.allow_direct_requests.is_(True))
+        .all()
+    )
     bg = bloodGroup.strip().upper()
     city_low = city.strip().lower()
     out = []

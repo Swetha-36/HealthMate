@@ -164,7 +164,7 @@ WEEKLY_MILESTONES_42: Dict[int, Dict[str, str]] = {
     42: {"size": "Post-term melon", "milestone": "Post-term monitoring closely tracks baby heart rate & fluid.", "maternal": "Stay in direct daily contact with your OB-GYN delivery team."},
 }
 
-ANTENATAL_VISITS = [
+ANTENATAL_VISITS: list[dict[str, Any]] = [
     {"code": "visit_booking", "part": "Part 1 — Trimester 1", "title": "Booking Visit & Dating Scan", "startWeek": 6, "endWeek": 10, "description": "Confirm pregnancy, baseline blood panel, urine test, BP, and early viability/dating ultrasound."},
     {"code": "visit_nt_scan", "part": "Part 1 — Trimester 1", "title": "NT Scan & First-Trimester Screen", "startWeek": 11, "endWeek": 14, "description": "Nuchal translucency ultrasound and Dual Marker screening with OB-GYN review."},
     {"code": "visit_mid_tri2", "part": "Part 2 — Trimester 2", "title": "Mid-Trimester Antenatal Check", "startWeek": 16, "endWeek": 18, "description": "BP, weight, urine protein/glucose, and Iron + Calcium tolerance review."},

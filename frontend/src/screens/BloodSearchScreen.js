@@ -1,3 +1,4 @@
+import { isRemoteEnabled } from '../services/apiClient';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -70,6 +71,7 @@ function statusLabelAndTone(status) {
 export default function BloodSearchScreen({ navigation }) {
   const { COLORS, TYPOGRAPHY } = useAppTheme();
   const styles = useStyles();
+  const { session } = useAppData();
   const { profile } = useAppData();
 
   const [bloodGroup, setBloodGroup] = useState('All');
@@ -222,14 +224,14 @@ export default function BloodSearchScreen({ navigation }) {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.portalStrip}>
-          <SecondaryButton
+          {session?.isDemo && !isRemoteEnabled() && <SecondaryButton
             title="Blood Bank Portal"
             size="sm"
             variant="soft"
             icon={<Building2 size={14} color={COLORS.primary} />}
             onPress={() => navigation.navigate('BloodBankPortal')}
             style={{ flex: 1 }}
-          />
+          />}
           <SecondaryButton
             title="Donor Registry"
             size="sm"

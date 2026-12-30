@@ -3,6 +3,8 @@ import os
 import secrets
 from pathlib import Path
 
+from sqlalchemy import text
+
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db.session import SessionLocal, engine
@@ -16,7 +18,6 @@ from app.models.domain import (
     Patient,
     User,
 )
-from sqlalchemy import text
 
 SITES = [
     ("Lotus", "Benz Circle", 16.499, 80.653),

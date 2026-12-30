@@ -329,6 +329,62 @@ def seed_baseline_catalog(db: Session) -> dict[str, int]:
     return inserted
 
 
+
+def seed_ecosystem_catalog(db: Session) -> dict[str, int]:
+    """Explicit local fixtures only. Never called by app startup or production migrations."""
+    import re
+
+    from app.models.ecosystem import BloodBank, BloodInventory, Caretaker, HealthcareService, ServiceProvider
+    from app.models.extended_features import ServiceCategory
+    from app.routers.services import SERVICE_CATEGORIES
+
+    settings = get_settings()
+    if settings.environment not in {"test","testing","development","local"} or db.get_bind().dialect.name != "sqlite":
+        raise RuntimeError("Use a disposable local SQLite database for ecosystem fixtures")
+    data = json.loads(Path(__file__).with_name("ecosystem_demo.json").read_text())
+    counts: dict[str,int] = {}
+
+    def insert(model, values):
+        if db.get(model,values["id"]) is None:
+            db.add(model(**values))
+            counts[model.__tablename__] = counts.get(model.__tablename__,0)+1
+
+    def columns(model, item):
+        return {name:v for k,v in item.items()
+                if (name:=re.sub(r"(?<!^)(?=[A-Z])","_",k).lower()) in model.__table__.columns}
+
+    # Preserve the existing, separate seven-category directory wherever it is seeded.
+    if not db.query(ServiceCategory).first():
+        for pos, category in enumerate(SERVICE_CATEGORIES):
+            insert(ServiceCategory,dict(id=f"eco_{pos}",title=category,route="ServicesDirectory",sort_order=pos))
+
+    for provider in data["providers"]:
+        insert(ServiceProvider, {**columns(ServiceProvider,provider),**provider["coordinates"],
+            "user_id":"eco_nurse" if provider["id"]=="prv_iv_care" else None})
+    for service in data["services"]:
+        insert(HealthcareService,columns(HealthcareService,service))
+    for bank in data["bloodBanks"]:
+        insert(BloodBank,{**columns(BloodBank,bank),**bank["coordinates"]})
+        for item in bank["inventory"]:
+            insert(BloodInventory,{**columns(BloodInventory,item),"blood_bank_id":bank["id"]})
+    for ct in data["caretakers"]:
+        price=ct["pricing"]
+        insert(Caretaker,{**columns(Caretaker,ct),**ct["coordinates"],"daily_rate":price["daily"],
+            "hourly_rate":price["hourly"],"monthly_rate":price["monthly"],"night_shift_rate":price["nightShift"],
+            "user_id":"eco_caretaker" if ct["id"]=="ct_sunita" else None})
+    password=hash_password(settings.dev_seed_password)
+    for alias,role,assignment in [
+        ("nurse","NURSE",dict(linked_provider_id="prv_iv_care")),
+        ("caretaker","CARETAKER",dict(linked_caretaker_id="ct_sunita")),
+        ("bloodbank","BLOOD_BANK_STAFF",dict(linked_blood_bank_id="bb_st_jude")),
+        ("financeadmin","FINANCE_ADMIN",{}),("verifyadmin","VERIFICATION_ADMIN",{}),
+        ("superadmin","SUPER_ADMIN",{}),("supportadmin","SUPPORT_ADMIN",{}),("opsadmin","OPERATIONS_ADMIN",{})
+    ]:
+        insert(User,dict(id=f"eco_{alias}",email=f"{alias}@mediconnect.demo",role=role,
+                    full_name=f"Demo {alias}",password_hash=password,**assignment))
+    db.commit()
+    return counts
+
 def import_legacy_sqlite(db: Session, sqlite_path: Optional[Path] = None) -> dict[str, int]:
     """Reads non-duplicate records from an exported legacy SQLite database if present."""
     target = sqlite_path or DEFAULT_LEGACY_SQLITE_PATH

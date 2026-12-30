@@ -1,19 +1,19 @@
 """Tests for all extended frontend demo backend tables, catalogs, RBAC, and CRUD endpoints."""
 import os
-from pathlib import Path
 import tempfile
+from pathlib import Path
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+import app.models.extended_features  # noqa: F401
 from app.core.security import hash_password
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app as fastapi_app
 from app.models.domain import Patient, User
-import app.models.extended_features  # noqa: F401
 from scripts.seed_extended_catalog import seed_extended_catalog
 
 

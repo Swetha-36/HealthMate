@@ -1,6 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const STORAGE_KEYS = {
+  ADMIN_ANNOUNCEMENTS: '@healthmate/eco/admin_announcements_v1',
+  ADMIN_COMPLAINTS: '@healthmate/eco/admin_complaints_v1',
+  AMBULANCE_BOOKINGS: '@healthmate/eco/ambulance_bookings_v1',
+  BLOOD_BANKS: '@healthmate/eco/blood_banks_v1',
+  BLOOD_DONORS: '@healthmate/eco/blood_donors_v1',
+  BLOOD_REQUESTS: '@healthmate/eco/blood_requests_v1',
+  CARETAKERS: '@healthmate/eco/caretakers_v1',
+  CARETAKER_BOOKINGS: '@healthmate/eco/caretaker_bookings_v1',
+  ECOSYSTEM_SEEDED: '@healthmate/eco/ecosystem_seeded_v1',
+  HEALTHCARE_SERVICES: '@healthmate/eco/healthcare_services_v1',
+  SERVICE_BOOKINGS: '@healthmate/eco/service_bookings_v1',
+  SERVICE_PROVIDERS: '@healthmate/eco/service_providers_v1',
+
   INITIALIZED: '@mediconnect/initialized_v1',
   DOCTORS_SEEDED: '@mediconnect/doctors_seeded_v1',
   PROFILE: '@mediconnect/profile_v1',
@@ -52,6 +65,10 @@ export const STORAGE_KEYS = {
 };
 
 export const storageService = {
+  async hasItem(key) {
+    return (await AsyncStorage.getItem(key)) !== null;
+  },
+
   async getItem(key, fallback = null) {
     try {
       const raw = await AsyncStorage.getItem(key);

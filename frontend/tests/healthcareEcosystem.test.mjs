@@ -206,3 +206,23 @@ test('Healthcare ecosystem services, blood verification, caretaker workflow, amb
   });
   assert.equal(recoveredSnap.authorized, true);
 });
+
+
+test('Partial local seeding preserves edited records and isolates role routes', async () => {
+  const { ensureEcosystemSeeded } = await import('../src/services/ecosystemSeedService.js');
+  const { STORAGE_KEYS } = await import('../src/services/storageService.js');
+  const { ecosystemRoute } = await import('../src/navigation/ecosystemRoutes.js');
+  memStore.clear();
+  memStore.set(STORAGE_KEYS.BLOOD_BANKS, '[]');
+  memStore.set(STORAGE_KEYS.CARETAKERS, 'unreadable');
+  assert.equal(await ensureEcosystemSeeded(), true);
+  assert.equal(await ensureEcosystemSeeded(), false);
+  assert.equal(memStore.get(STORAGE_KEYS.BLOOD_BANKS), '[]');
+  assert.equal(memStore.get(STORAGE_KEYS.CARETAKERS), 'unreadable');
+  assert.ok(memStore.has(STORAGE_KEYS.SERVICE_PROVIDERS));
+  assert.equal(ecosystemRoute('NURSE'), 'ProviderDashboard');
+  assert.equal(ecosystemRoute('blood_bank_staff'), 'BloodBankPortal');
+  assert.equal(ecosystemRoute('finance_admin'), 'AdminDashboard');
+  assert.equal(ecosystemRoute('patient'), undefined);
+  assert.equal(ecosystemRoute('unknown'), undefined);
+});

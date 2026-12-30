@@ -4,8 +4,8 @@ from typing import Optional
 from celery import Celery
 
 from app.core.config import get_settings
-from app.models.domain import EmergencyRequest
 from app.db.session import SessionLocal
+from app.models.domain import EmergencyRequest
 from app.services.emergency_service import escalate_emergency_request
 
 settings = get_settings()

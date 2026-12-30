@@ -1,12 +1,13 @@
 """Read-only check of the HealthMate schema against ORM metadata."""
 import getpass
 from pathlib import Path
-import psycopg
-from sqlalchemy import create_engine, URL
+
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
+from sqlalchemy import URL, create_engine
+
 from app.db.base import Base
-import app.models.domain
+
 
 def main():
     host = input("Session pooler host: ").strip()

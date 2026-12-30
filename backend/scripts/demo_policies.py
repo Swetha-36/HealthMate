@@ -1,6 +1,5 @@
 """Policies exclusively for the dedicated synthetic HealthMate database."""
 from app.db.base import Base
-import app.models.domain  # register models
 
 
 def policy_plan(conn):

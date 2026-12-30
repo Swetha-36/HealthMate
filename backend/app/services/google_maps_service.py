@@ -244,7 +244,7 @@ class GoogleMapsService:
         settings = get_settings()
         clamped_w = max(100, min(1600, int(max_width_px)))
         url = f"{settings.google_places_base_url.rstrip('/')}/{photo_name}/media"
-        params = {"maxWidthPx": clamped_w, "key": api_key}
+        params = {"maxWidthPx": str(clamped_w), "key": api_key}
         async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
             resp = await client.get(url, params=params)
         if resp.status_code >= 400:
