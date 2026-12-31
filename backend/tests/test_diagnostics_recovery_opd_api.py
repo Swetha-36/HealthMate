@@ -14,6 +14,7 @@ from app.db.base import Base
 from app.db.session import get_db
 from app.main import app as fastapi_app
 from app.models.domain import Appointment, Doctor, MedicalDocument, Patient, User
+from app.services.care_workflow_core import default_facility_tenant
 
 
 @pytest.fixture()
@@ -39,6 +40,10 @@ def diag_client():
         db.add(User(id="u_d1", email="diag.pat@test.local", password_hash=pw, role="PATIENT", full_name="Eleanor Vance", linked_patient_id="p_d1", active=True))
         db.add(User(id="u_d2", email="diag.other@test.local", password_hash=pw, role="PATIENT", full_name="Other Patient", linked_patient_id="p_d2", active=True))
         db.add(User(id="u_doc_opd", email="opd.doc@test.local", password_hash=pw, role="DOCTOR", full_name="Dr. Ananya Rao", linked_doctor_id="doc_opd", active=True))
+        db.add(User(id="u_lab_opd", email="opd.lab@test.local", password_hash=pw, role="LAB_STAFF", full_name="Lab Tech", linked_provider_id="sp_lab_opd", active=True))
+        db.add(User(id="u_adm_opd", email="opd.adm@test.local", password_hash=pw, role="SUPER_ADMIN", full_name="Admin", active=True))
+        from app.models.ecosystem import ServiceProvider
+        db.add(ServiceProvider(id="sp_lab_opd", user_id="u_lab_opd", provider_type="LAB", display_name="Vijaya", organization_name="Vijaya", qualifications="NABL", license_number="NABL-1", verification_status="Verified", phone="000", city="Hyderabad", area="JH", address="Addr", latitude=17.4, longitude=78.4, operating_hours="24x7", available=True))
         db.flush()
         db.add(Patient(id="p_d1", user_id="u_d1", full_name="Eleanor Vance", email="diag.pat@test.local", gender="Female"))
         db.add(Patient(id="p_d2", user_id="u_d2", full_name="Other Patient", email="diag.other@test.local", gender="Male"))
@@ -105,29 +110,60 @@ def test_diagnostics_booking_auto_sync_report_and_recovery_checklist(diag_client
     )
     assert book_res.status_code == 201, book_res.text
     bid = book_res.json()["id"]
+    otp = book_res.json()["verificationOtp"]
     assert book_res.json()["totalInr"] == 490 + 680 + labs[0]["homeCollectionFeeInr"]
 
-    # 3. Advance to report_ready -> idempotent Health Record creation
-    for expected in ("technician_assigned", "sample_collected", "processing"):
-        res = client.post(f"/api/v1/diagnostics/bookings/{bid}/advance-status", headers=headers)
-        assert res.status_code == 200
-        assert res.json()["status"] == expected
+    # 3. Patient self-advance MUST be rejected (403); authorized lab staff completes verified release.
+    import io
+    import uuid
 
-    ready = client.post(f"/api/v1/diagnostics/bookings/{bid}/advance-status", headers=headers)
-    assert ready.status_code == 200
+    from app.tasks.care_workflows import process_outbox_batch
+    assert client.post(f"/api/v1/diagnostics/bookings/{bid}/advance-status", headers=headers).status_code == 403
+
+    adm_h = {"Authorization": f"Bearer {_login(client, 'opd.adm@test.local')}"}
+    lab_tok = _login(client, "opd.lab@test.local")
+    tenant_id = default_facility_tenant("LAB", labs[0]["id"])
+    assert client.post(
+        "/api/v1/admin/facility-assignments",
+        headers=adm_h,
+        json={
+            "userId": "u_lab_opd", "facilityType": "LAB", "facilityId": labs[0]["id"], "tenantId": tenant_id,
+            "capabilities": ["LAB_ACCEPT", "LAB_ASSIGN_TECH", "LAB_COLLECT", "LAB_PROCESS", "LAB_RELEASE"],
+            "verificationEvidenceRef": "ev:diag-test", "credentialVerified": True,
+        },
+    ).status_code == 201
+    def lh():
+        return {"Authorization": f"Bearer {lab_tok}", "X-Tenant-Id": tenant_id, "Idempotency-Key": str(uuid.uuid4()), "X-Correlation-Id": str(uuid.uuid4())}
+    assert client.post(f"/api/v1/diagnostics/bookings/{bid}/accept-assign", headers=lh(), json={"expectedVersion": 1, "technicianName": "Tech", "evidenceRef": "ev:a"}).status_code == 200
+    assert client.post(f"/api/v1/diagnostics/bookings/{bid}/collect-sample", headers=lh(), json={"expectedVersion": 2, "verificationOtp": otp, "specimenRef": "SPC-10", "accessionNumber": "ACC-10", "evidenceRef": "ev:c"}).status_code == 200
+    assert client.post(f"/api/v1/diagnostics/bookings/{bid}/start-processing", headers=lh(), json={"expectedVersion": 3, "evidenceRef": "ev:p"}).status_code == 200
+    rel_key = str(uuid.uuid4())
+    rel_h = {"Authorization": f"Bearer {lab_tok}", "X-Tenant-Id": tenant_id, "Idempotency-Key": rel_key, "X-Correlation-Id": str(uuid.uuid4())}
+    ready = client.post(
+        f"/api/v1/diagnostics/bookings/{bid}/release-report",
+        headers=rel_h,
+        data={"expectedVersion": "4", "specimenRef": "SPC-10", "accessionNumber": "ACC-10", "evidenceRef": "ev:r"},
+        files={"file": ("report.pdf", io.BytesIO(b"%PDF-1.4\n% ok\n"), "application/pdf")},
+    )
+    assert ready.status_code == 200, ready.text
     body = ready.json()
     assert body["status"] == "report_ready"
     assert body["reportSynced"] is True
+    assert body["sourceVerified"] is True
     assert body["reportRecordId"] is not None
-    assert len(body["reportSummary"]) == 2
 
     with testing_session() as db:
         doc = db.query(MedicalDocument).filter(MedicalDocument.id == body["reportRecordId"]).first()
-        assert doc is not None
-        assert doc.category == "Lab Report"
+        assert doc is not None and doc.category == "Lab Report" and doc.source_type == "VERIFIED_LAB_ARTIFACT"
+        process_outbox_batch(db)
 
-    # Re-advancing does not duplicate record
-    client.post(f"/api/v1/diagnostics/bookings/{bid}/advance-status", headers=headers)
+    # Re-releasing with same Idempotency-Key does not duplicate record
+    client.post(
+        f"/api/v1/diagnostics/bookings/{bid}/release-report",
+        headers=rel_h,
+        data={"expectedVersion": "4", "specimenRef": "SPC-10", "accessionNumber": "ACC-10", "evidenceRef": "ev:r"},
+        files={"file": ("report.pdf", io.BytesIO(b"%PDF-1.4\n% ok\n"), "application/pdf")},
+    )
     with testing_session() as db:
         assert db.query(MedicalDocument).filter(MedicalDocument.category == "Lab Report").count() == 1
 
@@ -230,7 +266,20 @@ def test_diagnostics_cancel_rules_and_doctor_readonly_catalogs(diag_client):
     assert c1.status_code == 200
     assert c1.json()["status"] == "cancelled"
 
-    # Create booking 2, advance to sample_collected, verify cancel returns 409
+    # Create booking 2, advance via authorized lab staff to sample_collected, verify cancel returns 409
+    import uuid
+    adm_h = {"Authorization": f"Bearer {_login(client, 'opd.adm@test.local')}"}
+    lab_tok = _login(client, "opd.lab@test.local")
+    tenant_id = default_facility_tenant("LAB", lab_id)
+    client.post(
+        "/api/v1/admin/facility-assignments",
+        headers=adm_h,
+        json={
+            "userId": "u_lab_opd", "facilityType": "LAB", "facilityId": lab_id, "tenantId": tenant_id,
+            "capabilities": ["LAB_ACCEPT", "LAB_ASSIGN_TECH", "LAB_COLLECT", "LAB_PROCESS", "LAB_RELEASE"],
+            "verificationEvidenceRef": "ev:diag-cancel", "credentialVerified": True,
+        },
+    )
     b2 = client.post(
         "/api/v1/diagnostics/bookings",
         headers=pat_headers,
@@ -246,7 +295,10 @@ def test_diagnostics_cancel_rules_and_doctor_readonly_catalogs(diag_client):
     )
     assert b2.status_code == 201
     b2_id = b2.json()["id"]
-    client.post(f"/api/v1/diagnostics/bookings/{b2_id}/advance-status", headers=pat_headers)  # technician_assigned
-    client.post(f"/api/v1/diagnostics/bookings/{b2_id}/advance-status", headers=pat_headers)  # sample_collected
+    b2_otp = b2.json()["verificationOtp"]
+    def lh():
+        return {"Authorization": f"Bearer {lab_tok}", "X-Tenant-Id": tenant_id, "Idempotency-Key": str(uuid.uuid4()), "X-Correlation-Id": str(uuid.uuid4())}
+    assert client.post(f"/api/v1/diagnostics/bookings/{b2_id}/accept-assign", headers=lh(), json={"expectedVersion": 1, "technicianName": "Tech", "evidenceRef": "ev:a"}).status_code == 200
+    assert client.post(f"/api/v1/diagnostics/bookings/{b2_id}/collect-sample", headers=lh(), json={"expectedVersion": 2, "verificationOtp": b2_otp, "specimenRef": "SPC-20", "accessionNumber": "ACC-20", "evidenceRef": "ev:c"}).status_code == 200
     c2 = client.post(f"/api/v1/diagnostics/bookings/{b2_id}/cancel", headers=pat_headers)
     assert c2.status_code == 409

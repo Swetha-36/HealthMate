@@ -3,6 +3,7 @@ from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config, pool
 
+import app.models.care_workflows  # noqa: F401  # Register Pass 5 workflow ORM models
 import app.models.domain  # noqa: F401  # Register all ORM models on metadata
 import app.models.extended_features  # noqa: F401  # Register extended demo feature ORM models
 import app.models.newborn_screening  # noqa: F401  # Register newborn screening ORM models

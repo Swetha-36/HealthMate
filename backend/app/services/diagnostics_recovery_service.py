@@ -15,20 +15,14 @@ from app.models.diagnostics_recovery import (
     OpdQueueState,
     RecoveryPlan,
 )
-from app.models.domain import Appointment, Doctor, Hospital, MedicalDocument, Notification
+from app.models.domain import Appointment, Doctor, Hospital, Notification
 from app.schemas.diagnostics_recovery import (
     DiagnosticBookingCreateRequest,
     RecoveryPlanCreateRequest,
 )
+from app.services.care_workflow_core import append_event_and_outbox, default_facility_tenant
+from app.services.diagnostics_verified_service import serialize_booking_full
 from app.services.serializers import create_id, log_audit
-
-DIAG_STATUS_SEQUENCE = (
-    "booked",
-    "technician_assigned",
-    "sample_collected",
-    "processing",
-    "report_ready",
-)
 
 SEEDED_LABS: tuple[dict[str, Any], ...] = (
     {
@@ -88,16 +82,6 @@ SEEDED_LABS: tuple[dict[str, Any], ...] = (
         "report_turnaround_hours": 12,
     },
 )
-
-BIOMARKER_TEMPLATES: dict[str, dict[str, Any]] = {
-    "HBA1C": {"name": "HbA1c", "value": "6.1", "unit": "%", "refRange": "< 5.7 normal (5.7–6.4 borderline)", "flag": "borderline"},
-    "FAST_GLU": {"name": "Fasting Blood Glucose", "value": "114", "unit": "mg/dL", "refRange": "70–99 mg/dL", "flag": "high"},
-    "LIPID": {"name": "LDL Cholesterol", "value": "138", "unit": "mg/dL", "refRange": "< 100 mg/dL optimal", "flag": "borderline"},
-    "THYROID": {"name": "TSH", "value": "2.4", "unit": "mIU/L", "refRange": "0.4–4.0 mIU/L", "flag": "normal"},
-    "CBC": {"name": "Hemoglobin", "value": "12.9", "unit": "g/dL", "refRange": "12.0–15.5 g/dL", "flag": "normal"},
-    "VITD": {"name": "Vitamin D (25-OH)", "value": "24", "unit": "ng/mL", "refRange": "30–100 ng/mL", "flag": "low"},
-    "VITB12": {"name": "Vitamin B12", "value": "410", "unit": "pg/mL", "refRange": "200–900 pg/mL", "flag": "normal"},
-}
 
 RECOVERY_TEMPLATES: dict[str, list[dict[str, Any]]] = {
     "post_surgery": [
@@ -164,34 +148,6 @@ def _lab_out(lab: DiagnosticLab) -> dict[str, Any]:
     }
 
 
-def _booking_out(b: DiagnosticBooking) -> dict[str, Any]:
-    return {
-        "id": b.id,
-        "bookingCode": b.booking_code,
-        "familyMemberId": b.family_member_id,
-        "patientName": b.patient_name,
-        "labId": b.lab_id,
-        "labName": b.lab_name,
-        "bookingType": b.booking_type,
-        "tests": _parse_json(b.tests_json, []),
-        "orderedByDoctor": b.ordered_by_doctor or "",
-        "linkedAppointmentId": b.linked_appointment_id,
-        "scheduledDate": b.scheduled_date,
-        "slotTime": b.slot_time,
-        "collectionAddress": b.collection_address or "",
-        "technicianName": b.technician_name,
-        "technicianPhone": b.technician_phone,
-        "verificationOtp": b.verification_otp,
-        "status": b.status,
-        "totalInr": round(b.total_inr, 2),
-        "reportRecordId": b.report_record_id,
-        "reportSummary": _parse_json(b.report_summary_json, []),
-        "reportSynced": bool(b.report_synced),
-        "createdAt": b.created_at.isoformat() if b.created_at else None,
-        "updatedAt": b.updated_at.isoformat() if b.updated_at else None,
-    }
-
-
 def _recovery_out(plan: RecoveryPlan) -> dict[str, Any]:
     checklist = _parse_json(plan.checklist_json, [])
     total = len(checklist)
@@ -245,6 +201,12 @@ def create_diagnostic_booking(
     lab = db.query(DiagnosticLab).filter(DiagnosticLab.id == payload.labId).first()
     if not lab:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Diagnostic lab not found.")
+    settings = get_settings()
+    if settings.environment in {"production", "staging"} and not lab.verified_fulfillment:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="This laboratory is not enabled for verified fulfillment in this environment.",
+        )
 
     subtotal = round(sum(float(t.priceInr) for t in payload.tests), 2)
     fee = round(lab.home_collection_fee_inr, 2) if payload.bookingType == "home_collection" else 0.0
@@ -254,6 +216,7 @@ def create_diagnostic_booking(
         code = f"HM-LAB-{1000 + secrets.randbelow(9000)}"
     otp = f"{1000 + secrets.randbelow(9000)}"
     now = utcnow()
+    tenant_id = lab.tenant_id or default_facility_tenant("LAB", lab.id)
 
     row = DiagnosticBooking(
         id=create_id("diag"),
@@ -263,6 +226,7 @@ def create_diagnostic_booking(
         patient_name=payload.patientName.strip(),
         lab_id=lab.id,
         lab_name=lab.name,
+        tenant_id=tenant_id,
         booking_type=payload.bookingType,
         tests_json=json.dumps([t.model_dump() for t in payload.tests]),
         ordered_by_doctor=payload.orderedByDoctor,
@@ -270,30 +234,49 @@ def create_diagnostic_booking(
         scheduled_date=payload.scheduledDate.strip(),
         slot_time=payload.slotTime.strip(),
         collection_address=payload.collectionAddress,
-        technician_name="Mahesh Varma (Phlebotomist)" if payload.bookingType == "home_collection" else None,
-        technician_phone="+91 98480 61124" if payload.bookingType == "home_collection" else None,
+        # Never fabricate a phlebotomist before the assigned lab actually accepts and assigns one.
+        technician_name=None,
+        technician_phone=None,
         verification_otp=otp,
         status="booked",
+        version=1,
         total_inr=total,
+        source_verified=False,
+        legacy_unverified=False,
+        current_report_version=0,
         report_synced=False,
         created_at=now,
         updated_at=now,
     )
     db.add(row)
+    db.flush()
+    append_event_and_outbox(
+        db,
+        tenant_id=tenant_id,
+        aggregate_type="diagnostic_booking",
+        aggregate_id=row.id,
+        action="DIAGNOSTICS_BOOKED",
+        previous_state=None,
+        next_state="booked",
+        version=1,
+        actor=user,
+        organization_id=lab.id,
+        correlation_id=create_id("corr"),
+    )
     db.add(
         Notification(
             id=create_id("notif"),
             user_id=user.sub,
             category="DIAGNOSTICS",
-            title=f"Lab Booking {code} Confirmed",
-            body=f"{lab.name} · {len(payload.tests)} test(s) scheduled for {row.scheduled_date} at {row.slot_time}.",
+            title=f"Lab Booking {code} Requested",
+            body=f"Sent to {lab.name} ({len(payload.tests)} test(s)). Awaiting laboratory acceptance.",
             related_id=row.id,
             is_read=False,
         )
     )
     db.commit()
     db.refresh(row)
-    return _booking_out(row)
+    return serialize_booking_full(db, row, include_otp=True)
 
 
 def list_diagnostic_bookings(
@@ -301,118 +284,34 @@ def list_diagnostic_bookings(
 ) -> dict[str, Any]:
     q = db.query(DiagnosticBooking).filter(DiagnosticBooking.user_id == user.sub)
     if status_filter == "active":
-        q = q.filter(DiagnosticBooking.status.notin_(("report_ready", "cancelled")))
+        q = q.filter(DiagnosticBooking.status.notin_(("report_ready", "cancelled", "rejected")))
     rows = q.order_by(DiagnosticBooking.created_at.desc()).all()
-    return {"bookings": [_booking_out(r) for r in rows]}
+    return {"bookings": [serialize_booking_full(db, r, include_otp=True) for r in rows]}
 
 
-def _build_biomarkers_for_tests(tests: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    markers = []
-    for t in tests:
-        code = str(t.get("code", "")).upper()
-        name_l = str(t.get("name", "")).lower()
-        if code in BIOMARKER_TEMPLATES:
-            markers.append(BIOMARKER_TEMPLATES[code])
-        elif "hba1c" in name_l:
-            markers.append(BIOMARKER_TEMPLATES["HBA1C"])
-        elif "glucose" in name_l or "sugar" in name_l:
-            markers.append(BIOMARKER_TEMPLATES["FAST_GLU"])
-        elif "lipid" in name_l or "cholesterol" in name_l:
-            markers.append(BIOMARKER_TEMPLATES["LIPID"])
-        elif "thyroid" in name_l or "tsh" in name_l:
-            markers.append(BIOMARKER_TEMPLATES["THYROID"])
-        elif "vitamin d" in name_l:
-            markers.append(BIOMARKER_TEMPLATES["VITD"])
-        elif "b12" in name_l:
-            markers.append(BIOMARKER_TEMPLATES["VITB12"])
-        else:
-            markers.append(
-                {
-                    "name": t.get("name") or "Clinical Panel",
-                    "value": "Within expected range",
-                    "unit": "",
-                    "refRange": "See attached report",
-                    "flag": "normal",
-                }
-            )
-    return markers or [BIOMARKER_TEMPLATES["CBC"]]
+def get_diagnostic_booking_detail(
+    db: Session, user: AuthPrincipal, booking_id: str
+) -> dict[str, Any]:
+    row = db.get(DiagnosticBooking, booking_id)
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Diagnostic booking not found.")
+    if row.user_id != user.sub:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized.")
+    return serialize_booking_full(db, row, include_otp=True)
 
 
 def advance_diagnostic_status(
     db: Session, user: AuthPrincipal, booking_id: str
 ) -> dict[str, Any]:
-    row = db.query(DiagnosticBooking).filter(DiagnosticBooking.id == booking_id).first()
-    if not row:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Diagnostic booking not found.")
-    if row.user_id != user.sub:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized.")
-    if row.status == "cancelled":
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cancelled bookings cannot advance.")
-    if row.status == "report_ready":
-        return _booking_out(row)
-
-    idx = DIAG_STATUS_SEQUENCE.index(row.status)
-    next_status = DIAG_STATUS_SEQUENCE[min(idx + 1, len(DIAG_STATUS_SEQUENCE) - 1)]
-    now = utcnow()
-    row.status = next_status
-    row.updated_at = now
-
-    if next_status == "report_ready" and not row.report_synced:
-        tests = _parse_json(row.tests_json, [])
-        markers = _build_biomarkers_for_tests(tests)
-        row.report_summary_json = json.dumps(markers)
-        row.report_synced = True
-
-        if user.linked_patient_id:
-            lab = db.query(DiagnosticLab).filter(DiagnosticLab.id == row.lab_id).first()
-            test_names = ", ".join(str(t.get("name", "Test")) for t in tests)
-            marker_summary = "; ".join(
-                f"{m['name']}: {m['value']} {m['unit']} ({m['flag']})" for m in markers
-            )
-            doc = MedicalDocument(
-                id=create_id("doc"),
-                patient_id=user.linked_patient_id,
-                uploaded_by_user_id=user.sub,
-                title=f"Lab Report · {row.booking_code}",
-                category="Lab Report",
-                document_date=now.strftime("%Y-%m-%d"),
-                hospital_or_doctor=f"{row.lab_name} ({lab.nabl_cert_number if lab else 'NABL'})",
-                notes=(
-                    f"Tests: {test_names}. Results: {marker_summary}. "
-                    "Educational summary only — please review results with your doctor."
-                ),
-                file_name=f"{row.booking_code}_report.txt",
-                mime_type="text/plain",
-                size_bytes=len(marker_summary) + 140,
-            )
-            db.add(doc)
-            db.flush()
-            row.report_record_id = doc.id
-
-        db.add(
-            Notification(
-                id=create_id("notif"),
-                user_id=user.sub,
-                category="LAB_REPORT_READY",
-                title=f"Lab Report Ready · {row.booking_code}",
-                body=f"{row.lab_name} synced your report to Health Records. Tap to review with Medmini.",
-                related_id=row.id,
-                is_read=False,
-            )
+    if user.role == UserRole.PATIENT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Patients cannot advance lab booking status. Authorized lab staff must record progress.",
         )
-
-    log_audit(
-        db,
-        "diagnostic_booking",
-        row.id,
-        user.sub,
-        user.role,
-        f"DIAGNOSTICS_{next_status.upper()}",
-        {"bookingCode": row.booking_code},
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Generic advance-status is retired. Use explicit lab action endpoints.",
     )
-    db.commit()
-    db.refresh(row)
-    return _booking_out(row)
 
 
 def cancel_diagnostic_booking(
@@ -434,8 +333,23 @@ def cancel_diagnostic_booking(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Booking cannot be cancelled once it is {row.status.replace('_', ' ')}.",
         )
+    prev = row.status
     row.status = "cancelled"
+    row.version = int(row.version or 1) + 1
     row.updated_at = utcnow()
+    append_event_and_outbox(
+        db,
+        tenant_id=row.tenant_id or default_facility_tenant("LAB", row.lab_id),
+        aggregate_type="diagnostic_booking",
+        aggregate_id=row.id,
+        action="DIAGNOSTICS_CANCELLED",
+        previous_state=prev,
+        next_state="cancelled",
+        version=row.version,
+        actor=user,
+        organization_id=row.lab_id,
+        correlation_id=create_id("corr"),
+    )
     log_audit(
         db,
         "diagnostic_booking",
@@ -447,7 +361,7 @@ def cancel_diagnostic_booking(
     )
     db.commit()
     db.refresh(row)
-    return _booking_out(row)
+    return serialize_booking_full(db, row, include_otp=True)
 
 
 def list_recovery_plans(db: Session, user: AuthPrincipal) -> dict[str, Any]:

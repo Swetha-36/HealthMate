@@ -20,6 +20,7 @@ export const PHARMACY_TIMELINE_LABELS = {
   packed: 'Packed & Sealed',
   out_for_delivery: 'Out for Delivery',
   delivered: 'Delivered',
+  rejected: 'Declined by Pharmacy',
   cancelled: 'Order Cancelled',
 };
 
@@ -242,7 +243,8 @@ export function formatInr(amount) {
 
 export function buildTimelineSteps(order) {
   if (!order) return [];
-  if (order.status === 'cancelled') {
+  if (order.status === 'cancelled' || order.status === 'rejected') {
+    const isRejected = order.status === 'rejected';
     return [
       {
         key: 'placed',
@@ -251,8 +253,8 @@ export function buildTimelineSteps(order) {
         timestamp: order.createdAt || null,
       },
       {
-        key: 'cancelled',
-        label: PHARMACY_TIMELINE_LABELS.cancelled,
+        key: order.status,
+        label: isRejected ? PHARMACY_TIMELINE_LABELS.rejected : PHARMACY_TIMELINE_LABELS.cancelled,
         state: 'cancelled',
         timestamp: order.updatedAt || null,
       },

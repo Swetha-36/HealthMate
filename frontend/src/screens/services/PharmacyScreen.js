@@ -32,9 +32,11 @@ import {
   X,
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { translate } from '../../constants/i18n';
 import { RADIUS, SPACING, createThemedStyles, useAppTheme } from '../../constants/theme';
 import { useAppData } from '../../hooks/useAppData';
 import { useToast } from '../../contexts/ToastContext';
+import { isRemoteEnabled } from '../../services/apiClient';
 import AppHeader from '../../components/common/AppHeader';
 import ConfirmationDialog from '../../components/common/ConfirmationDialog';
 import EmptyState from '../../components/common/EmptyState';
@@ -88,6 +90,7 @@ export default function PharmacyScreen({ navigation, route }) {
   const { showToast } = useToast();
   const {
     profile,
+    preferences,
     medicines,
     documents,
     familySnapshot,
@@ -95,6 +98,8 @@ export default function PharmacyScreen({ navigation, route }) {
     refreshAll,
     refreshPharmacyOrders,
   } = useAppData();
+  const remoteMode = isRemoteEnabled();
+  const lang = preferences?.language || 'en';
 
   const params = route?.params || {};
   const [lastParams, setLastParams] = useState(route?.params);
@@ -169,8 +174,13 @@ export default function PharmacyScreen({ navigation, route }) {
   const [showRxPicker, setShowRxPicker] = useState(false);
 
   const [suggestionsData, setSuggestionsData] = useState({ totalLowStock: 0, criticalCount: 0, items: [] });
-  const [partners, setPartners] = useState(PARTNER_PHARMACIES);
-  const [selectedPartnerId, setSelectedPartnerId] = useState(PARTNER_PHARMACIES[0].id);
+  const [partners, setPartners] = useState(remoteMode ? [] : PARTNER_PHARMACIES);
+  const [selectedPartnerId, setSelectedPartnerId] = useState(remoteMode ? '' : PARTNER_PHARMACIES[0].id);
+  const [partnerLoadError, setPartnerLoadError] = useState(null);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState(null);
+  const [receiptTarget, setReceiptTarget] = useState(null);
+  const [receiptUnitsText, setReceiptUnitsText] = useState('');
+  const [submittingReceipt, setSubmittingReceipt] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [advancingId, setAdvancingId] = useState(null);
   const [cancelOrderTarget, setCancelOrderTarget] = useState(null);
@@ -181,31 +191,38 @@ export default function PharmacyScreen({ navigation, route }) {
     [cartItems]
   );
 
-  // Sync refill suggestions & nearby licensed partners
+  // Sync refill suggestions & nearby licensed partners (never silently fall back in REMOTE mode).
   useEffect(() => {
     let active = true;
     async function load() {
-      const [sugg, list] = await Promise.all([
-        pharmacyService.getRefillSuggestions(medicines, familySnapshot),
-        pharmacyService.getPartnerPharmacies({
-          city: deliveryCity,
-          itemNames: cartItemNamesKey ? cartItemNamesKey.split(',') : [],
-        }),
-      ]);
-      if (!active) return;
-      if (sugg) setSuggestionsData(sugg);
-      if (Array.isArray(list) && list.length > 0) {
-        setPartners(list);
-        if (!list.some((p) => p.id === selectedPartnerId)) {
-          setSelectedPartnerId(list[0].id);
+      setPartnerLoadError(null);
+      try {
+        const [sugg, list] = await Promise.all([
+          pharmacyService.getRefillSuggestions(medicines, familySnapshot),
+          pharmacyService.getPartnerPharmacies({
+            city: deliveryCity,
+            itemNames: cartItemNamesKey ? cartItemNamesKey.split(',') : [],
+          }),
+        ]);
+        if (!active) return;
+        if (sugg) setSuggestionsData(sugg);
+        if (Array.isArray(list)) {
+          setPartners(list);
+          if (list.length > 0 && !list.some((p) => p.id === selectedPartnerId)) {
+            setSelectedPartnerId(list[0].id);
+          }
         }
+      } catch (err) {
+        if (!active) return;
+        if (remoteMode) setPartners([]);
+        setPartnerLoadError(err?.message || translate(lang, 'workflow.offlineBanner'));
       }
     }
-    load().catch(() => {});
+    load();
     return () => {
       active = false;
     };
-  }, [cartItemNamesKey, deliveryCity, familySnapshot, medicines, selectedPartnerId]);
+  }, [cartItemNamesKey, deliveryCity, familySnapshot, lang, medicines, remoteMode, selectedPartnerId]);
 
   // Apply deep-link preloadAllLowStock once suggestions arrive
   const [autoPreloaded, setAutoPreloaded] = useState(false);
@@ -329,6 +346,72 @@ export default function PharmacyScreen({ navigation, route }) {
     () => (pharmacyOrders || []).filter((o) => !isActiveOrder(o)),
     [pharmacyOrders]
   );
+
+  // Bounded foreground polling on Active Orders tab in REMOTE mode.
+  useEffect(() => {
+    if (!remoteMode || activeTab !== 'active' || activeOrders.length === 0) return undefined;
+    let cancelled = false;
+    let timer = null;
+    let attempts = 0;
+    const scheduleNext = (delayMs) => {
+      if (cancelled || attempts >= 6) return;
+      timer = setTimeout(async () => {
+        attempts += 1;
+        try {
+          await refreshPharmacyOrders();
+          if (!cancelled) {
+            setLastRefreshedAt(new Date().toISOString());
+            setPartnerLoadError(null);
+          }
+          scheduleNext(Math.min(120000, 30000 * attempts));
+        } catch (err) {
+          if (cancelled) return;
+          setPartnerLoadError(err?.message || translate(lang, 'workflow.offlineBanner'));
+          if (err?.statusCode !== 401 && err?.statusCode !== 403) {
+            scheduleNext(Math.min(120000, 30000 * (attempts + 1)));
+          }
+        }
+      }, delayMs);
+    };
+    scheduleNext(30000);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [activeOrders.length, activeTab, lang, refreshPharmacyOrders, remoteMode]);
+
+  const handleOpenConfirmReceipt = (order, line, item, suggestedUnits) => {
+    setReceiptTarget({ order, line, item });
+    setReceiptUnitsText(String(suggestedUnits ?? 0));
+  };
+
+  const handleSubmitConfirmReceipt = async () => {
+    if (!receiptTarget) return;
+    const parsed = Number.parseInt(receiptUnitsText, 10);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      showToast({ type: 'warning', title: 'Invalid quantity', message: 'Enter a valid non-negative unit count.' });
+      return;
+    }
+    setSubmittingReceipt(true);
+    try {
+      await pharmacyService.confirmReceipt(receiptTarget.order.id, {
+        lineId: receiptTarget.line.id,
+        receivedUnits: parsed,
+        note: `Patient confirmed ${parsed} unit(s).`,
+      });
+      setReceiptTarget(null);
+      await refreshAll();
+      showToast({
+        type: 'success',
+        title: 'Receipt confirmation recorded',
+        message: 'Balance update queued. Medication schedules stay unchanged.',
+      });
+    } catch (err) {
+      showToast({ type: 'danger', title: 'Could not confirm receipt', message: err?.message || 'Try again.' });
+    } finally {
+      setSubmittingReceipt(false);
+    }
+  };
 
   const handlePickRxPhoto = async () => {
     try {
@@ -932,16 +1015,44 @@ export default function PharmacyScreen({ navigation, route }) {
               />
             ) : (
               <>
+              <View style={styles.refreshRow}>
+                <Text style={styles.refreshMeta}>
+                  {remoteMode
+                    ? `${translate(lang, 'workflow.lastUpdated')}: ${lastRefreshedAt ? new Date(lastRefreshedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Live load'}`
+                    : translate(lang, 'workflow.simulationOnly')}
+                </Text>
+                <TouchableOpacity
+                  onPress={async () => {
+                    try {
+                      await refreshPharmacyOrders();
+                      setLastRefreshedAt(new Date().toISOString());
+                      setPartnerLoadError(null);
+                    } catch (err) {
+                      setPartnerLoadError(err?.message || translate(lang, 'workflow.offlineBanner'));
+                    }
+                  }}
+                  style={styles.refreshBtn}
+                >
+                  <Text style={styles.refreshBtnText}>{translate(lang, 'workflow.refresh')}</Text>
+                </TouchableOpacity>
+              </View>
+              {partnerLoadError ? (
+                <View style={styles.rxWarnRow}>
+                  <AlertTriangle size={14} color={COLORS.warningText} />
+                  <Text style={styles.rxWarnText}>{partnerLoadError}</Text>
+                </View>
+              ) : null}
               <FocusBanner navigation={navigation} id={focusId} rows={activeOrders}/>
               {focusedRows(activeOrders,focusId).map((order) => (
                 <OrderTimelineTracker
                   key={order.id}
                   order={order}
-                  showDemoAdvance
+                  showDemoAdvance={!remoteMode}
                   advancing={advancingId === order.id}
                   onAdvanceStatus={() => handleAdvanceStatus(order)}
                   onCancelOrder={() => setCancelOrderTarget(order)}
                   onViewInvoice={() => setInvoiceOrder(order)}
+                  onConfirmReceipt={remoteMode ? handleOpenConfirmReceipt : undefined}
                 />
               ))}
               </>
@@ -1124,13 +1235,57 @@ export default function PharmacyScreen({ navigation, route }) {
                   <Text style={styles.billTotalLabel}>Total ({String(invoiceOrder.paymentMethod).toUpperCase()})</Text>
                   <Text style={styles.billTotalVal}>{formatInr(invoiceOrder.totalInr)}</Text>
                 </View>
-                {invoiceOrder.invoiceRecordId ? (
+                {invoiceOrder.invoiceRecordId && (!remoteMode || invoiceOrder.invoiceAvailable) ? (
                   <Text style={styles.invSavedNote}>
                     Saved automatically in Health Records → Billing & Invoice.
+                  </Text>
+                ) : remoteMode ? (
+                  <Text style={styles.invSavedNote}>
+                    {translate(lang, 'workflow.invoiceUnavailable')}
                   </Text>
                 ) : null}
               </ScrollView>
             ) : null}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Confirm Received Units Modal */}
+      <Modal
+        visible={Boolean(receiptTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReceiptTarget(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>{translate(lang, 'workflow.confirmReceipt')}</Text>
+              <TouchableOpacity onPress={() => setReceiptTarget(null)}>
+                <X size={20} color={COLORS.textPrimary} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.invMeta}>
+              {receiptTarget?.item?.medicineName || 'Medicine'} ({receiptTarget?.order?.orderNumber})
+            </Text>
+            <Text style={[styles.invMeta, { marginTop: 4, marginBottom: 8 }]}>
+              {translate(lang, 'workflow.scheduleUnchanged')}
+            </Text>
+            <TextInput
+              style={styles.input}
+              value={receiptUnitsText}
+              onChangeText={setReceiptUnitsText}
+              keyboardType="number-pad"
+              placeholder="Units received"
+              placeholderTextColor={COLORS.textMuted}
+            />
+            <View style={{ marginTop: 12 }}>
+              <PrimaryButton
+                title={submittingReceipt ? 'Submitting...' : translate(lang, 'workflow.confirmReceipt')}
+                disabled={submittingReceipt}
+                onPress={handleSubmitConfirmReceipt}
+              />
+            </View>
           </View>
         </View>
       </Modal>
@@ -1513,5 +1668,22 @@ const useStyles = createThemedStyles(({ COLORS }) =>
       marginTop: 10,
       textAlign: 'center',
     },
+    refreshRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 8,
+      gap: 8,
+    },
+    refreshMeta: { fontSize: 11.5, color: COLORS.textMuted, flex: 1 },
+    refreshBtn: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: RADIUS.full,
+      backgroundColor: COLORS.primaryLight,
+      borderWidth: 1,
+      borderColor: COLORS.mintBorder,
+    },
+    refreshBtnText: { fontSize: 11.5, fontWeight: '700', color: COLORS.primary },
   })
 );

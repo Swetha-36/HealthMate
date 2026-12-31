@@ -1,10 +1,10 @@
 """REST router for Connected Diagnostics, Recovery at Home & Live OPD Queue."""
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import AuthPrincipal, UserRole, require_roles
+from app.core.dependencies import AuthPrincipal, UserRole, get_current_user, require_roles
 from app.db.session import get_db
 from app.schemas.diagnostics_recovery import (
     DiagnosticBookingCreateRequest,
@@ -12,11 +12,11 @@ from app.schemas.diagnostics_recovery import (
     RecoveryPlanCreateRequest,
 )
 from app.services.diagnostics_recovery_service import (
-    advance_diagnostic_status,
     advance_opd_queue,
     cancel_diagnostic_booking,
     create_diagnostic_booking,
     create_recovery_plan,
+    get_diagnostic_booking_detail,
     get_or_init_opd_queue,
     list_diagnostic_bookings,
     list_labs,
@@ -55,13 +55,29 @@ def get_diagnostic_bookings(
     return list_diagnostic_bookings(db, user, status_filter=status_filter)
 
 
-@router.post("/diagnostics/bookings/{booking_id}/advance-status")
-def post_advance_diagnostic_booking(
+@router.get("/diagnostics/bookings/{booking_id}")
+def get_diagnostic_booking_by_id(
     booking_id: str,
     user: AuthPrincipal = Depends(require_roles(UserRole.PATIENT)),
     db: Session = Depends(get_db),
 ):
-    return advance_diagnostic_status(db, user, booking_id)
+    return get_diagnostic_booking_detail(db, user, booking_id)
+
+
+@router.post("/diagnostics/bookings/{booking_id}/advance-status")
+def post_advance_diagnostic_booking(
+    booking_id: str,
+    user: AuthPrincipal = Depends(get_current_user),
+):
+    if user.role == UserRole.PATIENT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Patients cannot advance lab booking status. Authorized lab staff must record progress.",
+        )
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Generic advance-status is retired. Use explicit lab action endpoints.",
+    )
 
 
 @router.post("/diagnostics/bookings/{booking_id}/cancel")

@@ -14,7 +14,9 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     text,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -524,6 +526,14 @@ class MedicalDocument(Base):
     size_bytes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     storage_key: Mapped[Optional[str]] = mapped_column(String(255))
     file_uri: Mapped[Optional[str]] = mapped_column(Text)
+    source_type: Mapped[str] = mapped_column(String(40), default="PATIENT_UPLOAD", server_default="PATIENT_UPLOAD", nullable=False)
+    source_facility_id: Mapped[Optional[str]] = mapped_column(String(64))
+    version_number: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+    supersedes_document_id: Mapped[Optional[str]] = mapped_column(String(64))
+    correction_reason: Mapped[Optional[str]] = mapped_column(String(500))
+    is_current: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
+    checksum_sha256: Mapped[Optional[str]] = mapped_column(String(64))
+    legacy_unverified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)

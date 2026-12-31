@@ -22,10 +22,12 @@ import {
   Stethoscope,
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../constants/featureFlags';
+import { translate } from '../../constants/i18n';
 import { RADIUS, SPACING, createThemedStyles, useAppTheme } from '../../constants/theme';
 import { useAppData } from '../../hooks/useAppData';
 import { useToast } from '../../contexts/ToastContext';
 import { useOptionalMedmini } from '../../contexts/MedminiContext';
+import { isRemoteEnabled } from '../../services/apiClient';
 import { toLocalDateString } from '../../utils/dateUtils';
 import AppHeader from '../../components/common/AppHeader';
 import ConfirmationDialog from '../../components/common/ConfirmationDialog';
@@ -40,7 +42,10 @@ import {
   formatDiagInr,
   HOME_COLLECTION_TESTS,
 } from '../../features/diagnostics/diagnosticsCatalog';
-import { diagnosticsService } from '../../features/diagnostics/diagnosticsService';
+import {
+  diagnosticsService,
+  isActiveLabBooking,
+} from '../../features/diagnostics/diagnosticsService';
 
 const TABS = [
   { key: 'book', label: 'Book Tests & Scans' },
@@ -71,10 +76,17 @@ export default function DiagnosticsScreen({ navigation, route }) {
   const medmini = useOptionalMedmini();
   const {
     profile,
+    preferences,
     familySnapshot,
     diagnosticBookings,
     refreshAll,
   } = useAppData();
+  const remoteMode = isRemoteEnabled();
+  const lang = preferences?.language || 'en';
+  const [labLoadError, setLabLoadError] = useState(null);
+  const [loadingLabs, setLoadingLabs] = useState(false);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState(null);
+  const [downloadingDocId, setDownloadingDocId] = useState(null);
 
   const params = route?.params || {};
   const [lastParams, setLastParams] = useState(route?.params);
@@ -90,8 +102,8 @@ export default function DiagnosticsScreen({ navigation, route }) {
   }
   const [bookingType, setBookingType] = useState('home_collection');
   const [selectedTests, setSelectedTests] = useState([]);
-  const [labs, setLabs] = useState(DIAGNOSTIC_LABS);
-  const [selectedLabId, setSelectedLabId] = useState(DIAGNOSTIC_LABS[0].id);
+  const [labs, setLabs] = useState(remoteMode ? [] : DIAGNOSTIC_LABS);
+  const [selectedLabId, setSelectedLabId] = useState(remoteMode ? '' : DIAGNOSTIC_LABS[0].id);
   const [scheduledDate, setScheduledDate] = useState(toLocalDateString(new Date()));
   const [slotTime, setSlotTime] = useState('07:30 AM');
   const [address, setAddress] = useState(
@@ -125,21 +137,108 @@ export default function DiagnosticsScreen({ navigation, route }) {
   useEffect(() => {
     let active = true;
     async function load() {
-      const list = await diagnosticsService.getLabs({ bookingType });
-      if (!active) return;
-      setLabs(list);
-      if (list.length > 0 && !list.some((l) => l.id === selectedLabId)) {
-        setSelectedLabId(list[0].id);
+      setLoadingLabs(true);
+      setLabLoadError(null);
+      try {
+        const list = await diagnosticsService.getLabs({ bookingType });
+        if (!active) return;
+        setLabs(list);
+        if (list.length > 0 && !list.some((l) => l.id === selectedLabId)) {
+          setSelectedLabId(list[0].id);
+        }
+      } catch (err) {
+        if (!active) return;
+        if (remoteMode) setLabs([]);
+        setLabLoadError(err?.message || translate(lang, 'workflow.offlineBanner'));
+      } finally {
+        if (active) setLoadingLabs(false);
       }
     }
-    load().catch(() => {});
+    load();
     return () => {
       active = false;
     };
-  }, [bookingType, selectedLabId]);
+  }, [bookingType, lang, remoteMode, selectedLabId]);
+
+  const hasActiveBookings = useMemo(
+    () => (diagnosticBookings || []).some(isActiveLabBooking),
+    [diagnosticBookings]
+  );
+
+  // Bounded foreground polling on track tab in REMOTE mode (stops on unmount, auth failure, or terminal state).
+  useEffect(() => {
+    if (!remoteMode || activeTab !== 'track' || !hasActiveBookings) return undefined;
+    let cancelled = false;
+    let timer = null;
+    let attempts = 0;
+    const scheduleNext = (delayMs) => {
+      if (cancelled || attempts >= 6) return;
+      timer = setTimeout(async () => {
+        attempts += 1;
+        try {
+          await refreshAll();
+          if (!cancelled) {
+            setLastRefreshedAt(new Date().toISOString());
+            setLabLoadError(null);
+          }
+          scheduleNext(Math.min(120000, 30000 * attempts));
+        } catch (err) {
+          if (cancelled) return;
+          setLabLoadError(err?.message || translate(lang, 'workflow.offlineBanner'));
+          if (err?.statusCode !== 401 && err?.statusCode !== 403) {
+            scheduleNext(Math.min(120000, 30000 * (attempts + 1)));
+          }
+        }
+      }, delayMs);
+    };
+    scheduleNext(30000);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [activeTab, hasActiveBookings, lang, refreshAll, remoteMode]);
+
+  const handleManualRefresh = async () => {
+    setLabLoadError(null);
+    try {
+      await refreshAll();
+      setLastRefreshedAt(new Date().toISOString());
+    } catch (err) {
+      setLabLoadError(err?.message || translate(lang, 'workflow.offlineBanner'));
+    }
+  };
+
+  const handleDownloadReport = async (downloadPath, docId) => {
+    if (!downloadPath) return;
+    setDownloadingDocId(docId);
+    try {
+      const { blob, fileName } = await diagnosticsService.downloadReport(downloadPath);
+      if (typeof window !== 'undefined' && blob && typeof URL !== 'undefined' && URL.createObjectURL) {
+        const objUrl = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = objUrl;
+        anchor.download = fileName || 'lab_report.pdf';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
+        showToast({ type: 'success', title: 'Report downloaded', message: fileName || 'Verified artifact' });
+      } else {
+        showToast({
+          type: 'info',
+          title: 'Verified report ready',
+          message: 'Open Health Records → Lab Report to view this document.',
+        });
+      }
+    } catch (err) {
+      showToast({ type: 'danger', title: 'Download failed', message: err?.message || 'Try again.' });
+    } finally {
+      setDownloadingDocId(null);
+    }
+  };
 
   const catalogue = bookingType === 'home_collection' ? HOME_COLLECTION_TESTS : CENTRE_SCANS;
-  const selectedLab = labs.find((l) => l.id === selectedLabId) || labs[0] || DIAGNOSTIC_LABS[0];
+  const selectedLab = labs.find((l) => l.id === selectedLabId) || labs[0] || null;
   const requiresFasting = selectedTests.some((t) => t.fastingRequired);
   const subtotal = selectedTests.reduce((s, t) => s + Number(t.priceInr || 0), 0);
   const fee = bookingType === 'home_collection' ? Number(selectedLab?.homeCollectionFeeInr || 0) : 0;
@@ -156,6 +255,10 @@ export default function DiagnosticsScreen({ navigation, route }) {
   const handleBook = async () => {
     if (selectedTests.length === 0) {
       showToast({ type: 'warning', title: 'Select a test', message: 'Pick at least one lab test or scan.' });
+      return;
+    }
+    if (!selectedLab) {
+      showToast({ type: 'warning', title: 'No laboratory loaded', message: 'Retry loading laboratories first.' });
       return;
     }
     setSubmitting(true);
@@ -361,8 +464,24 @@ export default function DiagnosticsScreen({ navigation, route }) {
 
               {/* NABL Labs */}
               <Text style={styles.sectionLabel}>Compare NABL-Accredited Labs ({labs.length})</Text>
+              {loadingLabs ? (
+                <ActivityIndicator size="small" color={COLORS.primary} style={{ marginVertical: 12 }} />
+              ) : null}
+              {labLoadError ? (
+                <View style={styles.fastingCard}>
+                  <AlertTriangle size={15} color={COLORS.warningText} />
+                  <Text style={styles.fastingText}>{labLoadError}</Text>
+                </View>
+              ) : null}
+              {!loadingLabs && labs.length === 0 ? (
+                <EmptyState
+                  icon={<FlaskConical size={22} color={COLORS.primary} />}
+                  title="No laboratories available"
+                  message="Check your server connection and try again."
+                />
+              ) : null}
               {labs.map((lab) => {
-                const active = lab.id === selectedLab.id;
+                const active = selectedLab && lab.id === selectedLab.id;
                 return (
                   <TouchableOpacity
                     key={lab.id}
@@ -477,10 +596,28 @@ export default function DiagnosticsScreen({ navigation, route }) {
               />
             ) : (
               <>
+              <View style={styles.refreshRow}>
+                <Text style={styles.refreshMeta}>
+                  {remoteMode
+                    ? `${translate(lang, 'workflow.lastUpdated')}: ${lastRefreshedAt ? new Date(lastRefreshedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Live load'}`
+                    : translate(lang, 'workflow.simulationOnly')}
+                </Text>
+                <TouchableOpacity onPress={handleManualRefresh} style={styles.refreshBtn} accessibilityRole="button">
+                  <Text style={styles.refreshBtnText}>{translate(lang, 'workflow.refresh')}</Text>
+                </TouchableOpacity>
+              </View>
+              {labLoadError ? (
+                <View style={styles.fastingCard}>
+                  <AlertTriangle size={15} color={COLORS.warningText} />
+                  <Text style={styles.fastingText}>{labLoadError}</Text>
+                </View>
+              ) : null}
               <FocusBanner navigation={navigation} id={focusId} rows={diagnosticBookings}/>
               {focusedRows(diagnosticBookings,focusId).map((b) => {
                 const stepIdx = Math.max(0, DIAGNOSTIC_STATUS_SEQUENCE.indexOf(b.status));
                 const isReady = b.status === 'report_ready';
+                const isTerminal = isReady || b.status === 'cancelled' || b.status === 'rejected';
+                const reportVersions = Array.isArray(b.reportVersions) ? b.reportVersions : [];
                 return (
                   <View key={b.id} style={[styles.card, depthEnabled && LAYER_STYLES.card]}>
                     <View style={styles.trackHeader}>
@@ -490,42 +627,122 @@ export default function DiagnosticsScreen({ navigation, route }) {
                         <Text style={styles.trackSub}>
                           For {b.patientName} · {b.scheduledDate} · {b.slotTime}
                         </Text>
+                        <Text style={styles.trackSub}>
+                          {translate(lang, 'workflow.nextOwner')}: {b.nextOwner || b.labName}
+                        </Text>
                       </View>
-                      <View style={[styles.statusBadge, { backgroundColor: isReady ? COLORS.primaryLight : COLORS.navySoft }]}>
-                        <Text style={[styles.statusText, { color: isReady ? COLORS.primary : COLORS.infoText }]}>
+                      <View style={[styles.statusBadge, { backgroundColor: isReady ? COLORS.primaryLight : (b.status === 'cancelled' || b.status === 'rejected' || b.status === 'sample_rejected') ? COLORS.dangerBg : COLORS.navySoft }]}>
+                        <Text style={[styles.statusText, { color: isReady ? COLORS.primary : (b.status === 'cancelled' || b.status === 'rejected' || b.status === 'sample_rejected') ? COLORS.danger : COLORS.infoText }]}>
                           {DIAGNOSTIC_STATUS_LABELS[b.status] || b.status}
                         </Text>
                       </View>
                     </View>
 
-                    {/* 5-step horizontal bar */}
-                    <View style={styles.barRow}>
-                      {DIAGNOSTIC_STATUS_SEQUENCE.map((s, idx) => (
-                        <View
-                          key={s}
-                          style={[
-                            styles.barSeg,
-                            idx <= stepIdx && { backgroundColor: isReady ? COLORS.primary : COLORS.info },
-                          ]}
-                        />
-                      ))}
-                    </View>
+                    {b.legacyUnverified ? (
+                      <View style={styles.fastingCard}>
+                        <AlertTriangle size={14} color={COLORS.warningText} />
+                        <Text style={styles.fastingText}>{translate(lang, 'workflow.legacyUnverified')}</Text>
+                      </View>
+                    ) : null}
 
-                    {!isReady && b.technicianName ? (
+                    {b.rejectionReason ? (
+                      <View style={styles.fastingCard}>
+                        <AlertTriangle size={14} color={COLORS.warningText} />
+                        <Text style={styles.fastingText}>Note: {b.rejectionReason}</Text>
+                      </View>
+                    ) : null}
+
+                    {/* 5-step horizontal bar */}
+                    {b.status !== 'cancelled' && b.status !== 'rejected' ? (
+                      <View style={styles.barRow}>
+                        {DIAGNOSTIC_STATUS_SEQUENCE.map((s, idx) => (
+                          <View
+                            key={s}
+                            style={[
+                              styles.barSeg,
+                              idx <= stepIdx && { backgroundColor: isReady ? COLORS.primary : COLORS.info },
+                            ]}
+                          />
+                        ))}
+                      </View>
+                    ) : null}
+
+                    {!isTerminal && b.verificationOtp ? (
                       <View style={styles.otpStrip}>
                         <Text style={styles.otpInfo}>
-                          {b.technicianName} · Share OTP on arrival
+                          {b.technicianName ? `${b.technicianName} · ` : 'Awaiting technician assignment · '}
+                          Share OTP only on arrival
                         </Text>
                         <Text style={styles.otpVal}>{b.verificationOtp}</Text>
                       </View>
                     ) : null}
 
-                    {/* Structured Biomarker Table when Report Ready */}
+                    {b.specimenRef || b.accessionNumber ? (
+                      <Text style={styles.trackSub}>
+                        Specimen: {b.specimenRef || '—'} · Accession: {b.accessionNumber || '—'}
+                      </Text>
+                    ) : null}
+
+                    {/* Verified Report Versions & Provenance */}
+                    {isReady && reportVersions.length > 0 ? (
+                      <View style={styles.reportBox}>
+                        <View style={styles.savedBadge}>
+                          <CheckCircle2 size={13} color={COLORS.primary} />
+                          <Text style={styles.savedText}>
+                            {translate(lang, 'workflow.reportVersion')} {b.currentReportVersion || 1} · {translate(lang, 'workflow.openRecords')}
+                          </Text>
+                        </View>
+                        {reportVersions.map((ver) => (
+                          <View key={ver.id} style={styles.markerRow}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.markerName}>
+                                v{ver.versionNumber} · {ver.isCurrent ? 'Current' : 'Superseded'}
+                              </Text>
+                              <Text style={styles.markerRef}>
+                                {ver.correctionReason ? `${translate(lang, 'workflow.correctedReport')}: ${ver.correctionReason}` : `SHA-256: ${String(ver.checksumSha256 || '').slice(0, 12)}…`}
+                              </Text>
+                            </View>
+                            {remoteMode && ver.downloadPath ? (
+                              <TouchableOpacity
+                                disabled={downloadingDocId === ver.documentId}
+                                onPress={() => handleDownloadReport(ver.downloadPath, ver.documentId)}
+                                style={styles.followUpBtn}
+                              >
+                                <Text style={styles.followUpBtnText}>
+                                  {downloadingDocId === ver.documentId ? 'Opening…' : 'Download'}
+                                </Text>
+                              </TouchableOpacity>
+                            ) : null}
+                          </View>
+                        ))}
+                        <Text style={styles.markerRef}>{translate(lang, 'workflow.notClinicalSignature')}</Text>
+                        <View style={styles.reportActions}>
+                          <TouchableOpacity
+                            onPress={() => navigation.navigate('MainTabs', { screen: 'Records' })}
+                            style={styles.followUpBtn}
+                          >
+                            <FileText size={14} color={COLORS.primary} />
+                            <Text style={styles.followUpBtnText}>{translate(lang, 'workflow.openRecords')}</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => navigation.navigate('MainTabs', { screen: 'Appointments', params: { initialSection: 'discover' } })}
+                            style={styles.followUpBtn}
+                          >
+                            <Stethoscope size={14} color={COLORS.primary} />
+                            <Text style={styles.followUpBtnText}>Book Follow-Up</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ) : null}
+
+                    {/* Structured Biomarker Table when explicitly provided (or LOCAL sim) */}
                     {isReady && (b.reportSummary || []).length > 0 ? (
                       <View style={styles.reportBox}>
                         <View style={styles.savedBadge}>
                           <CheckCircle2 size={13} color={COLORS.primary} />
-                          <Text style={styles.savedText}>Saved to Health Records</Text>
+                          <Text style={styles.savedText}>
+                            {remoteMode ? 'Structured lab markers' : 'LOCAL simulation summary (not verified)'}
+                          </Text>
                         </View>
                         {b.reportSummary.map((m) => {
                           const isNormal = m.flag === 'normal';
@@ -572,18 +789,22 @@ export default function DiagnosticsScreen({ navigation, route }) {
                       </View>
                     ) : null}
 
-                    {!isReady && b.status !== 'cancelled' ? (
+                    {!isTerminal ? (
                       <View style={styles.trackActionsWrap}>
-                        <TouchableOpacity
-                          disabled={advancingId === b.id}
-                          onPress={() => handleAdvance(b)}
-                          style={styles.simBtn}
-                        >
-                          <FastForward size={14} color={COLORS.primary} />
-                          <Text style={styles.simText}>
-                            {advancingId === b.id ? 'Updating...' : 'Simulate Next Lab Step'}
-                          </Text>
-                        </TouchableOpacity>
+                        {!remoteMode ? (
+                          <TouchableOpacity
+                            disabled={advancingId === b.id}
+                            onPress={() => handleAdvance(b)}
+                            style={styles.simBtn}
+                          >
+                            <FastForward size={14} color={COLORS.primary} />
+                            <Text style={styles.simText}>
+                              {advancingId === b.id ? 'Updating...' : 'Simulate Next Lab Step (LOCAL only)'}
+                            </Text>
+                          </TouchableOpacity>
+                        ) : (
+                          <Text style={styles.markerRef}>{translate(lang, 'workflow.awaitingLab')}</Text>
+                        )}
                         {b.status === 'booked' || b.status === 'technician_assigned' ? (
                           <TouchableOpacity
                             onPress={() => setCancelTarget(b)}
@@ -603,32 +824,42 @@ export default function DiagnosticsScreen({ navigation, route }) {
           ) : null}
 
           {activeTab === 'orders' ? (
-            DOCTOR_ORDERED_DEMO.map((ord) => (
-              <View key={ord.id} style={[styles.card, depthEnabled && LAYER_STYLES.cardSubtle]}>
-                <View style={styles.ordTop}>
-                  <FileText size={16} color={COLORS.primary} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.ordDoc}>{ord.doctorName} · {ord.specialty}</Text>
-                    <Text style={styles.ordDate}>Ordered {ord.orderedDate}</Text>
+            remoteMode ? (
+              <EmptyState
+                icon={<FileText size={26} color={COLORS.primary} />}
+                title="No clinician-ordered requisitions"
+                message="Sample demo doctor orders are hidden when connected to the live HealthMate server."
+                actionTitle="Book Tests"
+                onAction={() => setActiveTab('book')}
+              />
+            ) : (
+              DOCTOR_ORDERED_DEMO.map((ord) => (
+                <View key={ord.id} style={[styles.card, depthEnabled && LAYER_STYLES.cardSubtle]}>
+                  <View style={styles.ordTop}>
+                    <FileText size={16} color={COLORS.primary} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.ordDoc}>{ord.doctorName} · {ord.specialty}</Text>
+                      <Text style={styles.ordDate}>Ordered {ord.orderedDate}</Text>
+                    </View>
                   </View>
+                  <Text style={styles.ordTests}>
+                    {ord.tests.map((t) => t.name).join(' · ')}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setBookingType(ord.bookingType);
+                      setSelectedTests(ord.tests);
+                      setOrderedByDoctor(ord.doctorName);
+                      setActiveTab('book');
+                      showToast({ type: 'info', title: 'Tests pre-loaded', message: 'Compare NABL labs and confirm slot.' });
+                    }}
+                    style={styles.compareBtn}
+                  >
+                    <Text style={styles.compareText}>Compare Labs & Book</Text>
+                  </TouchableOpacity>
                 </View>
-                <Text style={styles.ordTests}>
-                  {ord.tests.map((t) => t.name).join(' · ')}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    setBookingType(ord.bookingType);
-                    setSelectedTests(ord.tests);
-                    setOrderedByDoctor(ord.doctorName);
-                    setActiveTab('book');
-                    showToast({ type: 'info', title: 'Tests pre-loaded', message: 'Compare NABL labs and confirm slot.' });
-                  }}
-                  style={styles.compareBtn}
-                >
-                  <Text style={styles.compareText}>Compare Labs & Book</Text>
-                </TouchableOpacity>
-              </View>
-            ))
+              ))
+            )
           ) : null}
         </View>
       </ScrollView>
@@ -863,5 +1094,22 @@ const useStyles = createThemedStyles(({ COLORS }) =>
       alignItems: 'center',
     },
     compareText: { fontSize: 12.5, fontWeight: '700', color: COLORS.textInverse },
+    refreshRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: 8,
+      gap: 8,
+    },
+    refreshMeta: { fontSize: 11.5, color: COLORS.textMuted, flex: 1 },
+    refreshBtn: {
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: RADIUS.full,
+      backgroundColor: COLORS.primaryLight,
+      borderWidth: 1,
+      borderColor: COLORS.mintBorder,
+    },
+    refreshBtnText: { fontSize: 11.5, fontWeight: '700', color: COLORS.primary },
   })
 );

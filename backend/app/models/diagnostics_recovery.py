@@ -11,6 +11,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -36,6 +37,8 @@ class DiagnosticLab(Base):
     supports_imaging_scans: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     home_collection_fee_inr: Mapped[float] = mapped_column(Float, nullable=False, default=150.0)
     report_turnaround_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=12)
+    tenant_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    verified_fulfillment: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
 
 
 class DiagnosticBooking(Base):
@@ -67,6 +70,17 @@ class DiagnosticBooking(Base):
     report_record_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     report_summary_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     report_synced: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    tenant_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    assigned_tech_user_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    specimen_ref: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    accession_number: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    rejection_reason: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    last_actor_user_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    last_correlation_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    source_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    current_report_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    legacy_unverified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )
@@ -80,7 +94,7 @@ class DiagnosticBooking(Base):
             name="diag_booking_valid_type",
         ),
         CheckConstraint(
-            "status IN ('booked', 'technician_assigned', 'sample_collected', 'processing', 'report_ready', 'cancelled')",
+            "status IN ('booked', 'technician_assigned', 'sample_collected', 'sample_rejected', 'processing', 'report_ready', 'rejected', 'cancelled')",
             name="diag_booking_valid_status",
         ),
     )
