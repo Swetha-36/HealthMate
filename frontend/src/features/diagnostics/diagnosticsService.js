@@ -1,4 +1,10 @@
-import { API_ENDPOINTS, apiRequest, getAuthToken, isRemoteEnabled } from '../../services/apiClient.js';
+import {
+  API_ENDPOINTS,
+  apiDownloadAuthorized,
+  apiRequest,
+  buildMutationHeaders,
+  isRemoteEnabled,
+} from '../../services/apiClient.js';
 import { createEntityId, STORAGE_KEYS, storageService } from '../../services/storageService.js';
 import {
   buildBiomarkersForTests,
@@ -6,27 +12,34 @@ import {
   DIAGNOSTIC_STATUS_SEQUENCE,
 } from './diagnosticsCatalog.js';
 
-function canUseRemote() {
-  return isRemoteEnabled() && Boolean(getAuthToken());
+export function isLocalDiagnosticsSimulationAllowed() {
+  return !isRemoteEnabled();
 }
 
 export function isActiveLabBooking(booking) {
-  return Boolean(booking && booking.status !== 'report_ready' && booking.status !== 'cancelled');
+  return Boolean(
+    booking &&
+      booking.status !== 'report_ready' &&
+      booking.status !== 'cancelled' &&
+      booking.status !== 'rejected'
+  );
+}
+
+function normalizeDownloadEndpoint(downloadPath) {
+  if (!downloadPath) return '';
+  return String(downloadPath).replace(/^\/api\/v1/, '');
 }
 
 export const diagnosticsService = {
   async getLabs({ bookingType = '', query = '' } = {}) {
-    if (canUseRemote()) {
-      try {
-        const qs = new URLSearchParams();
-        if (bookingType) qs.set('booking_type', bookingType);
-        if (query) qs.set('query', query);
-        const suffix = qs.toString() ? `?${qs.toString()}` : '';
-        const res = await apiRequest(`${API_ENDPOINTS.DIAGNOSTICS_LABS}${suffix}`);
-        if (Array.isArray(res?.labs) && res.labs.length > 0) return res.labs;
-      } catch {
-        // Fallback to local NABL labs catalog
-      }
+    if (isRemoteEnabled()) {
+      const qs = new URLSearchParams();
+      if (bookingType) qs.set('booking_type', bookingType);
+      if (query) qs.set('query', query);
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      // Never silently fall back to local catalogs when REMOTE mode is active.
+      const res = await apiRequest(`${API_ENDPOINTS.DIAGNOSTICS_LABS}${suffix}`);
+      return Array.isArray(res?.labs) ? res.labs : [];
     }
     const q = String(query || '').trim().toLowerCase();
     return DIAGNOSTIC_LABS.filter((lab) => {
@@ -40,7 +53,7 @@ export const diagnosticsService = {
   },
 
   async getBookings(statusFilter = 'all') {
-    if (canUseRemote()) {
+    if (isRemoteEnabled()) {
       const qs = statusFilter !== 'all' ? `?status=${encodeURIComponent(statusFilter)}` : '';
       const res = await apiRequest(`${API_ENDPOINTS.DIAGNOSTICS_BOOKINGS}${qs}`);
       return Array.isArray(res?.bookings) ? res.bookings : [];
@@ -51,10 +64,27 @@ export const diagnosticsService = {
     return filtered.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
   },
 
+  async getBookingDetail(bookingId) {
+    if (isRemoteEnabled()) {
+      return apiRequest(API_ENDPOINTS.DIAGNOSTICS_DETAIL(bookingId));
+    }
+    const stored = await storageService.getItem(STORAGE_KEYS.DIAGNOSTICS_BOOKINGS, []);
+    const found = (Array.isArray(stored) ? stored : []).find((b) => b.id === bookingId);
+    if (!found) throw new Error('Diagnostic booking not found.');
+    return found;
+  },
+
+  async downloadReport(downloadPath) {
+    if (!isRemoteEnabled()) {
+      throw new Error('Verified file download is only available when connected to the HealthMate server.');
+    }
+    return apiDownloadAuthorized(normalizeDownloadEndpoint(downloadPath));
+  },
+
   async createBooking(payload) {
     const tests = Array.isArray(payload?.tests) ? payload.tests : [];
     if (tests.length === 0) throw new Error('Select at least one test or scan.');
-    if (canUseRemote()) {
+    if (isRemoteEnabled()) {
       return apiRequest(API_ENDPOINTS.DIAGNOSTICS_BOOKINGS, {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -80,15 +110,20 @@ export const diagnosticsService = {
       scheduledDate: payload.scheduledDate,
       slotTime: payload.slotTime || '07:30 AM',
       collectionAddress: payload.collectionAddress || '',
-      technicianName:
-        payload.bookingType === 'home_collection' ? 'Mahesh Varma (Phlebotomist)' : null,
-      technicianPhone: payload.bookingType === 'home_collection' ? '+91 98480 61124' : null,
+      technicianName: null,
+      technicianPhone: null,
       verificationOtp: String(Math.floor(1000 + Math.random() * 9000)),
       status: 'booked',
+      version: 1,
+      nextOwner: `${lab.name} (LOCAL simulation)`,
       totalInr,
+      sourceVerified: false,
+      legacyUnverified: false,
+      currentReportVersion: 0,
       reportRecordId: null,
       reportSummary: [],
       reportSynced: false,
+      reportVersions: [],
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -101,10 +136,10 @@ export const diagnosticsService = {
   },
 
   async advanceStatus(bookingId) {
-    if (canUseRemote()) {
-      return apiRequest(API_ENDPOINTS.DIAGNOSTICS_ADVANCE(bookingId), {
-        method: 'POST',
-      });
+    if (isRemoteEnabled()) {
+      throw new Error(
+        'Patients cannot advance lab booking status. Authorized lab staff must record progress.'
+      );
     }
     const stored = await storageService.getItem(STORAGE_KEYS.DIAGNOSTICS_BOOKINGS, []);
     const list = Array.isArray(stored) ? stored : [];
@@ -152,7 +187,7 @@ export const diagnosticsService = {
   },
 
   async cancelBooking(bookingId) {
-    if (canUseRemote()) {
+    if (isRemoteEnabled()) {
       return apiRequest(API_ENDPOINTS.DIAGNOSTICS_CANCEL(bookingId), {
         method: 'POST',
       });
@@ -173,5 +208,66 @@ export const diagnosticsService = {
     list[idx] = updated;
     await storageService.setItem(STORAGE_KEYS.DIAGNOSTICS_BOOKINGS, list);
     return updated;
+  },
+
+  async getStaffQueue(statusFilter = 'all') {
+    const qs = statusFilter && statusFilter !== 'all' ? `?status=${encodeURIComponent(statusFilter)}` : '';
+    return apiRequest(`${API_ENDPOINTS.DIAGNOSTICS_STAFF_QUEUE}${qs}`);
+  },
+
+  async getStaffBookingDetail(bookingId) {
+    return apiRequest(API_ENDPOINTS.DIAGNOSTICS_STAFF_DETAIL(bookingId));
+  },
+
+  async staffAcceptAssign(bookingId, payload, { tenantId, idempotencyKey } = {}) {
+    return apiRequest(API_ENDPOINTS.DIAGNOSTICS_ACCEPT_ASSIGN(bookingId), {
+      method: 'POST',
+      headers: buildMutationHeaders({ tenantId, idempotencyKey }),
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async staffRejectBooking(bookingId, payload, { tenantId, idempotencyKey } = {}) {
+    return apiRequest(API_ENDPOINTS.DIAGNOSTICS_REJECT(bookingId), {
+      method: 'POST',
+      headers: buildMutationHeaders({ tenantId, idempotencyKey }),
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async staffCollectSample(bookingId, payload, { tenantId, idempotencyKey } = {}) {
+    return apiRequest(API_ENDPOINTS.DIAGNOSTICS_COLLECT(bookingId), {
+      method: 'POST',
+      headers: buildMutationHeaders({ tenantId, idempotencyKey }),
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async staffRejectSample(bookingId, payload, { tenantId, idempotencyKey } = {}) {
+    return apiRequest(API_ENDPOINTS.DIAGNOSTICS_REJECT_SAMPLE(bookingId), {
+      method: 'POST',
+      headers: buildMutationHeaders({ tenantId, idempotencyKey }),
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async staffStartProcessing(bookingId, payload, { tenantId, idempotencyKey } = {}) {
+    return apiRequest(API_ENDPOINTS.DIAGNOSTICS_PROCESS(bookingId), {
+      method: 'POST',
+      headers: buildMutationHeaders({ tenantId, idempotencyKey }),
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async staffReleaseReport(bookingId, formData, { tenantId, idempotencyKey, isCorrection = false } = {}) {
+    const endpoint = isCorrection
+      ? API_ENDPOINTS.DIAGNOSTICS_CORRECT(bookingId)
+      : API_ENDPOINTS.DIAGNOSTICS_RELEASE(bookingId);
+    return apiRequest(endpoint, {
+      method: 'POST',
+      headers: buildMutationHeaders({ tenantId, idempotencyKey }),
+      body: formData,
+      timeoutMs: 30000,
+    });
   },
 };

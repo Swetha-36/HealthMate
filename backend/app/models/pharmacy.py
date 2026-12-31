@@ -11,6 +11,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -36,6 +37,8 @@ class PharmacyPartner(Base):
     delivery_fee_inr: Mapped[float] = mapped_column(Float, nullable=False, default=25.0)
     phone: Mapped[str] = mapped_column(String(32), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    tenant_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    verified_fulfillment: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
 
 
 class PharmacyOrder(Base):
@@ -72,6 +75,24 @@ class PharmacyOrder(Base):
     courier_phone: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     stock_restocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     invoice_record_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    invoice_evidence_ref: Mapped[Optional[str]] = mapped_column(String(191), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    tenant_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    rejection_reason: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    verified_by_user_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    packed_by_user_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    packed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    pack_evidence_ref: Mapped[Optional[str]] = mapped_column(String(191), nullable=True)
+    dispatched_by_user_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    dispatched_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    dispatch_evidence_ref: Mapped[Optional[str]] = mapped_column(String(191), nullable=True)
+    delivery_evidence_ref: Mapped[Optional[str]] = mapped_column(String(191), nullable=True)
+    delivery_adapter: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    delivery_verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    prescription_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    has_reconciliation_issue: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    legacy_unverified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     is_recurring: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     recurring_interval_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -98,7 +119,7 @@ class PharmacyOrder(Base):
             name="pharmacy_order_valid_scope",
         ),
         CheckConstraint(
-            "status IN ('placed', 'pharmacist_verified', 'packed', 'out_for_delivery', 'delivered', 'cancelled')",
+            "status IN ('placed', 'pharmacist_verified', 'packed', 'out_for_delivery', 'delivered', 'rejected', 'cancelled')",
             name="pharmacy_order_valid_status",
         ),
         CheckConstraint(

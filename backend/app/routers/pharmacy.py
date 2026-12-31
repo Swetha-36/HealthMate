@@ -1,14 +1,13 @@
 """REST router for Connected Pharmacy Refill & Live Order Tracking."""
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import AuthPrincipal, UserRole, require_roles
+from app.core.dependencies import AuthPrincipal, UserRole, get_current_user, require_roles
 from app.db.session import get_db
 from app.schemas.pharmacy import PharmacyOrderCreateRequest
 from app.services.pharmacy_service import (
-    advance_order_status,
     cancel_order,
     compute_refill_suggestions,
     create_order,
@@ -70,10 +69,17 @@ def get_pharmacy_order_by_id(
 @router.post("/orders/{order_id}/advance-status")
 def post_advance_order_status(
     order_id: str,
-    user: AuthPrincipal = Depends(require_roles(UserRole.PATIENT)),
-    db: Session = Depends(get_db),
+    user: AuthPrincipal = Depends(get_current_user),
 ):
-    return advance_order_status(db, user, order_id)
+    if user.role == UserRole.PATIENT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Patients cannot advance pharmacy order status. Authorized pharmacy staff must fulfill orders.",
+        )
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Generic advance-status is retired. Use explicit pharmacy action endpoints.",
+    )
 
 
 @router.post("/orders/{order_id}/cancel")

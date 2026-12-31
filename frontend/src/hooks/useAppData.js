@@ -372,6 +372,8 @@ export function AppDataProvider({ children }) {
     }
     setSession(nextSession);
     setAuthSession(null);
+    setPharmacyOrders([]);
+    setDiagnosticBookings([]);
     if (isRemoteEnabled()) await refreshAll();
     return nextSession;
   }, [refreshAll]);

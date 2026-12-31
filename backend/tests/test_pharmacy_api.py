@@ -13,7 +13,8 @@ from app.core.security import hash_password
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app as fastapi_app
-from app.models.domain import MedicalDocument, Patient, User
+from app.models.domain import Patient, User
+from app.services.care_workflow_core import default_facility_tenant
 
 
 @pytest.fixture()
@@ -58,6 +59,10 @@ def pharmacy_client():
                 active=True,
             )
         )
+        db.add(User(id="u_rx_staff", email="staff.rx@test.local", password_hash=pw, role="PHARMACY_STAFF", full_name="Rx Staff", linked_provider_id="sp_rx_1", active=True))
+        db.add(User(id="u_rx_adm", email="adm.rx@test.local", password_hash=pw, role="SUPER_ADMIN", full_name="Admin", active=True))
+        from app.models.ecosystem import ServiceProvider
+        db.add(ServiceProvider(id="sp_rx_1", user_id="u_rx_staff", provider_type="PHARMACY", display_name="Apollo", organization_name="Apollo", qualifications="RPh", license_number="LIC-1", verification_status="Verified", phone="000", city="Hyderabad", area="JH", address="Addr", latitude=17.4, longitude=78.4, operating_hours="24x7", available=True))
         db.flush()
         db.add(
             Patient(
@@ -209,33 +214,56 @@ def test_pharmacy_full_lifecycle_rx_gate_restock_invoice_and_rbac(pharmacy_clien
     )
     assert client.post(f"/api/v1/pharmacy/orders/{order_id}/cancel", headers=other_headers).status_code == 403
 
-    # 7. Advance through pharmacist_verified -> packed -> out_for_delivery
-    for expected_status in ("pharmacist_verified", "packed", "out_for_delivery"):
-        adv = client.post(f"/api/v1/pharmacy/orders/{order_id}/advance-status", headers=headers)
-        assert adv.status_code == 200, adv.text
-        assert adv.json()["status"] == expected_status
+    # 7. Patient advance MUST return 403; authorized pharmacy staff fulfills verified delivery.
+    import uuid
+
+    from app.tasks.care_workflows import process_outbox_batch
+    assert client.post(f"/api/v1/pharmacy/orders/{order_id}/advance-status", headers=headers).status_code == 403
+
+    adm_h = {"Authorization": f"Bearer {_login(client, 'adm.rx@test.local')}"}
+    staff_tok = _login(client, "staff.rx@test.local")
+    tenant_id = default_facility_tenant("PHARMACY", partner_id)
+    assert client.post(
+        "/api/v1/admin/facility-assignments",
+        headers=adm_h,
+        json={
+            "userId": "u_rx_staff", "facilityType": "PHARMACY", "facilityId": partner_id, "tenantId": tenant_id,
+            "capabilities": ["PHARMACY_VERIFY", "PHARMACY_PACK", "PHARMACY_DISPATCH", "PHARMACY_DELIVER", "PHARMACY_REJECT"],
+            "verificationEvidenceRef": "ev:rx-test", "credentialVerified": True,
+        },
+    ).status_code == 201
+    def sh():
+        return {"Authorization": f"Bearer {staff_tok}", "X-Tenant-Id": tenant_id, "Idempotency-Key": str(uuid.uuid4()), "X-Correlation-Id": str(uuid.uuid4())}
+
+    assert client.post(f"/api/v1/pharmacy/orders/{order_id}/verify", headers=sh(), json={"expectedVersion": 1, "evidenceRef": "ev:v"}).status_code == 200
+    assert client.post(f"/api/v1/pharmacy/orders/{order_id}/pack", headers=sh(), json={"expectedVersion": 2, "evidenceRef": "ev:pk"}).status_code == 200
+    assert client.post(f"/api/v1/pharmacy/orders/{order_id}/dispatch", headers=sh(), json={"expectedVersion": 3, "evidenceRef": "ev:ds", "courierName": "Test Courier"}).status_code == 200
 
     # Cannot cancel once packed/out_for_delivery -> 409 Conflict
     cancel_late = client.post(f"/api/v1/pharmacy/orders/{order_id}/cancel", headers=headers)
     assert cancel_late.status_code == 409, cancel_late.text
 
-    # Deliver -> auto-restocks 4 + (2 * 15) = 34 pills + creates invoice MedicalDocument
-    delivered = client.post(f"/api/v1/pharmacy/orders/{order_id}/advance-status", headers=headers)
+    # Deliver via verified adapter fixture -> outbox worker applies 4 + (2 * 15) = 34 once!
+    dlv_ev = f"dlv_{uuid.uuid4().hex[:8]}"
+    delivered = client.post(
+        f"/api/v1/pharmacy/orders/{order_id}/deliver",
+        headers=sh(),
+        json={"expectedVersion": 4, "deliveryEventId": dlv_ev, "evidenceRef": "ev:pod"},
+    )
     assert delivered.status_code == 200, delivered.text
-    d_body = delivered.json()
-    assert d_body["status"] == "delivered"
-    assert d_body["stockRestocked"] is True
-    assert d_body["invoiceRecordId"] is not None
-    assert d_body["restockedMedicines"][0]["pillsRemaining"] == 34
+    assert delivered.json()["status"] == "delivered"
+    assert delivered.json()["invoiceAvailable"] is False  # No unverified fake invoice!
 
     with testing_session() as db:
-        inv_doc = db.query(MedicalDocument).filter(MedicalDocument.id == d_body["invoiceRecordId"]).first()
-        assert inv_doc is not None
-        assert inv_doc.category == "Billing & Invoice"
+        assert process_outbox_batch(db)["processed"] == 1
+        assert process_outbox_batch(db)["processed"] == 0
 
-    # Advancing again MUST be idempotent (never double-restocks)
-    again = client.post(f"/api/v1/pharmacy/orders/{order_id}/advance-status", headers=headers)
-    assert again.status_code == 200
+    # Repeated callback MUST be idempotent (never double-restocks)
+    client.post(
+        f"/api/v1/pharmacy/orders/{order_id}/deliver",
+        headers=sh(),
+        json={"expectedVersion": 4, "deliveryEventId": dlv_ev, "evidenceRef": "ev:pod"},
+    )
     med_check = client.get(f"/api/v1/medicines/{med_id}", headers=headers)
     assert med_check.status_code == 200
     med_after = med_check.json().get("medicine", med_check.json())

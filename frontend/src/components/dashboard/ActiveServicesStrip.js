@@ -42,7 +42,8 @@ export default function ActiveServicesStrip({
   if (
     activePharmacyOrder &&
     activePharmacyOrder.status !== 'delivered' &&
-    activePharmacyOrder.status !== 'cancelled'
+    activePharmacyOrder.status !== 'cancelled' &&
+    activePharmacyOrder.status !== 'rejected'
   ) {
     items.push({ key: 'pharmacy', kind: 'pharmacy', data: activePharmacyOrder });
   }
@@ -61,7 +62,8 @@ export default function ActiveServicesStrip({
   if (
     activeLabBooking &&
     activeLabBooking.status !== 'report_ready' &&
-    activeLabBooking.status !== 'cancelled'
+    activeLabBooking.status !== 'cancelled' &&
+    activeLabBooking.status !== 'rejected'
   ) {
     items.push({ key: 'diagnostics', kind: 'diagnostics', data: activeLabBooking });
   }
@@ -81,7 +83,10 @@ export default function ActiveServicesStrip({
       const idx = Math.max(0, PHARMACY_STATUS_SEQUENCE.indexOf(order.status));
       const pct = Math.round(((idx + 1) / PHARMACY_STATUS_SEQUENCE.length) * 100);
       const statusLabel = PHARMACY_TIMELINE_LABELS[order.status] || 'In Progress';
-      const eta = Number(order.etaMinutes || 0);
+      const eta =
+        order.status === 'out_for_delivery' && order.dispatchEvidenceRef
+          ? Number(order.etaMinutes || 0)
+          : 0;
       return (
         <TouchableOpacity
           key={entry.key}

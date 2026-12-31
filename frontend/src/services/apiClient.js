@@ -188,6 +188,15 @@ export const API_ENDPOINTS = {
   PHARMACY_ORDER_DETAIL: (id) => `/pharmacy/orders/${encodeURIComponent(id)}`,
   PHARMACY_ORDER_ADVANCE: (id) => `/pharmacy/orders/${encodeURIComponent(id)}/advance-status`,
   PHARMACY_ORDER_CANCEL: (id) => `/pharmacy/orders/${encodeURIComponent(id)}/cancel`,
+  PHARMACY_CONFIRM_RECEIPT: (id) => `/pharmacy/orders/${encodeURIComponent(id)}/confirm-receipt`,
+  PHARMACY_STAFF_QUEUE: '/pharmacy/staff/queue',
+  PHARMACY_STAFF_DETAIL: (id) => `/pharmacy/staff/orders/${encodeURIComponent(id)}`,
+  PHARMACY_STAFF_INVENTORY: '/pharmacy/staff/inventory',
+  PHARMACY_VERIFY: (id) => `/pharmacy/orders/${encodeURIComponent(id)}/verify`,
+  PHARMACY_REJECT: (id) => `/pharmacy/orders/${encodeURIComponent(id)}/reject`,
+  PHARMACY_PACK: (id) => `/pharmacy/orders/${encodeURIComponent(id)}/pack`,
+  PHARMACY_DISPATCH: (id) => `/pharmacy/orders/${encodeURIComponent(id)}/dispatch`,
+  PHARMACY_DELIVER: (id) => `/pharmacy/orders/${encodeURIComponent(id)}/deliver`,
   HOME_CARE_PROVIDERS: '/home-care/providers',
   HOME_CARE_BOOKINGS: '/home-care/bookings',
   HOME_CARE_BOOKING_DETAIL: (id) => `/home-care/bookings/${encodeURIComponent(id)}`,
@@ -196,8 +205,19 @@ export const API_ENDPOINTS = {
   HOME_CARE_CANCEL: (id) => `/home-care/bookings/${encodeURIComponent(id)}/cancel`,
   DIAGNOSTICS_LABS: '/diagnostics/labs',
   DIAGNOSTICS_BOOKINGS: '/diagnostics/bookings',
+  DIAGNOSTICS_DETAIL: (id) => `/diagnostics/bookings/${encodeURIComponent(id)}`,
   DIAGNOSTICS_ADVANCE: (id) => `/diagnostics/bookings/${encodeURIComponent(id)}/advance-status`,
   DIAGNOSTICS_CANCEL: (id) => `/diagnostics/bookings/${encodeURIComponent(id)}/cancel`,
+  DIAGNOSTICS_STAFF_QUEUE: '/diagnostics/staff/queue',
+  DIAGNOSTICS_STAFF_DETAIL: (id) => `/diagnostics/staff/bookings/${encodeURIComponent(id)}`,
+  DIAGNOSTICS_ACCEPT_ASSIGN: (id) => `/diagnostics/bookings/${encodeURIComponent(id)}/accept-assign`,
+  DIAGNOSTICS_REJECT: (id) => `/diagnostics/bookings/${encodeURIComponent(id)}/reject`,
+  DIAGNOSTICS_COLLECT: (id) => `/diagnostics/bookings/${encodeURIComponent(id)}/collect-sample`,
+  DIAGNOSTICS_REJECT_SAMPLE: (id) => `/diagnostics/bookings/${encodeURIComponent(id)}/reject-sample`,
+  DIAGNOSTICS_PROCESS: (id) => `/diagnostics/bookings/${encodeURIComponent(id)}/start-processing`,
+  DIAGNOSTICS_RELEASE: (id) => `/diagnostics/bookings/${encodeURIComponent(id)}/release-report`,
+  DIAGNOSTICS_CORRECT: (id) => `/diagnostics/bookings/${encodeURIComponent(id)}/correct-report`,
+  ADMIN_FACILITY_ASSIGNMENTS: '/admin/facility-assignments',
   RECOVERY_PLANS: '/recovery-plans',
   RECOVERY_ITEM_TOGGLE: (planId, itemId) =>
     `/recovery-plans/${encodeURIComponent(planId)}/items/${encodeURIComponent(itemId)}`,
@@ -426,8 +446,9 @@ async function performJsonFetch(url, options = {}, timeoutMs = 8000) {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
+      const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
       const headers = {
-        'Content-Type': 'application/json',
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
         ...(authenticated ? { Authorization: `Bearer ${authenticated}` } : {}),
         ...(isPublic && !bypassCache && cachedEntry?.etag
           ? { 'If-None-Match': cachedEntry.etag }
@@ -543,4 +564,58 @@ export async function apiRequest(endpoint, options = {}) {
     throw new Error('Remote API mode is disabled; using local storage service.');
   }
   return performJsonFetch(`${getEffectiveApiBaseUrl()}${endpoint}`, options, options.timeoutMs || 15000);
+}
+
+export function createUuid() {
+  if (typeof globalThis !== 'undefined' && typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = Math.floor(Math.random() * 16);
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+export function buildMutationHeaders({ tenantId = null, idempotencyKey = null, correlationId = null } = {}) {
+  const headers = {
+    'Idempotency-Key': idempotencyKey || createUuid(),
+    'X-Correlation-Id': correlationId || createUuid(),
+  };
+  if (tenantId) {
+    headers['X-Tenant-Id'] = tenantId;
+  }
+  return headers;
+}
+
+export async function apiDownloadAuthorized(endpoint) {
+  if (!isRemoteEnabled()) {
+    throw new Error('Remote API mode is disabled.');
+  }
+  const epoch = sessionEpoch;
+  if (authToken) {
+    await renewIfDue();
+    if (epoch !== sessionEpoch) throw new Error('Session changed');
+  }
+  if (!authToken) {
+    const err = new Error('Authentication required.');
+    err.statusCode = 401;
+    throw err;
+  }
+  const response = await fetch(`${getEffectiveApiBaseUrl()}${endpoint}`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${authToken}` },
+  });
+  if (!response.ok) {
+    const txt = await response.text().catch(() => '');
+    const err = new Error(txt || `Download failed (${response.status})`);
+    err.statusCode = response.status;
+    throw err;
+  }
+  const contentType = response.headers?.get?.('content-type') || 'application/octet-stream';
+  const disposition = response.headers?.get?.('content-disposition') || '';
+  const match = disposition.match(/filename="?([^";]+)"?/i);
+  const fileName = match ? match[1] : 'report';
+  const blob = typeof response.blob === 'function' ? await response.blob() : null;
+  return { blob, contentType, fileName };
 }

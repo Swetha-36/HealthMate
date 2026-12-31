@@ -8,7 +8,8 @@ from typing import Any, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import AuthPrincipal
+from app.core.config import get_settings
+from app.core.dependencies import AuthPrincipal, UserRole
 from app.models.domain import (
     FamilyAccessPermission,
     MedicalDocument,
@@ -18,6 +19,12 @@ from app.models.domain import (
 )
 from app.models.pharmacy import PharmacyOrder, PharmacyOrderItem, PharmacyPartner
 from app.schemas.pharmacy import PharmacyOrderCreateRequest
+from app.services.care_workflow_core import append_event_and_outbox, default_facility_tenant
+from app.services.pharmacy_verified_service import (
+    _release_order_reservations,
+    ensure_fulfillment_lines,
+    serialize_order_full,
+)
 from app.services.serializers import create_id, log_audit
 
 STATUS_SEQUENCE = (
@@ -238,66 +245,6 @@ def _timeline_steps(order: PharmacyOrder) -> list[dict[str, Any]]:
     return steps
 
 
-def _order_out(order: PharmacyOrder, db: Optional[Session] = None) -> dict[str, Any]:
-    partner_license = None
-    partner_phone = None
-    if db is not None:
-        partner = db.query(PharmacyPartner).filter(PharmacyPartner.id == order.pharmacy_id).first()
-        if partner:
-            partner_license = partner.license_number
-            partner_phone = partner.phone
-    return {
-        "id": order.id,
-        "orderNumber": order.order_number,
-        "userId": order.user_id,
-        "patientScope": order.patient_scope,
-        "familyMemberId": order.family_member_id,
-        "recipientName": order.recipient_name,
-        "deliveryCity": order.delivery_city,
-        "deliveryAddress": order.delivery_address,
-        "recipientPhone": order.recipient_phone,
-        "pharmacyId": order.pharmacy_id,
-        "pharmacyName": order.pharmacy_name,
-        "pharmacyLicense": partner_license,
-        "pharmacyPhone": partner_phone,
-        "prescriptionRecordId": order.prescription_record_id,
-        "prescriptionAttachmentUri": order.prescription_attachment_uri,
-        "pharmacistCallbackRequested": bool(order.pharmacist_callback_requested),
-        "status": order.status,
-        "paymentMethod": order.payment_method,
-        "subtotalInr": round(order.subtotal_inr, 2),
-        "deliveryFeeInr": round(order.delivery_fee_inr, 2),
-        "discountInr": round(order.discount_inr, 2),
-        "totalInr": round(order.total_inr, 2),
-        "etaMinutes": order.eta_minutes,
-        "courierName": order.courier_name,
-        "courierPhone": order.courier_phone,
-        "stockRestocked": bool(order.stock_restocked),
-        "invoiceRecordId": order.invoice_record_id,
-        "isRecurring": bool(order.is_recurring),
-        "recurringIntervalDays": order.recurring_interval_days,
-        "notes": order.notes or "",
-        "createdAt": order.created_at.isoformat() if order.created_at else None,
-        "updatedAt": order.updated_at.isoformat() if order.updated_at else None,
-        "deliveredAt": order.delivered_at.isoformat() if order.delivered_at else None,
-        "items": [
-            {
-                "id": it.id,
-                "medicineId": it.medicine_id,
-                "medicineName": it.medicine_name,
-                "dosage": it.dosage or "",
-                "rxRequired": bool(it.rx_required),
-                "packQuantity": it.pack_quantity,
-                "unitsPerPack": it.units_per_pack,
-                "unitPriceInr": round(it.unit_price_inr, 2),
-                "lineTotalInr": round(it.line_total_inr, 2),
-            }
-            for it in (order.items or [])
-        ],
-        "timelineSteps": _timeline_steps(order),
-    }
-
-
 def _authorized_patient_targets(db: Session, user: AuthPrincipal) -> list[dict[str, Any]]:
     targets: list[dict[str, Any]] = []
     seen_patient_ids: set[str] = set()
@@ -462,6 +409,12 @@ def create_order(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Selected licensed pharmacy partner not found.",
         )
+    settings = get_settings()
+    if settings.environment in {"production", "staging"} and not partner.verified_fulfillment:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="This pharmacy is not enabled for verified fulfillment in this environment.",
+        )
 
     requires_rx = any(item.rxRequired for item in payload.items)
     has_rx_proof = bool(
@@ -489,6 +442,22 @@ def create_order(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Not authorized to order medicines for this family member.",
             )
+
+    rx_version = None
+    if payload.prescriptionRecordId and payload.prescriptionRecordId.strip():
+        rx_doc = db.get(MedicalDocument, payload.prescriptionRecordId.strip())
+        allowed_pids = {t["patientId"] for t in _authorized_patient_targets(db, user)}
+        if (
+            not rx_doc
+            or rx_doc.deleted_at is not None
+            or not rx_doc.is_current
+            or rx_doc.patient_id not in allowed_pids
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Referenced prescription record is missing, inaccessible, or superseded.",
+            )
+        rx_version = int(rx_doc.version_number or 1)
 
     order_id = create_id("rxord")
     order_number = f"HM-RX-{1000 + (secrets.randbelow(9000))}"
@@ -524,6 +493,7 @@ def create_order(
     total = round(max(0.0, subtotal + delivery_fee - discount), 2)
 
     now = utcnow()
+    tenant_id = partner.tenant_id or default_facility_tenant("PHARMACY", partner.id)
     order = PharmacyOrder(
         id=order_id,
         order_number=order_number,
@@ -536,19 +506,25 @@ def create_order(
         recipient_phone=payload.recipientPhone.strip(),
         pharmacy_id=partner.id,
         pharmacy_name=partner.name,
+        tenant_id=tenant_id,
         prescription_record_id=payload.prescriptionRecordId,
+        prescription_version=rx_version,
         prescription_attachment_uri=payload.prescriptionAttachmentUri,
         pharmacist_callback_requested=bool(payload.pharmacistCallbackRequested),
         status="placed",
+        version=1,
         payment_method=payload.paymentMethod,
         subtotal_inr=subtotal,
         delivery_fee_inr=delivery_fee,
         discount_inr=discount,
         total_inr=total,
         eta_minutes=partner.eta_minutes,
-        courier_name="Ravi Kumar",
-        courier_phone="+91 98480 41209",
+        # Never invent courier details before actual dispatch evidence is recorded.
+        courier_name=None,
+        courier_phone=None,
         stock_restocked=False,
+        legacy_unverified=False,
+        has_reconciliation_issue=False,
         is_recurring=bool(payload.isRecurring),
         recurring_interval_days=payload.recurringIntervalDays if payload.isRecurring else None,
         notes=payload.notes,
@@ -557,14 +533,29 @@ def create_order(
     )
     order.items = item_models
     db.add(order)
+    db.flush()
+    ensure_fulfillment_lines(db, order)
+    append_event_and_outbox(
+        db,
+        tenant_id=tenant_id,
+        aggregate_type="pharmacy_order",
+        aggregate_id=order.id,
+        action="PHARMACY_ORDER_PLACED",
+        previous_state=None,
+        next_state="placed",
+        version=1,
+        actor=user,
+        organization_id=partner.id,
+        correlation_id=create_id("corr"),
+    )
 
     db.add(
         Notification(
             id=create_id("notif"),
             user_id=user.sub,
             category="PHARMACY_ORDER",
-            title=f"Pharmacy Order {order_number} Placed",
-            body=f"{partner.name} received your refill order for {order.recipient_name} (₹{total:.2f}).",
+            title=f"Pharmacy Order {order_number} Requested",
+            body=f"Sent to {partner.name} for {order.recipient_name}. Awaiting pharmacist verification.",
             related_id=order.id,
             is_read=False,
         )
@@ -581,7 +572,7 @@ def create_order(
     )
     db.commit()
     db.refresh(order)
-    return _order_out(order, db)
+    return serialize_order_full(db, order, timeline_steps=_timeline_steps(order))
 
 
 def list_orders(
@@ -591,10 +582,10 @@ def list_orders(
 ) -> dict[str, Any]:
     q = db.query(PharmacyOrder).filter(PharmacyOrder.user_id == user.sub)
     if status_filter == "active":
-        q = q.filter(PharmacyOrder.status.notin_(("delivered", "cancelled")))
+        q = q.filter(PharmacyOrder.status.notin_(("delivered", "cancelled", "rejected")))
     rows = q.order_by(PharmacyOrder.created_at.desc()).all()
     return {
-        "orders": [_order_out(row, db) for row in rows],
+        "orders": [serialize_order_full(db, row, timeline_steps=_timeline_steps(row)) for row in rows],
     }
 
 
@@ -615,122 +606,19 @@ def _get_owned_order(db: Session, user: AuthPrincipal, order_id: str) -> Pharmac
 
 def get_order_detail(db: Session, user: AuthPrincipal, order_id: str) -> dict[str, Any]:
     order = _get_owned_order(db, user, order_id)
-    return _order_out(order, db)
+    return serialize_order_full(db, order, timeline_steps=_timeline_steps(order))
 
 
 def advance_order_status(db: Session, user: AuthPrincipal, order_id: str) -> dict[str, Any]:
-    order = _get_owned_order(db, user, order_id)
-    if order.status == "cancelled":
+    if user.role == UserRole.PATIENT:
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Cancelled orders cannot be advanced.",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Patients cannot advance pharmacy order status. Authorized pharmacy staff must fulfill orders.",
         )
-    if order.status == "delivered":
-        return _order_out(order, db)
-
-    idx = STATUS_SEQUENCE.index(order.status)
-    next_status = STATUS_SEQUENCE[min(idx + 1, len(STATUS_SEQUENCE) - 1)]
-    now = utcnow()
-    order.status = next_status
-    order.updated_at = now
-
-    eta_map = {
-        "pharmacist_verified": max(14, order.eta_minutes - 4),
-        "packed": max(10, order.eta_minutes - 8),
-        "out_for_delivery": max(6, min(18, order.eta_minutes - 10)),
-        "delivered": 0,
-    }
-    order.eta_minutes = eta_map.get(next_status, order.eta_minutes)
-
-    restocked_summary: list[dict[str, Any]] = []
-    if next_status == "delivered" and not order.stock_restocked:
-        allowed_patient_ids = {t["patientId"] for t in _authorized_patient_targets(db, user)}
-        for item in order.items:
-            if not item.medicine_id:
-                continue
-            med = (
-                db.query(Medicine)
-                .filter(Medicine.id == item.medicine_id, Medicine.deleted_at.is_(None))
-                .first()
-            )
-            if not med or med.patient_id not in allowed_patient_ids:
-                continue
-            added_units = int(item.pack_quantity) * int(item.units_per_pack)
-            med.pills_remaining = max(0, int(med.pills_remaining or 0)) + added_units
-            restocked_summary.append(
-                {
-                    "medicineId": med.id,
-                    "medicineName": med.name,
-                    "addedUnits": added_units,
-                    "pillsRemaining": med.pills_remaining,
-                }
-            )
-
-        order.stock_restocked = True
-        order.delivered_at = now
-
-        # Save digital invoice entry in medical_documents (Health Records)
-        if user.linked_patient_id:
-            partner = (
-                db.query(PharmacyPartner).filter(PharmacyPartner.id == order.pharmacy_id).first()
-            )
-            item_lines = "; ".join(
-                f"{it.medicine_name} x{it.pack_quantity} (₹{it.line_total_inr:.2f})"
-                for it in order.items
-            )
-            doc = MedicalDocument(
-                id=create_id("doc"),
-                patient_id=user.linked_patient_id,
-                uploaded_by_user_id=user.sub,
-                title=f"Pharmacy Invoice {order.order_number}",
-                category="Billing & Invoice",
-                document_date=now.strftime("%Y-%m-%d"),
-                hospital_or_doctor=f"{order.pharmacy_name} (Lic: {partner.license_number if partner else 'Verified'})",
-                notes=(
-                    f"Order {order.order_number} delivered to {order.recipient_name}. "
-                    f"Items: {item_lines}. Total: ₹{order.total_inr:.2f} ({order.payment_method.upper()})."
-                ),
-                file_name=f"{order.order_number}_invoice.txt",
-                mime_type="text/plain",
-                size_bytes=len(item_lines) + 128,
-            )
-            db.add(doc)
-            db.flush()
-            order.invoice_record_id = doc.id
-
-        db.add(
-            Notification(
-                id=create_id("notif"),
-                user_id=user.sub,
-                category="PHARMACY_DELIVERED",
-                title=f"Order {order.order_number} Delivered",
-                body=(
-                    f"Delivered to {order.recipient_name}. "
-                    + (
-                        f"Updated stock for {len(restocked_summary)} medicine(s)."
-                        if restocked_summary
-                        else "Digital invoice saved to Health Records."
-                    )
-                ),
-                related_id=order.id,
-                is_read=False,
-            )
-        )
-
-    log_audit(
-        db,
-        "pharmacy_order",
-        order.id,
-        user.sub,
-        user.role,
-        f"PHARMACY_ORDER_{next_status.upper()}",
-        {"orderNumber": order.order_number, "restockedCount": len(restocked_summary)},
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Generic advance-status is retired. Use explicit pharmacy action endpoints.",
     )
-    db.commit()
-    db.refresh(order)
-    result = _order_out(order, db)
-    result["restockedMedicines"] = restocked_summary
-    return result
 
 
 def cancel_order(db: Session, user: AuthPrincipal, order_id: str) -> dict[str, Any]:
@@ -740,9 +628,25 @@ def cancel_order(db: Session, user: AuthPrincipal, order_id: str) -> dict[str, A
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Order cannot be cancelled once it is {order.status.replace('_', ' ')}.",
         )
+    prev = order.status
+    _release_order_reservations(db, order)
     order.status = "cancelled"
+    order.version = int(order.version or 1) + 1
     order.eta_minutes = 0
     order.updated_at = utcnow()
+    append_event_and_outbox(
+        db,
+        tenant_id=order.tenant_id or default_facility_tenant("PHARMACY", order.pharmacy_id),
+        aggregate_type="pharmacy_order",
+        aggregate_id=order.id,
+        action="PHARMACY_ORDER_CANCELLED",
+        previous_state=prev,
+        next_state="cancelled",
+        version=order.version,
+        actor=user,
+        organization_id=order.pharmacy_id,
+        correlation_id=create_id("corr"),
+    )
     log_audit(
         db,
         "pharmacy_order",
@@ -754,4 +658,4 @@ def cancel_order(db: Session, user: AuthPrincipal, order_id: str) -> dict[str, A
     )
     db.commit()
     db.refresh(order)
-    return _order_out(order, db)
+    return serialize_order_full(db, order, timeline_steps=_timeline_steps(order))

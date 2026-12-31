@@ -21,10 +21,12 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
 from app.db.session import get_db
+from app.models import care_workflows as _care_workflow_models  # noqa: F401
 from app.routers import (
     ambulances,
     auth_patients,
     blood,
+    care_workflows,
     caretakers,
     diagnostics_recovery,
     doctors_appointments,
@@ -54,7 +56,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 _DYNAMIC_SEGMENT_RE = re.compile(
-    r"/(lifeline/(?:cases|holds|beds|bridge/(?:donor|requester|pharmacy))|emergency|emergency-requests|ambulances(?:/assignments)?|medical-documents|appointments|patients|family|notifications)/([^/]+)"
+    r"/(lifeline/(?:cases|holds|beds|bridge/(?:donor|requester|pharmacy))|diagnostics/(?:staff/)?bookings|pharmacy/(?:staff/)?orders|admin/facility-assignments|emergency|emergency-requests|ambulances(?:/assignments)?|medical-documents|appointments|patients|family|notifications)/([^/]+)"
 )
 
 
@@ -227,8 +229,16 @@ app.add_middleware(
     allow_origins=["*"] if allow_wildcard else allowed_origins,
     allow_credentials=False if allow_wildcard else True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "If-None-Match"],
-    expose_headers=["ETag", "X-Request-ID"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "X-Request-ID",
+        "If-None-Match",
+        "Idempotency-Key",
+        "X-Correlation-Id",
+        "X-Tenant-Id",
+    ],
+    expose_headers=["ETag", "X-Request-ID", "X-Correlation-Id"],
 )
 
 
@@ -250,6 +260,7 @@ def health_check(db: Session = Depends(get_db)):
 
 for r in (
     privacy.router,
+    care_workflows.router,
     services.router,
     blood.router,
     caretakers.router,

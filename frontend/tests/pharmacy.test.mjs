@@ -174,3 +174,22 @@ test('Medmini handles refill and delivery tracking intents with explicit user co
   assert.equal(resolved.allowed, true);
   assert.equal(resolved.stackScreen, 'Pharmacy');
 });
+
+test('pharmacyService REMOTE mode never falls back locally and blocks patient self-advance', async () => {
+  const { setRuntimeBackendConfig, setAuthToken } = await import('../src/services/apiClient.js');
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new Error('offline');
+  };
+  setRuntimeBackendConfig({ enabled: true });
+  setAuthToken('fake-tok');
+  try {
+    await assert.rejects(() => pharmacyService.getPartnerPharmacies(), /Could not connect|offline|timeout/i);
+    await assert.rejects(() => pharmacyService.getRefillSuggestions([]), /Could not connect|offline|timeout/i);
+    await assert.rejects(() => pharmacyService.advanceOrderStatus('rxord_any'), /cannot advance/i);
+  } finally {
+    globalThis.fetch = origFetch;
+    setAuthToken(null);
+    setRuntimeBackendConfig({ enabled: false });
+  }
+});

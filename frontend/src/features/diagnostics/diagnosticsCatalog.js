@@ -11,11 +11,13 @@ export const DIAGNOSTIC_STATUS_SEQUENCE = [
 ];
 
 export const DIAGNOSTIC_STATUS_LABELS = {
-  booked: 'Booked',
+  booked: 'Booked · Awaiting Lab',
   technician_assigned: 'Technician Assigned',
   sample_collected: 'Sample Collected',
+  sample_rejected: 'Sample Rejected · Recollect',
   processing: 'Lab Processing',
   report_ready: 'Report Ready',
+  rejected: 'Declined by Lab',
   cancelled: 'Cancelled',
 };
 

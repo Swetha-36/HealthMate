@@ -17,6 +17,10 @@ import EmptyState from '../components/common/EmptyState';
 import PrimaryButton from '../components/common/PrimaryButton';
 import SecondaryButton from '../components/common/SecondaryButton';
 import StatusBadge from '../components/common/StatusBadge';
+import {
+  LabVerifiedQueuePanel,
+  PharmacyVerifiedQueuePanel,
+} from '../components/services/VerifiedStaffQueues';
 import { SPACING, createThemedStyles, useAppTheme } from '../constants/theme';
 import { providerAdminService } from '../services/providerAdminService';
 
@@ -143,6 +147,13 @@ export default function ProviderDashboardScreen({ navigation }) {
                   </View>
                 </View>
               </Card>
+            ) : null}
+
+            {remote && String(authSession?.role || '').toLowerCase() === 'lab_staff' ? (
+              <LabVerifiedQueuePanel />
+            ) : null}
+            {remote && String(authSession?.role || '').toLowerCase() === 'pharmacy_staff' ? (
+              <PharmacyVerifiedQueuePanel />
             ) : null}
 
             <Text style={TYPOGRAPHY.h3}>Active Bookings Queue ({bookings.length})</Text>

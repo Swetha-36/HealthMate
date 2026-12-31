@@ -13,6 +13,7 @@ import {
 } from 'lucide-react-native';
 import { isVisualDepthEnabled } from '../../../constants/featureFlags';
 import { RADIUS, SPACING, createThemedStyles, useAppTheme } from '../../../constants/theme';
+import { isRemoteEnabled } from '../../../services/apiClient';
 import { buildTimelineSteps, formatInr } from '../pharmacyCatalog';
 
 export default function OrderTimelineTracker({
@@ -22,10 +23,12 @@ export default function OrderTimelineTracker({
   onAdvanceStatus,
   onCancelOrder,
   onViewInvoice,
+  onConfirmReceipt,
 }) {
   const { COLORS, LAYER_STYLES } = useAppTheme();
   const styles = useStyles();
   const depthEnabled = isVisualDepthEnabled();
+  const remoteMode = isRemoteEnabled();
 
   if (!order) return null;
 
@@ -34,7 +37,16 @@ export default function OrderTimelineTracker({
     : buildTimelineSteps(order);
   const canCancel = order.status === 'placed' || order.status === 'pharmacist_verified';
   const isDelivered = order.status === 'delivered';
-  const isCancelled = order.status === 'cancelled';
+  const isCancelled = order.status === 'cancelled' || order.status === 'rejected';
+  const showEta =
+    !isDelivered &&
+    !isCancelled &&
+    Number(order.etaMinutes || 0) > 0 &&
+    (!remoteMode || (order.status === 'out_for_delivery' && Boolean(order.dispatchEvidenceRef)));
+  const pendingLines = (order.fulfillmentLines || []).filter(
+    (ln) => !ln.appliedToBalance && ln.discrepancyStatus === 'PENDING_RECONCILIATION'
+  );
+  const canShowDemoAdvance = showDemoAdvance && !remoteMode;
 
   const statusBadgeBg = isCancelled
     ? COLORS.dangerBg
@@ -77,13 +89,37 @@ export default function OrderTimelineTracker({
             </Text>
           </View>
         </View>
-        {!isDelivered && !isCancelled && order.etaMinutes > 0 ? (
+        {showEta ? (
           <View style={styles.etaBox}>
             <Text style={styles.etaValue}>{order.etaMinutes}m</Text>
             <Text style={styles.etaLabel}>ETA</Text>
           </View>
         ) : null}
       </View>
+
+      {order.nextOwner || order.updatedAt ? (
+        <View style={styles.ownerStrip}>
+          <Text style={styles.ownerText} numberOfLines={2}>
+            {order.nextOwner ? `Next step: ${order.nextOwner}` : 'Awaiting pharmacy update'}
+            {order.updatedAt
+              ? ` · Updated ${new Date(order.updatedAt).toLocaleString([], {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}`
+              : ''}
+          </Text>
+          {order.legacyUnverified ? (
+            <Text style={styles.legacyWarnText}>
+              Legacy unverified record — review with your pharmacy or care team.
+            </Text>
+          ) : null}
+          {order.rejectionReason ? (
+            <Text style={styles.legacyWarnText}>Reason: {order.rejectionReason}</Text>
+          ) : null}
+        </View>
+      ) : null}
 
       {/* Compact Horizontal Progress Bar */}
       {!isCancelled ? (
@@ -170,12 +206,62 @@ export default function OrderTimelineTracker({
         <ShieldCheck size={14} color={COLORS.primary} />
         <Text style={styles.verifyText}>
           {order.prescriptionRecordId || order.prescriptionAttachmentUri
-            ? 'Prescription attached for licensed pharmacist review'
+            ? `Prescription attached${order.prescriptionVersion ? ` (v${order.prescriptionVersion})` : ''} for licensed pharmacist review`
             : order.pharmacistCallbackRequested
               ? 'Licensed pharmacist verification callback requested'
-              : 'Verified OTC order — no prescription needed'}
+              : 'OTC / non-prescription items only'}
         </Text>
       </View>
+
+      {Array.isArray(order.fulfillmentLines) && order.fulfillmentLines.length > 0 ? (
+        <View style={styles.linesBox}>
+          {order.fulfillmentLines.map((ln) => {
+            const matchedItem = (order.items || []).find((i) => i.id === ln.orderItemId);
+            return (
+              <View key={ln.id} style={styles.lineDetailRow}>
+                <Text style={styles.lineDetailText}>
+                  {matchedItem?.medicineName || 'Item'}: ordered {ln.orderedPacks} · verified {ln.verifiedPacks} · packed {ln.packedPacks} · delivered {ln.deliveredPacks} pack(s)
+                  {ln.receivedUnits > 0 ? ` (${ln.receivedUnits} units)` : ''}
+                </Text>
+                {ln.appliedToBalance ? (
+                  <Text style={styles.lineAppliedText}>Stock updated (schedule unchanged)</Text>
+                ) : ln.discrepancyStatus === 'SHORT_SUPPLY' ? (
+                  <Text style={styles.lineWarnText}>Short supply: {ln.discrepancyNote || 'Partial fulfillment'}</Text>
+                ) : ln.discrepancyStatus === 'PENDING_RECONCILIATION' ? (
+                  <Text style={styles.lineWarnText}>Pending receipt confirmation</Text>
+                ) : null}
+              </View>
+            );
+          })}
+          {isDelivered ? (
+            <Text style={styles.scheduleNote}>
+              Delivery updates medicine stock only and never activates a schedule.
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      {pendingLines.length > 0 && onConfirmReceipt ? (
+        <View style={styles.reconcileBox}>
+          <Text style={styles.reconcileTitle}>Confirm received quantity</Text>
+          {pendingLines.map((ln) => {
+            const matchedItem = (order.items || []).find((i) => i.id === ln.orderItemId);
+            const suggested = Number(ln.dispatchedPacks || ln.orderedPacks) * Number(ln.unitsPerPack || 1);
+            return (
+              <TouchableOpacity
+                key={`rec_${ln.id}`}
+                onPress={() => onConfirmReceipt(order, ln, matchedItem, suggested)}
+                style={styles.reconcileBtn}
+                accessibilityRole="button"
+              >
+                <Text style={styles.reconcileBtnText}>
+                  Confirm {matchedItem?.medicineName || 'Item'} Receipt
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      ) : null}
 
       {/* Courier Row when Packed or Out for Delivery */}
       {(order.status === 'packed' || order.status === 'out_for_delivery') && order.courierName ? (
@@ -223,10 +309,12 @@ export default function OrderTimelineTracker({
           onPress={onViewInvoice}
           style={styles.secondaryBtn}
           accessibilityRole="button"
-          accessibilityLabel={`View digital invoice for ${order.orderNumber}`}
+          accessibilityLabel={`View invoice status for ${order.orderNumber}`}
         >
           <FileText size={14} color={COLORS.infoText} />
-          <Text style={styles.secondaryText}>Digital Invoice</Text>
+          <Text style={styles.secondaryText}>
+            {remoteMode && !order.invoiceAvailable ? 'Invoice Pending' : 'Digital Invoice'}
+          </Text>
         </TouchableOpacity>
 
         {canCancel && onCancelOrder ? (
@@ -241,7 +329,7 @@ export default function OrderTimelineTracker({
         ) : null}
       </View>
 
-      {showDemoAdvance && !isDelivered && !isCancelled && onAdvanceStatus ? (
+      {canShowDemoAdvance && !isDelivered && !isCancelled && onAdvanceStatus ? (
         <TouchableOpacity
           activeOpacity={0.85}
           disabled={advancing}
@@ -252,7 +340,7 @@ export default function OrderTimelineTracker({
         >
           <FastForward size={14} color={COLORS.primary} />
           <Text style={styles.demoStepText}>
-            {advancing ? 'Updating status...' : 'Simulate Next Delivery Step'}
+            {advancing ? 'Updating status...' : 'Simulate Next Delivery Step (LOCAL only)'}
           </Text>
         </TouchableOpacity>
       ) : null}
@@ -546,6 +634,75 @@ const useStyles = createThemedStyles(({ COLORS }) =>
       fontSize: 12,
       fontWeight: '700',
       color: COLORS.primary,
+    },
+    ownerStrip: {
+      marginTop: 8,
+      backgroundColor: COLORS.background,
+      borderRadius: RADIUS.sm,
+      padding: 8,
+      gap: 3,
+    },
+    ownerText: {
+      fontSize: 11.5,
+      fontWeight: '600',
+      color: COLORS.textSecondary,
+    },
+    legacyWarnText: {
+      fontSize: 11.5,
+      fontWeight: '700',
+      color: COLORS.warningText,
+    },
+    linesBox: {
+      marginTop: 8,
+      backgroundColor: COLORS.background,
+      borderRadius: RADIUS.sm,
+      padding: 9,
+      gap: 5,
+    },
+    lineDetailRow: { gap: 2 },
+    lineDetailText: {
+      fontSize: 11.5,
+      color: COLORS.textPrimary,
+      fontVariant: ['tabular-nums'],
+    },
+    lineAppliedText: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: COLORS.primary,
+    },
+    lineWarnText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: COLORS.warningText,
+    },
+    scheduleNote: {
+      fontSize: 11,
+      color: COLORS.textMuted,
+      marginTop: 2,
+    },
+    reconcileBox: {
+      marginTop: 8,
+      backgroundColor: COLORS.warningBg,
+      borderRadius: RADIUS.sm,
+      padding: 9,
+      gap: 6,
+    },
+    reconcileTitle: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: COLORS.warningText,
+    },
+    reconcileBtn: {
+      backgroundColor: COLORS.navyPrimary,
+      borderRadius: RADIUS.sm,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      alignItems: 'center',
+    },
+    reconcileBtnText: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: COLORS.textOnDark,
     },
   })
 );

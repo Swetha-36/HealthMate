@@ -176,3 +176,21 @@ test('diagnosticsService cancelBooking enforces status guard and Medmini selects
   assert.match(targeted.text, /HM-LAB-1001/);
   assert.match(targeted.text, /HbA1c/);
 });
+
+test('diagnosticsService REMOTE mode never falls back locally and blocks patient self-advance', async () => {
+  const { setRuntimeBackendConfig, setAuthToken } = await import('../src/services/apiClient.js');
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new Error('offline');
+  };
+  setRuntimeBackendConfig({ enabled: true });
+  setAuthToken('fake-tok');
+  try {
+    await assert.rejects(() => diagnosticsService.getLabs(), /Could not connect|offline|timeout/i);
+    await assert.rejects(() => diagnosticsService.advanceStatus('diag_any'), /cannot advance/i);
+  } finally {
+    globalThis.fetch = origFetch;
+    setAuthToken(null);
+    setRuntimeBackendConfig({ enabled: false });
+  }
+});

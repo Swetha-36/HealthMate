@@ -1,4 +1,9 @@
-import { API_ENDPOINTS, apiRequest, getAuthToken, isRemoteEnabled } from '../../services/apiClient.js';
+import {
+  API_ENDPOINTS,
+  apiRequest,
+  buildMutationHeaders,
+  isRemoteEnabled,
+} from '../../services/apiClient.js';
 import { createEntityId, STORAGE_KEYS, storageService } from '../../services/storageService.js';
 import {
   buildRefillSuggestionsLocal,
@@ -9,41 +14,37 @@ import {
   PHARMACY_STATUS_SEQUENCE,
 } from './pharmacyCatalog.js';
 
-function canUseRemote() {
-  return isRemoteEnabled() && Boolean(getAuthToken());
+export function isLocalPharmacySimulationAllowed() {
+  return !isRemoteEnabled();
 }
 
 export function isActiveOrder(order) {
-  return Boolean(order && order.status !== 'delivered' && order.status !== 'cancelled');
+  return Boolean(
+    order &&
+      order.status !== 'delivered' &&
+      order.status !== 'cancelled' &&
+      order.status !== 'rejected'
+  );
 }
 
 export const pharmacyService = {
   async getRefillSuggestions(medicines = [], familySnapshot = null) {
-    if (canUseRemote()) {
-      try {
-        return await apiRequest(API_ENDPOINTS.PHARMACY_REFILL_SUGGESTIONS);
-      } catch {
-        // Fallback gracefully to local computation from hydrated medicines
-      }
+    if (isRemoteEnabled()) {
+      // Never silently substitute local data when REMOTE mode is active.
+      return apiRequest(API_ENDPOINTS.PHARMACY_REFILL_SUGGESTIONS);
     }
     return buildRefillSuggestionsLocal(medicines, familySnapshot);
   },
 
   async getPartnerPharmacies({ city = '', query = '', itemNames = [] } = {}) {
-    if (canUseRemote()) {
-      try {
-        const qs = new URLSearchParams();
-        if (city) qs.set('city', city);
-        if (query) qs.set('query', query);
-        if (itemNames.length > 0) qs.set('items', itemNames.join(','));
-        const suffix = qs.toString() ? `?${qs.toString()}` : '';
-        const res = await apiRequest(`${API_ENDPOINTS.PHARMACY_PARTNERS}${suffix}`);
-        if (Array.isArray(res?.partners) && res.partners.length > 0) {
-          return res.partners;
-        }
-      } catch {
-        // Fallback cleanly to local licensed catalog
-      }
+    if (isRemoteEnabled()) {
+      const qs = new URLSearchParams();
+      if (city) qs.set('city', city);
+      if (query) qs.set('query', query);
+      if (itemNames.length > 0) qs.set('items', itemNames.join(','));
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await apiRequest(`${API_ENDPOINTS.PHARMACY_PARTNERS}${suffix}`);
+      return Array.isArray(res?.partners) ? res.partners : [];
     }
     const term = String(query || '').trim().toLowerCase();
     const list = PARTNER_PHARMACIES.filter((p) => {
@@ -64,7 +65,7 @@ export const pharmacyService = {
   },
 
   async getOrders(statusFilter = 'all') {
-    if (canUseRemote()) {
+    if (isRemoteEnabled()) {
       const qs = statusFilter && statusFilter !== 'all' ? `?status=${encodeURIComponent(statusFilter)}` : '';
       const res = await apiRequest(`${API_ENDPOINTS.PHARMACY_ORDERS}${qs}`);
       return Array.isArray(res?.orders) ? res.orders : [];
@@ -75,6 +76,16 @@ export const pharmacyService = {
     return filtered
       .map((o) => ({ ...o, timelineSteps: buildTimelineSteps(o) }))
       .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  },
+
+  async getOrderDetail(orderId) {
+    if (isRemoteEnabled()) {
+      return apiRequest(API_ENDPOINTS.PHARMACY_ORDER_DETAIL(orderId));
+    }
+    const stored = await storageService.getItem(STORAGE_KEYS.PHARMACY_ORDERS, []);
+    const found = (Array.isArray(stored) ? stored : []).find((o) => o.id === orderId);
+    if (!found) throw new Error('Pharmacy order not found.');
+    return { ...found, timelineSteps: buildTimelineSteps(found) };
   },
 
   async createOrder(payload) {
@@ -94,7 +105,7 @@ export const pharmacyService = {
       );
     }
 
-    if (canUseRemote()) {
+    if (isRemoteEnabled()) {
       return apiRequest(API_ENDPOINTS.PHARMACY_ORDERS, {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -144,12 +155,16 @@ export const pharmacyService = {
       prescriptionAttachmentUri: payload.prescriptionAttachmentUri || null,
       pharmacistCallbackRequested: Boolean(payload.pharmacistCallbackRequested),
       status: 'placed',
+      version: 1,
+      nextOwner: `${partner.name} (LOCAL simulation)`,
       paymentMethod: payload.paymentMethod || 'upi',
       ...totals,
       etaMinutes: partner.etaMinutes,
-      courierName: 'Ravi Kumar',
-      courierPhone: '+91 98480 41209',
+      courierName: null,
+      courierPhone: null,
       stockRestocked: false,
+      hasReconciliationIssue: false,
+      invoiceAvailable: false,
       invoiceRecordId: null,
       isRecurring: Boolean(payload.isRecurring),
       recurringIntervalDays: payload.isRecurring ? Number(payload.recurringIntervalDays || 30) : null,
@@ -168,10 +183,10 @@ export const pharmacyService = {
   },
 
   async advanceOrderStatus(orderId) {
-    if (canUseRemote()) {
-      return apiRequest(API_ENDPOINTS.PHARMACY_ORDER_ADVANCE(orderId), {
-        method: 'POST',
-      });
+    if (isRemoteEnabled()) {
+      throw new Error(
+        'Patients cannot advance pharmacy order status. Authorized pharmacy staff must fulfill orders.'
+      );
     }
 
     const stored = await storageService.getItem(STORAGE_KEYS.PHARMACY_ORDERS, []);
@@ -268,7 +283,7 @@ export const pharmacyService = {
   },
 
   async cancelOrder(orderId) {
-    if (canUseRemote()) {
+    if (isRemoteEnabled()) {
       return apiRequest(API_ENDPOINTS.PHARMACY_ORDER_CANCEL(orderId), {
         method: 'POST',
       });
@@ -293,5 +308,70 @@ export const pharmacyService = {
     list[idx] = updated;
     await storageService.setItem(STORAGE_KEYS.PHARMACY_ORDERS, list);
     return updated;
+  },
+
+  async confirmReceipt(orderId, { lineId, receivedUnits, note = '' }, { idempotencyKey } = {}) {
+    return apiRequest(API_ENDPOINTS.PHARMACY_CONFIRM_RECEIPT(orderId), {
+      method: 'POST',
+      headers: buildMutationHeaders({ idempotencyKey }),
+      body: JSON.stringify({ lineId, receivedUnits, note }),
+    });
+  },
+
+  async getStaffQueue(statusFilter = 'all') {
+    const qs = statusFilter && statusFilter !== 'all' ? `?status=${encodeURIComponent(statusFilter)}` : '';
+    return apiRequest(`${API_ENDPOINTS.PHARMACY_STAFF_QUEUE}${qs}`);
+  },
+
+  async getStaffOrderDetail(orderId) {
+    return apiRequest(API_ENDPOINTS.PHARMACY_STAFF_DETAIL(orderId));
+  },
+
+  async staffSetInventory(payload, { tenantId, idempotencyKey } = {}) {
+    return apiRequest(API_ENDPOINTS.PHARMACY_STAFF_INVENTORY, {
+      method: 'POST',
+      headers: buildMutationHeaders({ tenantId, idempotencyKey }),
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async staffVerifyOrder(orderId, payload, { tenantId, idempotencyKey } = {}) {
+    return apiRequest(API_ENDPOINTS.PHARMACY_VERIFY(orderId), {
+      method: 'POST',
+      headers: buildMutationHeaders({ tenantId, idempotencyKey }),
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async staffRejectOrder(orderId, payload, { tenantId, idempotencyKey } = {}) {
+    return apiRequest(API_ENDPOINTS.PHARMACY_REJECT(orderId), {
+      method: 'POST',
+      headers: buildMutationHeaders({ tenantId, idempotencyKey }),
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async staffPackOrder(orderId, payload, { tenantId, idempotencyKey } = {}) {
+    return apiRequest(API_ENDPOINTS.PHARMACY_PACK(orderId), {
+      method: 'POST',
+      headers: buildMutationHeaders({ tenantId, idempotencyKey }),
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async staffDispatchOrder(orderId, payload, { tenantId, idempotencyKey } = {}) {
+    return apiRequest(API_ENDPOINTS.PHARMACY_DISPATCH(orderId), {
+      method: 'POST',
+      headers: buildMutationHeaders({ tenantId, idempotencyKey }),
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async staffDeliverOrder(orderId, payload, { tenantId, idempotencyKey } = {}) {
+    return apiRequest(API_ENDPOINTS.PHARMACY_DELIVER(orderId), {
+      method: 'POST',
+      headers: buildMutationHeaders({ tenantId, idempotencyKey }),
+      body: JSON.stringify(payload),
+    });
   },
 };
