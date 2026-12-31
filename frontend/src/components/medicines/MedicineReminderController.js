@@ -28,13 +28,53 @@ export default function MedicineReminderController({ navigationRef, ready }) {
       }, 1000);
     };
 
-    const handleNotificationPayload = (data) => {
-      if (data?.type === 'MEDICINE_REMINDER' && data?.medicineId) {
-        openReminderScreen({
-          medicineId: data.medicineId,
-          scheduledTime: data.scheduledTime,
-          scheduledDate: data.date || toLocalDateString(new Date()),
-        });
+    let snoozeTimerId = null;
+
+    const clearSnoozeTimer = () => {
+      if (snoozeTimerId) {
+        clearTimeout(snoozeTimerId);
+        snoozeTimerId = null;
+      }
+    };
+
+    const handleNotificationPayload = async (data) => {
+      if (data?.type !== 'MEDICINE_REMINDER' || !data?.medicineId) return;
+      const targetDate = data.date || toLocalDateString(new Date());
+      try {
+        const alreadyDone = await medicineReminderService.isDoseAlreadyTaken(
+          data.medicineId,
+          targetDate,
+          data.scheduledTime
+        );
+        if (alreadyDone) return;
+      } catch {
+        // Proceed if lookup fails transiently
+      }
+      openReminderScreen({
+        medicineId: data.medicineId,
+        scheduledTime: data.scheduledTime,
+        scheduledDate: targetDate,
+        isSnooze: Boolean(data.isSnooze),
+        isOverdue: Boolean(data.isOverdue),
+      });
+    };
+
+    const armNextSnoozeTimer = async () => {
+      clearSnoozeTimer();
+      try {
+        const delayMs = await medicineReminderService.getNextSnoozeDelayMs(new Date());
+        if (delayMs !== null) {
+          const onReminderScreen =
+            navigationRef?.isReady() &&
+            navigationRef.getCurrentRoute()?.name === 'MedicineReminder';
+          const effectiveDelay = onReminderScreen ? Math.max(delayMs, 1500) : delayMs;
+          snoozeTimerId = setTimeout(() => {
+            snoozeTimerId = null;
+            checkDueDose();
+          }, effectiveDelay);
+        }
+      } catch {
+        // Fallback polling interval covers transient failures
       }
     };
 
@@ -60,7 +100,7 @@ export default function MedicineReminderController({ navigationRef, ready }) {
       handleNotificationPayload(data);
     });
 
-    // 4. Foreground / clock-change due-dose check
+    // 4. Foreground / clock-change / snooze precision check
     const checkDueDose = async () => {
       try {
         const dueList = await medicineReminderService.findDueUntriggeredDoses(new Date());
@@ -70,20 +110,32 @@ export default function MedicineReminderController({ navigationRef, ready }) {
             medicineId: first.medicineId,
             scheduledTime: first.scheduledTime,
             scheduledDate: first.scheduledDate,
+            isSnooze: Boolean(first.isSnooze),
+            isOverdue: Boolean(first.isOverdue),
+            snoozeCount: Number(first.snoozeCount || 0),
             queue: dueList.map((d) => ({
               medicineId: d.medicineId,
               scheduledTime: d.scheduledTime,
               scheduledDate: d.scheduledDate,
+              isSnooze: Boolean(d.isSnooze),
+              isOverdue: Boolean(d.isOverdue),
+              snoozeCount: Number(d.snoozeCount || 0),
             })),
           });
         }
       } catch {
         // Ignore transient storage errors during bootstrap
+      } finally {
+        armNextSnoozeTimer();
       }
     };
 
+    const unsubChanges = medicineReminderService.subscribeReminderChanges(() => {
+      armNextSnoozeTimer();
+    });
+
     checkDueDose();
-    const intervalId = setInterval(checkDueDose, 30000);
+    const intervalId = setInterval(checkDueDose, 15000);
 
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
@@ -92,6 +144,8 @@ export default function MedicineReminderController({ navigationRef, ready }) {
     });
 
     return () => {
+      clearSnoozeTimer();
+      unsubChanges();
       receiveSub.remove();
       responseSub.remove();
       clearInterval(intervalId);

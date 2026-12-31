@@ -571,16 +571,36 @@ export const medicineService = {
   },
 
   async snoozeDose(dose, delayMinutes = 15) {
-    const intakes = await this.getIntakeRecords();
+    const mins = Math.max(
+      0,
+      Number.isFinite(Number(delayMinutes)) ? Math.round(Number(delayMinutes)) : 15
+    );
     const key = makeDoseKey(dose.medicineId, dose.date, dose.scheduledTime);
-    const snoozeTarget = new Date(Date.now() + delayMinutes * 60 * 1000);
+    const snoozeTarget = new Date(Date.now() + (mins === 0 ? 1500 : mins * 60 * 1000));
     const snoozedUntilText = `${pad2(snoozeTarget.getHours())}:${pad2(snoozeTarget.getMinutes())}`;
+    const noteText = mins === 0 ? 'Snoozed — remind immediately' : `Snoozed for ${mins} min`;
 
+    if (isRemoteEnabled() && getAuthToken()) {
+      const res = await apiRequest(API_ENDPOINTS.MEDICINE_DOSES(dose.medicineId), {
+        method: 'POST',
+        body: JSON.stringify({
+          date: dose.date,
+          scheduledTime: dose.scheduledTime,
+          status: 'Snoozed',
+          snoozeMinutes: mins,
+          notes: noteText,
+        }),
+      });
+      const reminderResult = await notificationService.scheduleSnoozeReminder(dose, mins);
+      return { record: res?.dose || res, reminderResult };
+    }
+
+    const intakes = await this.getIntakeRecords();
     const existingIndex = intakes.findIndex(
       (r) => makeDoseKey(r.medicineId, r.date, r.scheduledTime) === key
     );
 
-    // Keep as Unconfirmed/Pending — never mark Taken on snooze
+    // Keep as Snoozed/Unconfirmed — never mark Taken on snooze
     const record = {
       id: existingIndex >= 0 ? intakes[existingIndex].id : createEntityId('intake'),
       patientId: dose.patientId || 'patient_primary',
@@ -590,9 +610,11 @@ export const medicineService = {
       date: dose.date,
       scheduledTime: dose.scheduledTime,
       status: 'Unconfirmed',
-      note: `Snoozed for ${delayMinutes} min`,
+      note: noteText,
       actionAt: new Date().toISOString(),
+      snoozeMinutes: mins,
       snoozedUntil: snoozedUntilText,
+      snoozedUntilAt: snoozeTarget.toISOString(),
     };
 
     const next = [...intakes];
@@ -603,7 +625,7 @@ export const medicineService = {
     }
 
     await storageService.setItem(STORAGE_KEYS.INTAKES, next);
-    const reminderResult = await notificationService.scheduleSnoozeReminder(dose, delayMinutes);
+    const reminderResult = await notificationService.scheduleSnoozeReminder(dose, mins);
 
     return { record, reminderResult };
   },

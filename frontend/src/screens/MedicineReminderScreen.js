@@ -15,27 +15,48 @@ import {
   AlarmClock,
   CheckCircle2,
   Clock,
+  Info,
+  Moon,
   Pill,
+  Sun,
+  Sunrise,
   Utensils,
+  UtensilsCrossed,
   X,
-  XCircle,
 } from 'lucide-react-native';
 import { RADIUS, SPACING, useAppTheme, createThemedStyles } from '../constants/theme';
 import { useAppData } from '../hooks/useAppData';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import {
   extractTabletQuantity,
+  getMealInstructionMeta,
   getMedicinePhotoUri,
   medicineReminderService,
+  SNOOZE_INTERVALS,
 } from '../services/medicineReminderService';
 import { formatDisplayDate, formatTime12h, toLocalDateString } from '../utils/dateUtils';
-
-const LATER_INTERVALS = [5, 10, 15];
 
 function formatActiveDuration(seconds) {
   const mins = String(Math.floor(seconds / 60)).padStart(2, '0');
   const secs = String(seconds % 60).padStart(2, '0');
   return `${mins}:${secs}`;
+}
+
+function renderMealIcon(iconKey, color) {
+  switch (iconKey) {
+    case 'sunrise':
+      return <Sunrise size={19} color={color} />;
+    case 'sun':
+      return <Sun size={19} color={color} />;
+    case 'moon':
+      return <Moon size={19} color={color} />;
+    case 'utensilsCrossed':
+      return <UtensilsCrossed size={19} color={color} />;
+    case 'utensils':
+      return <Utensils size={19} color={color} />;
+    default:
+      return <Clock size={19} color={color} />;
+  }
 }
 
 export default function MedicineReminderScreen({ navigation, route }) {
@@ -47,6 +68,9 @@ export default function MedicineReminderScreen({ navigation, route }) {
     scheduledDate: paramDate,
     queue: paramQueue = null,
     isPreview = false,
+    isSnooze: paramIsSnooze = false,
+    isOverdue: paramIsOverdue = false,
+    snoozeCount: paramSnoozeCount = 0,
   } = route.params || {};
 
   const { medicines, refreshAll } = useAppData();
@@ -63,9 +87,12 @@ export default function MedicineReminderScreen({ navigation, route }) {
         medicineId,
         scheduledTime: paramTime,
         scheduledDate: paramDate || toLocalDateString(new Date()),
+        isSnooze: paramIsSnooze,
+        isOverdue: paramIsOverdue,
+        snoozeCount: paramSnoozeCount,
       },
     ];
-  }, [paramQueue, medicineId, paramTime, paramDate]);
+  }, [paramQueue, medicineId, paramTime, paramDate, paramIsSnooze, paramIsOverdue, paramSnoozeCount]);
 
   const [queueIndex, setQueueIndex] = useState(0);
   const currentItem = queue[queueIndex] || queue[0];
@@ -80,9 +107,10 @@ export default function MedicineReminderScreen({ navigation, route }) {
   const scheduledTime = currentItem?.scheduledTime || medicine?.timings?.[0] || '08:00';
 
   const [reminderRecord, setReminderRecord] = useState(null);
-  const [showLaterPicker, setShowLaterPicker] = useState(false);
+  const [reminderSettings, setReminderSettings] = useState(null);
+  const [showSnoozePicker, setShowSnoozePicker] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
-  const [confirmationMsg, setConfirmationMsg] = useState('');
+  const [confirmation, setConfirmation] = useState(null); // { kind: 'taken' | 'snooze', text }
   const [activeSeconds, setActiveSeconds] = useState(0);
   const [pulseAnim] = useState(() => new Animated.Value(1));
 
@@ -92,7 +120,7 @@ export default function MedicineReminderScreen({ navigation, route }) {
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, {
-          toValue: 1.06,
+          toValue: 1.05,
           duration: 1000,
           useNativeDriver: true,
         }),
@@ -121,6 +149,7 @@ export default function MedicineReminderScreen({ navigation, route }) {
     async function init() {
       const loadedSettings = await medicineReminderService.getSettings();
       if (!active) return;
+      setReminderSettings(loadedSettings);
 
       if (medicine) {
         const record = await medicineReminderService.createOrGetReminder({
@@ -156,8 +185,8 @@ export default function MedicineReminderScreen({ navigation, route }) {
     if (queueIndex + 1 < queue.length) {
       setQueueIndex((idx) => idx + 1);
       setReminderRecord(null);
-      setShowLaterPicker(false);
-      setConfirmationMsg('');
+      setShowSnoozePicker(false);
+      setConfirmation(null);
       setActiveSeconds(0);
       setBusyAction(false);
     } else {
@@ -165,9 +194,51 @@ export default function MedicineReminderScreen({ navigation, route }) {
     }
   };
 
+  const displayName = medicine?.name || reminderRecord?.medicineName || 'Scheduled Medication';
+  const quantityText = medicine
+    ? medicine.quantity || extractTabletQuantity(medicine.dosage, medicine.type)
+    : reminderRecord?.quantity || '1 tablet';
+  const displayDosage = medicine?.dosage || reminderRecord?.dosage || quantityText;
+  const displayFoodInstruction =
+    medicine?.foodInstruction || reminderRecord?.foodInstruction || 'No instruction';
+  const mealMeta = getMealInstructionMeta(displayFoodInstruction);
+  const additionalInstructions = (
+    medicine?.instructions ||
+    medicine?.notes ||
+    reminderRecord?.instructions ||
+    ''
+  ).trim();
+  const photoUri =
+    reminderSettings?.showTabletPhoto === false
+      ? null
+      : getMedicinePhotoUri(medicine) || reminderRecord?.medicinePhotoUrl || null;
+  const showNotes = reminderSettings?.showPrescriptionNotes !== false;
+
+  const isSnoozedAlert = Boolean(currentItem?.isSnooze || reminderRecord?.status === 'Snoozed');
+  const isOverdueAlert = Boolean(currentItem?.isOverdue);
+  const snoozeCount = Math.max(
+    Number(currentItem?.snoozeCount || 0),
+    Number(reminderRecord?.snoozeCount || 0)
+  );
+
+  let statusLabel = 'Medication Reminder';
+  let dotColor = '#4ADE80';
+  if (isPreview) {
+    statusLabel = 'Reminder Preview';
+    dotColor = '#60A5FA';
+  } else if (isSnoozedAlert) {
+    statusLabel = 'Snoozed Reminder';
+    dotColor = '#FBBF24';
+  } else if (isOverdueAlert) {
+    statusLabel = 'Overdue Reminder';
+    dotColor = '#F97316';
+  }
+
   const handleTaken = async () => {
-    if (!medicine || busyAction) return;
+    if (!medicine && !reminderRecord) return;
+    if (busyAction) return;
     setBusyAction(true);
+    setShowSnoozePicker(false);
     medicineReminderService.stopAlertFeedback();
     medicineReminderService.triggerActionHaptic('TAKEN');
     try {
@@ -178,7 +249,10 @@ export default function MedicineReminderScreen({ navigation, route }) {
         hour: '2-digit',
         minute: '2-digit',
       });
-      setConfirmationMsg(`Marked ${medicine.name} as taken at ${nowTime}.`);
+      setConfirmation({
+        kind: 'taken',
+        text: `Marked ${displayName} as taken at ${nowTime}.`,
+      });
       setTimeout(advanceOrClose, 900);
     } catch (err) {
       Alert.alert('Error', err.message || 'Could not mark dose as taken.');
@@ -186,60 +260,37 @@ export default function MedicineReminderScreen({ navigation, route }) {
     }
   };
 
-  const handleSkip = async () => {
-    if (!medicine || busyAction) return;
-    setBusyAction(true);
-    medicineReminderService.stopAlertFeedback();
-    medicineReminderService.triggerActionHaptic('SKIP');
-    try {
-      const target = await resolveTargetReminder();
-      await medicineReminderService.markReminderSkipped(target);
-      await refreshAll();
-      advanceOrClose();
-    } catch (err) {
-      Alert.alert('Error', err.message || 'Could not skip dose.');
-      setBusyAction(false);
-    }
-  };
-
   const handleSnooze = async (minutes) => {
-    if (!medicine || busyAction) return;
-    setBusyAction(true);
-    medicineReminderService.stopAlertFeedback();
-    medicineReminderService.triggerActionHaptic('LATER');
-    try {
-      const target = await resolveTargetReminder();
-      await medicineReminderService.snoozeReminder(target, minutes);
-      await refreshAll();
-      advanceOrClose();
-    } catch (err) {
-      Alert.alert('Error', err.message || 'Could not postpone reminder.');
-      setBusyAction(false);
-    }
-  };
-
-  const handleDismiss = async () => {
+    if (!medicine && !reminderRecord) return;
     if (busyAction) return;
     setBusyAction(true);
     medicineReminderService.stopAlertFeedback();
-    medicineReminderService.triggerActionHaptic('DISMISS');
+    medicineReminderService.triggerActionHaptic('SNOOZE');
     try {
-      if (medicine) {
-        const target = await resolveTargetReminder();
-        await medicineReminderService.dismissReminder(target);
-      }
-      advanceOrClose();
-    } catch {
-      navigation.goBack();
+      const target = await resolveTargetReminder();
+      const enrichedTarget = {
+        ...target,
+        medicineName: displayName,
+        dosage: displayDosage,
+        foodInstruction: displayFoodInstruction,
+        instructions: additionalInstructions,
+        medicinePhotoUrl: getMedicinePhotoUri(medicine) || target?.medicinePhotoUrl || null,
+      };
+      await medicineReminderService.snoozeReminder(enrichedTarget, minutes);
+      await refreshAll();
+      const targetLabel =
+        minutes === 0
+          ? 'Reminding you immediately...'
+          : `Snoozed for ${minutes} min — next reminder at ${new Date(
+              Date.now() + minutes * 60 * 1000
+            ).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
+      setConfirmation({ kind: 'snooze', text: targetLabel });
+      setTimeout(advanceOrClose, 750);
+    } catch (err) {
+      Alert.alert('Error', err.message || 'Could not snooze reminder.');
+      setBusyAction(false);
     }
   };
-
-  const photoUri = getMedicinePhotoUri(medicine);
-  const quantityText = medicine
-    ? medicine.quantity || extractTabletQuantity(medicine.dosage, medicine.type)
-    : '1 tablet';
-  const hasFoodInstruction =
-    medicine?.foodInstruction && medicine.foodInstruction !== 'No instruction';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -247,18 +298,33 @@ export default function MedicineReminderScreen({ navigation, route }) {
         contentContainerStyle={[styles.scrollContent, isTablet && styles.scrollTablet]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Incoming-Call Status & Active Timer */}
+        {/* Top Status Badge, Active Timer & Preview Close */}
         <View style={styles.topBar}>
           <View style={styles.statusPill}>
-            <View style={styles.liveDot} />
+            <View style={[styles.liveDot, { backgroundColor: dotColor }]} />
             <Text style={styles.statusPillText}>
-              {isPreview ? 'Reminder Preview' : 'Medication Reminder'}
+              {statusLabel}
               {queue.length > 1 ? ` • ${queueIndex + 1} of ${queue.length}` : ''}
             </Text>
           </View>
-          <View style={styles.timerBadge}>
-            <Clock size={13} color={COLORS.textInverse} />
-            <Text style={styles.timerText}>Active {formatActiveDuration(activeSeconds)}</Text>
+          <View style={styles.topRightGroup}>
+            <View style={styles.timerBadge}>
+              <Clock size={13} color="#FFFFFF" />
+              <Text style={styles.timerText}>{formatActiveDuration(activeSeconds)}</Text>
+            </View>
+            {isPreview ? (
+              <TouchableOpacity
+                onPress={() => {
+                  medicineReminderService.stopAlertFeedback();
+                  navigation.goBack();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Close reminder preview"
+                style={styles.previewCloseBtn}
+              >
+                <X size={18} color="#FFFFFF" />
+              </TouchableOpacity>
+            ) : null}
           </View>
         </View>
 
@@ -278,13 +344,13 @@ export default function MedicineReminderScreen({ navigation, route }) {
                     source={{ uri: photoUri }}
                     style={styles.tabletPhoto}
                     resizeMode="cover"
-                    accessibilityLabel={`Photograph of ${medicine?.name || 'medication'}`}
+                    accessibilityLabel={`Photograph of ${displayName}`}
                   />
                 ) : (
                   <View style={styles.photoPlaceholder}>
-                    <Pill size={isTablet ? 80 : 64} color={COLORS.primary} />
+                    <Pill size={isTablet ? 76 : 62} color={COLORS.primary} />
                     <Text style={styles.placeholderLabel}>
-                      {medicine?.type || 'Tablet'}
+                      {medicine?.type || reminderRecord?.medicineType || 'Tablet'}
                     </Text>
                   </View>
                 )}
@@ -294,124 +360,148 @@ export default function MedicineReminderScreen({ navigation, route }) {
 
           <View style={[styles.infoColumn, isTablet && styles.infoColumnTablet]}>
             <Text style={styles.reminderMessage}>
-              Time to take your scheduled medication
+              {isSnoozedAlert
+                ? `Reminder repeated${snoozeCount > 0 ? ` • Snoozed ${snoozeCount}×` : ''}`
+                : 'Time to take your medicine'}
             </Text>
             <Text style={[styles.medicineName, isTablet && styles.medicineNameTablet]}>
-              {medicine?.name || 'Scheduled Medication'}
-            </Text>
-            <Text style={[styles.dosageText, isTablet && styles.dosageTextTablet]}>
-              {medicine?.dosage || quantityText}
+              {displayName}
             </Text>
 
+            {/* Highlighted Dosage Pill */}
+            <View style={styles.dosageBadge}>
+              <Pill size={17} color="#FFFFFF" />
+              <Text style={[styles.dosageBadgeText, isTablet && styles.dosageTextTablet]}>
+                {displayDosage}
+              </Text>
+            </View>
+
+            {/* Structured Medication Details Card */}
             <View style={styles.detailsCard}>
               <View style={styles.detailRow}>
-                <Clock size={17} color={COLORS.primary} />
-                <Text style={styles.detailValue}>
-                  Scheduled: {formatTime12h(scheduledTime)} • {formatDisplayDate(scheduledDate)}
-                </Text>
+                <View style={styles.detailIconBox}>
+                  <Clock size={18} color={COLORS.primary} />
+                </View>
+                <View style={styles.detailTextCol}>
+                  <Text style={styles.detailLabel}>Scheduled Time</Text>
+                  <Text style={styles.detailValue}>
+                    {formatTime12h(scheduledTime)} • {formatDisplayDate(scheduledDate)}
+                  </Text>
+                </View>
               </View>
 
-              {hasFoodInstruction ? (
-                <View style={styles.detailRow}>
-                  <Utensils size={17} color={COLORS.secondaryDark} />
-                  <Text style={styles.detailValue}>{medicine.foodInstruction}</Text>
+              {mealMeta ? (
+                <View style={[styles.detailRow, styles.detailDivider]}>
+                  <View style={styles.mealIconBox}>
+                    {renderMealIcon(mealMeta.iconKey, '#B45309')}
+                  </View>
+                  <View style={styles.detailTextCol}>
+                    <Text style={styles.detailLabel}>Meal Instruction</Text>
+                    <Text style={styles.detailValue}>{mealMeta.label}</Text>
+                  </View>
                 </View>
               ) : null}
 
-              {medicine?.instructions ? (
-                <Text style={styles.notesText} numberOfLines={2}>
-                  {medicine.instructions}
-                </Text>
+              {showNotes && additionalInstructions ? (
+                <View style={[styles.detailRow, styles.detailDivider]}>
+                  <View style={styles.noteIconBox}>
+                    <Info size={18} color={COLORS.primary} />
+                  </View>
+                  <View style={styles.detailTextCol}>
+                    <Text style={styles.detailLabel}>Additional Instructions</Text>
+                    <Text style={styles.notesText}>{additionalInstructions}</Text>
+                  </View>
+                </View>
               ) : null}
             </View>
           </View>
         </View>
 
         {/* Confirmation Message Banner */}
-        {confirmationMsg ? (
-          <View style={styles.confirmBanner}>
-            <CheckCircle2 size={18} color={COLORS.primaryDark} />
-            <Text style={styles.confirmText}>{confirmationMsg}</Text>
+        {confirmation ? (
+          <View
+            style={[
+              styles.confirmBanner,
+              confirmation.kind === 'snooze' ? styles.confirmSnoozeBanner : styles.confirmTakenBanner,
+            ]}
+          >
+            {confirmation.kind === 'snooze' ? (
+              <AlarmClock size={19} color="#78350F" />
+            ) : (
+              <CheckCircle2 size={19} color="#14532D" />
+            )}
+            <Text
+              style={[
+                styles.confirmText,
+                confirmation.kind === 'snooze' ? styles.confirmSnoozeText : styles.confirmTakenText,
+              ]}
+            >
+              {confirmation.text}
+            </Text>
           </View>
         ) : null}
 
-        {/* Snooze Interval Picker when LATER is tapped */}
-        {showLaterPicker ? (
-          <View style={styles.laterPanel}>
-            <Text style={styles.laterTitle}>Postpone reminder for:</Text>
-            <View style={styles.laterOptionsRow}>
-              {LATER_INTERVALS.map((mins) => (
+        {/* Snooze Duration Picker (0, 5, 10, 15, 30, 60 min) */}
+        {showSnoozePicker ? (
+          <View style={styles.snoozePanel}>
+            <Text style={styles.snoozeTitle}>Remind me again in:</Text>
+            <View style={styles.snoozeGrid}>
+              {SNOOZE_INTERVALS.map((mins) => (
                 <TouchableOpacity
                   key={mins}
+                  activeOpacity={0.82}
                   disabled={busyAction}
                   onPress={() => handleSnooze(mins)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Snooze for ${mins} minutes`}
-                  style={styles.laterOptionBtn}
+                  accessibilityLabel={
+                    mins === 0
+                      ? 'Remind me immediately, 0 minutes'
+                      : `Snooze for ${mins} minutes`
+                  }
+                  style={styles.snoozeOptionBtn}
                 >
-                  <Text style={styles.laterOptionText}>{mins} min</Text>
+                  <Text style={styles.snoozeOptionText}>{mins} min</Text>
+                  {mins === 0 ? (
+                    <Text style={styles.snoozeOptionSub}>Now</Text>
+                  ) : null}
                 </TouchableOpacity>
               ))}
             </View>
             <TouchableOpacity
-              onPress={() => setShowLaterPicker(false)}
-              style={styles.laterCancelBtn}
+              onPress={() => setShowSnoozePicker(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel snooze selection"
+              style={styles.snoozeCancelBtn}
             >
-              <Text style={styles.laterCancelText}>Back to Actions</Text>
+              <Text style={styles.snoozeCancelText}>Cancel</Text>
             </TouchableOpacity>
           </View>
         ) : null}
 
-        {/* Four Prominent Action Buttons */}
-        <View style={[styles.actionsGrid, isTablet && styles.actionsGridTablet]}>
+        {/* Two Prominent Action Buttons: TAKEN (Green) & SNOOZE (Orange/Amber) */}
+        <View style={[styles.actionsRow, isTablet && styles.actionsRowTablet]}>
           <TouchableOpacity
-            activeOpacity={0.86}
-            disabled={busyAction || !medicine}
+            activeOpacity={0.88}
+            disabled={busyAction || (!medicine && !reminderRecord)}
             onPress={handleTaken}
             accessibilityRole="button"
             accessibilityLabel="Taken: mark medication as taken"
             style={[styles.actionBtn, styles.takenBtn, isTablet && styles.actionBtnTablet]}
           >
-            <CheckCircle2 size={22} color={COLORS.primaryDark} />
-            <Text style={[styles.actionText, { color: COLORS.primaryDark }]}>
-              TAKEN
-            </Text>
+            <CheckCircle2 size={24} color="#FFFFFF" />
+            <Text style={styles.actionText}>TAKEN</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            activeOpacity={0.86}
-            disabled={busyAction || !medicine}
-            onPress={handleSkip}
+            activeOpacity={0.88}
+            disabled={busyAction || (!medicine && !reminderRecord)}
+            onPress={() => setShowSnoozePicker((v) => !v)}
             accessibilityRole="button"
-            accessibilityLabel="Skip: skip this scheduled dose"
-            style={[styles.actionBtn, styles.skipBtn, isTablet && styles.actionBtnTablet]}
+            accessibilityLabel="Snooze: choose when to remind again"
+            style={[styles.actionBtn, styles.snoozeBtn, isTablet && styles.actionBtnTablet]}
           >
-            <XCircle size={22} color="#FFFFFF" />
-            <Text style={styles.actionText}>SKIP</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.86}
-            disabled={busyAction || !medicine}
-            onPress={() => setShowLaterPicker((v) => !v)}
-            accessibilityRole="button"
-            accessibilityLabel="Later: postpone reminder"
-            style={[styles.actionBtn, styles.laterBtn, isTablet && styles.actionBtnTablet]}
-          >
-            <AlarmClock size={22} color="#FFFFFF" />
-            <Text style={styles.actionText}>LATER</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.86}
-            disabled={busyAction}
-            onPress={handleDismiss}
-            accessibilityRole="button"
-            accessibilityLabel="Dismiss: close reminder without marking taken"
-            style={[styles.actionBtn, styles.dismissBtn, isTablet && styles.actionBtnTablet]}
-          >
-            <X size={22} color={COLORS.textInverse} />
-            <Text style={styles.actionText}>DISMISS</Text>
+            <AlarmClock size={24} color="#FFFFFF" />
+            <Text style={styles.actionText}>SNOOZE</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -444,31 +534,36 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     justifyContent: 'space-between',
     gap: SPACING.sm,
   },
+  topRightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+  },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    paddingHorizontal: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    paddingHorizontal: 13,
     paddingVertical: 7,
     borderRadius: RADIUS.full,
   },
   liveDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#8BE2B6',
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: '#4ADE80',
   },
   statusPillText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.textInverse,
+    color: '#FFFFFF',
   },
   timerBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: RADIUS.full,
@@ -476,8 +571,16 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
   timerText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.textInverse,
+    color: '#FFFFFF',
     fontVariant: ['tabular-nums'],
+  },
+  previewCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   mainSection: {
     alignItems: 'center',
@@ -493,22 +596,22 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     alignItems: 'center',
   },
   pulseRing: {
-    width: 186,
-    height: 186,
-    borderRadius: 93,
+    width: 172,
+    height: 172,
+    borderRadius: 86,
     backgroundColor: 'rgba(168, 196, 181, 0.24)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   pulseRingTablet: {
-    width: 224,
-    height: 224,
-    borderRadius: 112,
+    width: 220,
+    height: 220,
+    borderRadius: 110,
   },
   photoCard: {
-    width: 164,
-    height: 164,
-    borderRadius: 82,
+    width: 152,
+    height: 152,
+    borderRadius: 76,
     backgroundColor: COLORS.surface,
     borderWidth: 4,
     borderColor: COLORS.secondary,
@@ -518,9 +621,9 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
     ...SHADOWS.elevated,
   },
   photoCardTablet: {
-    width: 196,
-    height: 196,
-    borderRadius: 98,
+    width: 194,
+    height: 194,
+    borderRadius: 97,
   },
   tabletPhoto: {
     width: '100%',
@@ -540,7 +643,7 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
   infoColumn: {
     alignItems: 'center',
     width: '100%',
-    gap: SPACING.xs,
+    gap: SPACING.sm,
   },
   infoColumnTablet: {
     flex: 1,
@@ -549,149 +652,212 @@ const useStyles = createThemedStyles(({ COLORS, SHADOWS, TYPOGRAPHY }) => StyleS
   reminderMessage: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#D5E8DF',
+    color: '#E2EFE9',
     textAlign: 'center',
   },
   medicineName: {
-    fontSize: 28,
+    fontSize: 30,
     fontWeight: '800',
-    color: COLORS.textInverse,
+    color: '#FFFFFF',
     textAlign: 'center',
   },
   medicineNameTablet: {
-    fontSize: 34,
+    fontSize: 36,
     textAlign: 'left',
   },
-  dosageText: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#BCE0D0',
-    textAlign: 'center',
+  dosageBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  dosageBadgeText: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   dosageTextTablet: {
-    fontSize: 24,
-    textAlign: 'left',
+    fontSize: 22,
   },
   detailsCard: {
     width: '100%',
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
     padding: SPACING.lg,
-    marginTop: SPACING.sm,
-    gap: 8,
+    marginTop: SPACING.xs,
+    gap: SPACING.sm,
     ...SHADOWS.card,
   },
   detailRow: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  detailDivider: {
+    paddingTop: SPACING.sm,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderLight,
+  },
+  detailIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primaryLight,
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'center',
+  },
+  mealIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: RADIUS.md,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  noteIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  detailLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   detailValue: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
     color: COLORS.textPrimary,
-    flex: 1,
   },
   notesText: {
     ...TYPOGRAPHY.body,
-    fontSize: 13,
-    marginTop: 2,
+    fontSize: 14,
+    color: COLORS.textPrimary,
   },
   confirmBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: COLORS.primaryLight,
     borderRadius: RADIUS.md,
     padding: SPACING.md,
+  },
+  confirmTakenBanner: {
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+  },
+  confirmSnoozeBanner: {
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
   },
   confirmText: {
     fontSize: 14,
     fontWeight: '700',
-    color: COLORS.primaryDark,
+    flexShrink: 1,
   },
-  laterPanel: {
+  confirmTakenText: {
+    color: '#14532D',
+  },
+  confirmSnoozeText: {
+    color: '#78350F',
+  },
+  snoozePanel: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
     padding: SPACING.lg,
     gap: SPACING.md,
-    ...SHADOWS.card,
+    ...SHADOWS.elevated,
   },
-  laterTitle: {
+  snoozeTitle: {
     ...TYPOGRAPHY.h3,
     textAlign: 'center',
+    color: COLORS.textPrimary,
   },
-  laterOptionsRow: {
-    flexDirection: 'row',
-    gap: SPACING.sm,
-  },
-  laterOptionBtn: {
-    flex: 1,
-    minHeight: 48,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.primaryLight,
-    borderWidth: 1,
-    borderColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  laterOptionText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: COLORS.primaryDark,
-  },
-  laterCancelBtn: {
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  laterCancelText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.textMuted,
-  },
-  actionsGrid: {
+  snoozeGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    gap: SPACING.sm,
+    justifyContent: 'space-between',
+  },
+  snoozeOptionBtn: {
+    width: '31%',
+    minHeight: 54,
+    borderRadius: RADIUS.md,
+    backgroundColor: '#FFF7ED',
+    borderWidth: 1.5,
+    borderColor: '#C2410C',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+  },
+  snoozeOptionText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#9A3412',
+  },
+  snoozeOptionSub: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#B45309',
+    marginTop: 1,
+  },
+  snoozeCancelBtn: {
+    alignItems: 'center',
+    paddingVertical: 6,
+  },
+  snoozeCancelText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.textMuted,
+  },
+  actionsRow: {
+    flexDirection: 'row',
     gap: SPACING.md,
   },
-  actionsGridTablet: {
-    gap: SPACING.md,
+  actionsRowTablet: {
+    gap: SPACING.lg,
   },
   actionBtn: {
-    width: '47.5%',
-    flexGrow: 1,
-    minHeight: 62,
+    flex: 1,
+    minHeight: 66,
     borderRadius: RADIUS.lg,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 10,
     paddingHorizontal: SPACING.md,
-    ...SHADOWS.card,
+    ...SHADOWS.elevated,
   },
   actionBtnTablet: {
-    minHeight: 68,
+    minHeight: 74,
   },
   takenBtn: {
-    backgroundColor: COLORS.primaryFill,
-
+    backgroundColor: '#15803D',
   },
-  skipBtn: {
-    backgroundColor: COLORS.dangerFill,
-  },
-  laterBtn: {
-    backgroundColor: '#1565C0',
-  },
-  dismissBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    borderWidth: 1.25,
-    borderColor: 'rgba(255, 255, 255, 0.35)',
+  snoozeBtn: {
+    backgroundColor: '#B45309',
   },
   actionText: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '800',
-    color: COLORS.textInverse,
-    letterSpacing: 0.5,
+    color: '#FFFFFF',
+    letterSpacing: 0.6,
   },
 }));

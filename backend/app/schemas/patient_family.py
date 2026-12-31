@@ -52,7 +52,7 @@ class DoseLogCreate(BaseModel):
     date: str = Field(min_length=8, max_length=20)
     scheduledTime: str = Field(min_length=3, max_length=20)
     status: Literal["Upcoming", "Pending", "Taken", "Skipped", "Snoozed", "Missed"]
-    snoozeMinutes: Optional[int] = Field(default=15, ge=1, le=240)
+    snoozeMinutes: Optional[int] = Field(default=15, ge=0, le=240)
     notes: Optional[str] = Field(default=None, max_length=300)
 
 

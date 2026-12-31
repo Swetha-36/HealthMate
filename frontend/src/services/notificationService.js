@@ -169,15 +169,19 @@ export const notificationService = {
         : null);
 
     const buildContent = (normalizedTime, dateStr = null) => {
+      const extraNote = (medicine.instructions || medicine.notes || '').trim();
       const lines = [
         medicine.name,
         `Dosage: ${medicine.dosage}`,
         `Time: ${formatTime12h(normalizedTime)}`,
       ];
       if (medicine.foodInstruction && medicine.foodInstruction !== 'No instruction') {
-        lines.push(`Instruction: ${medicine.foodInstruction}`);
+        lines.push(`Meal Instruction: ${medicine.foodInstruction}`);
       }
-      lines.push('Please take your scheduled medicine.');
+      if (extraNote) {
+        lines.push(`Notes: ${extraNote}`);
+      }
+      lines.push('Tap to mark Taken or Snooze.');
 
       const content = {
         title: 'Time for your medicine! 💊',
@@ -189,6 +193,7 @@ export const notificationService = {
           medicineName: medicine.name,
           dosage: medicine.dosage,
           foodInstruction: medicine.foodInstruction || 'No instruction',
+          instructions: extraNote,
           medicinePhotoUrl: photoUri,
           scheduledTime: normalizedTime,
           ...(dateStr ? { date: dateStr } : {}),
@@ -322,43 +327,84 @@ export const notificationService = {
     );
   },
 
+  async cancelSnoozeNotification(dose) {
+    if (Platform.OS === 'web' || !dose?.medicineId) return;
+    const stableSnoozeId = `med_snooze__${dose.medicineId}__${dose.date || ''}__${dose.scheduledTime || ''}`;
+    try {
+      await Notifications.cancelScheduledNotificationAsync(stableSnoozeId).catch(() => {});
+    } catch {
+      // Ignore if notification does not exist
+    }
+  },
+
   async scheduleSnoozeReminder(dose, delayMinutes = 15) {
-    const permission = await this.getPermissionStatus();
+    const mins = Math.max(
+      0,
+      Number.isFinite(Number(delayMinutes)) ? Math.round(Number(delayMinutes)) : 15
+    );
+    const label = mins === 0 ? 'immediately' : `in ${mins} minute${mins === 1 ? '' : 's'}`;
+    const foodLine =
+      dose.foodInstruction && dose.foodInstruction !== 'No instruction'
+        ? ` • ${dose.foodInstruction}`
+        : '';
+    const extraNote = (dose.instructions || dose.notes || '').trim();
+    const bodyLines = [
+      `${dose.medicineName} — ${dose.dosage}`,
+      `Scheduled: ${formatTime12h(dose.scheduledTime)}${foodLine}`,
+    ];
+    if (extraNote) bodyLines.push(extraNote);
+    bodyLines.push(`Snoozed reminder (${label}). Tap to mark Taken or Snooze again.`);
+
     const snoozeId = await this.addNotification({
       type: 'MEDICINE_REMINDER',
       title: `Snoozed Reminder: ${dose.medicineName}`,
-      body: `Reminder set for ${delayMinutes} minutes (${dose.dosage}). Tap when taken.`,
+      body: bodyLines.join('\n'),
       relatedId: dose.medicineId,
       meta: {
         date: dose.date,
         scheduledTime: dose.scheduledTime,
-        snoozedMinutes: delayMinutes,
+        snoozedMinutes: mins,
+        foodInstruction: dose.foodInstruction || 'No instruction',
+        instructions: extraNote,
       },
     });
 
+    if (Platform.OS === 'web') {
+      return { scheduledOsNotificationId: null, permissionGranted: true, snoozeId };
+    }
+
+    const permission = await this.getPermissionStatus();
     if (!permission.granted) {
       return { scheduledOsNotificationId: null, permissionGranted: false, snoozeId };
     }
 
+    const stableSnoozeId = `med_snooze__${dose.medicineId}__${dose.date || ''}__${dose.scheduledTime || ''}`;
     try {
       await this.initializeChannel();
+      await Notifications.cancelScheduledNotificationAsync(stableSnoozeId).catch(() => {});
       const osId = await Notifications.scheduleNotificationAsync({
+        identifier: stableSnoozeId,
         content: {
-          title: `Reminder: ${dose.medicineName}`,
-          body: `Time to take ${dose.dosage} (snoozed ${delayMinutes}m)`,
+          title: `Reminder: ${dose.medicineName} 💊`,
+          body: bodyLines.join('\n'),
           sound: 'default',
           data: {
             type: 'MEDICINE_REMINDER',
             medicineId: dose.medicineId,
             medicineName: dose.medicineName,
             dosage: dose.dosage,
+            foodInstruction: dose.foodInstruction || 'No instruction',
+            instructions: extraNote,
+            medicinePhotoUrl: dose.medicinePhotoUrl || null,
+            date: dose.date,
             scheduledTime: dose.scheduledTime,
             isSnooze: true,
+            snoozeMinutes: mins,
           },
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-          seconds: Math.max(60, Math.round(delayMinutes * 60)),
+          seconds: mins === 0 ? 2 : Math.round(mins * 60),
           channelId: Platform.OS === 'android' ? CHANNEL_ID : undefined,
         },
       });

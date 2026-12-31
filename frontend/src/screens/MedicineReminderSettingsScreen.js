@@ -199,7 +199,7 @@ export default function MedicineReminderSettingsScreen({ navigation }) {
         <Card style={styles.card}>
           <ChipSelector
             label="Default Snooze Duration"
-            options={SNOOZE_INTERVALS.map((m) => ({
+            options={SNOOZE_INTERVALS.filter((m) => m > 0).map((m) => ({
               value: m,
               label: m === 60 ? '1 hour' : `${m} min`,
             }))}

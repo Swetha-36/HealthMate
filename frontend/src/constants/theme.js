@@ -456,7 +456,19 @@ export const MEDICINE_CATEGORIES = [
 
 export const MEDICINE_FREQUENCIES = ['Once daily', 'Twice daily', 'Three times daily', 'Custom'];
 
-export const FOOD_INSTRUCTIONS = ['Before food', 'After food', 'With food', 'No instruction'];
+export const FOOD_INSTRUCTIONS = [
+  'Before breakfast',
+  'After breakfast',
+  'Before lunch',
+  'After lunch',
+  'Before dinner',
+  'After dinner',
+  'With food',
+  'Without food',
+  'Before food',
+  'After food',
+  'No instruction',
+];
 
 export const DOCUMENT_CATEGORIES = [
   'Prescription',

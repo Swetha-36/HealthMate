@@ -463,7 +463,8 @@ def log_medicine_dose(
         .first()
     )
     now = datetime.now(timezone.utc)
-    snooze_until = (now + timedelta(minutes=payload.snoozeMinutes or 15)) if payload.status == "Snoozed" else None
+    snooze_mins = 15 if payload.snoozeMinutes is None else payload.snoozeMinutes
+    snooze_until = (now + timedelta(minutes=snooze_mins)) if payload.status == "Snoozed" else None
     prev_status = existing.status if existing else None
 
     if existing:

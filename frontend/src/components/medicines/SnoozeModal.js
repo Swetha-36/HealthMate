@@ -6,7 +6,7 @@ import { ICON_SIZES, RADIUS, SPACING, useAppTheme, createThemedStyles } from '..
 import { useRegisterOverlayBlocker } from '../../utils/launcherVisibility';
 import SecondaryButton from '../common/SecondaryButton';
 
-const SNOOZE_OPTIONS = [15, 30, 60];
+const SNOOZE_OPTIONS = [0, 5, 10, 15, 30, 60];
 
 export default function SnoozeModal({ visible, dose, onSelectDelay, onCancel }) {
   const { COLORS, LAYER_STYLES, TYPOGRAPHY } = useAppTheme();
@@ -47,7 +47,11 @@ export default function SnoozeModal({ visible, dose, onSelectDelay, onCancel }) 
                 style={[styles.optionBtn, depthEnabled && LAYER_STYLES.btnSoftMint]}
               >
                 <Text style={styles.optionText}>
-                  In {minutes === 60 ? '1 hour' : `${minutes} minutes`}
+                  {minutes === 0
+                    ? 'Right now (0 min)'
+                    : minutes === 60
+                    ? 'In 1 hour'
+                    : `In ${minutes} minutes`}
                 </Text>
               </TouchableOpacity>
             ))}
