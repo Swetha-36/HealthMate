@@ -120,7 +120,6 @@ export const emergencySosService = {
           longitude: coordinates.longitude,
           emergencyType,
           preferredHospitalId: preferredHospitalId || nearbyCandidates[0]?.id || null,
-          emergencyQrToken: consentBundle.emergencyQrToken,
           consentMedical: consentBundle.consentMedical,
         }),
       });

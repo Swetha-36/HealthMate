@@ -1,6 +1,6 @@
 """FastAPI security dependencies & role-based access control."""
 
-from datetime import timezone
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Iterable, Optional
 
@@ -11,10 +11,13 @@ from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.security import decode_access_token
 from app.db.session import get_db
 from app.models.domain import RevokedToken, User
 from app.models.ecosystem import BloodBank, Caretaker, ServiceProvider
+from app.models.privacy import LoginSession
+from app.services.sessions import scope
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -60,6 +63,7 @@ class AuthPrincipal(BaseModel):
     email: str
     role: UserRole
     full_name: str
+    sid: Optional[str] = None
     jti: Optional[str] = None
     exp: Optional[int] = None
     linked_patient_id: Optional[str] = None
@@ -143,11 +147,28 @@ def _principal_from_token(token: str, db: Optional[Session] = None) -> AuthPrinc
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Session invalidated by password change. Please sign in again.",
                 )
+        sid = payload.get("sid")
+        live = db.get(LoginSession, sid) if sid else None
+        if sid or get_settings().environment in {"production", "staging"}:
+            if (
+                not live
+                or live.subject != account.id
+                or live.revoked
+                or live.scope != scope(account)
+                or live.expires.replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc)
+                or (
+                    account.role != "PATIENT"
+                    and not live.mfa
+                    and get_settings().environment in {"production", "staging"}
+                )
+            ):
+                raise HTTPException(401, "Session expired or revoked")
         return AuthPrincipal(
             sub=str(payload["sub"]),
-            email=str(payload.get("email", "")),
+            email=account.email,
+            sid=sid,
             role=UserRole(str(payload["role"]).upper()),
-            full_name=str(payload.get("full_name", "")),
+            full_name=account.full_name,
             jti=str(jti) if jti else None,
             exp=int(payload["exp"]) if payload.get("exp") is not None else None,
             linked_patient_id=payload.get("linked_patient_id"),

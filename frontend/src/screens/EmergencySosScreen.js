@@ -69,7 +69,7 @@ export default function EmergencySosScreen({ navigation, route }) {
       (r) => !['PATIENT_ARRIVED', 'CANCELLED'].includes(r.status)
     );
     if (openSos) {
-      setActiveSos(openSos);
+      setActiveSos(openSos.backendConfirmed ? await emergencySosService.getEmergencyRequestById(openSos.id).catch(() => openSos) : openSos);
     }
 
     const perm = await locationService.getPermissionStatus();
@@ -212,11 +212,11 @@ export default function EmergencySosScreen({ navigation, route }) {
   const qrString = useMemo(() => {
     if (!activeSos?.emergencyQrToken || !activeSos?.consentAuthorizedMedical) return null;
     return JSON.stringify({
-      app: 'MediConnect',
+      app: 'HealthMate',
       mode: 'AUTHORIZED_EMERGENCY_SOS',
       requestId: activeSos.id,
       token: activeSos.emergencyQrToken,
-      ...activeSos.consentAuthorizedMedical,
+      ...(!activeSos.backendConfirmed ? activeSos.consentAuthorizedMedical : {}),
     });
   }, [activeSos]);
 

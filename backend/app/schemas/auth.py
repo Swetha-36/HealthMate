@@ -32,6 +32,7 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
+    otp: Optional[str] = Field(default=None,pattern=r"^[0-9]{6}$",repr=False)
     email: EmailLike
     password: str = Field(min_length=1, max_length=128)
 

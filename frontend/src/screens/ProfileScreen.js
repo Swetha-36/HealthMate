@@ -194,6 +194,15 @@ export default function ProfileScreen({ navigation }) {
           </View>
           <ChevronRight size={18} color={COLORS.textMuted} />
         </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Open privacy controls"
+          style={styles.familyHubCard} onPress={() => navigation.navigate('Privacy')}>
+          <View style={styles.familyHubIcon}><KeyRound size={18} color={COLORS.primary} /></View>
+          <View style={styles.familyHubCopy}>
+            <Text style={TYPOGRAPHY.h3}>Privacy</Text>
+            <Text style={styles.familyHubMeta}>Sharing choices, data requests and sessions</Text>
+          </View>
+          <ChevronRight size={18} color={COLORS.textMuted} />
+        </TouchableOpacity>
         <TouchableOpacity
           activeOpacity={0.82}
           onPress={() => navigation.navigate('ServicesDirectory')}

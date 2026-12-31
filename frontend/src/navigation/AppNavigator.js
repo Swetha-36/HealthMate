@@ -1,3 +1,4 @@
+import PrivacyScreen from '../screens/PrivacyScreen';
 import { ecosystemRoute } from './ecosystemRoutes';
 import { isRemoteEnabled } from '../services/apiClient';
 import AdminDashboardScreen from '../screens/AdminDashboardScreen';
@@ -191,6 +192,7 @@ export default function AppNavigator() {
         <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
         <Stack.Screen name="PatientDetails" component={PatientDetailsScreen} />
         <Stack.Screen name="OnboardingHome" component={OnboardingHomeScreen} />
+          {patient && <Stack.Screen name="Privacy" component={PrivacyScreen} />}
           {patient && <Stack.Screen name="BloodSearch" component={BloodSearchScreen} />}
           {patient && <Stack.Screen name="CaretakerBooking" component={CaretakerBookingScreen} />}
           {patient && <Stack.Screen name="CaretakerDirectory" component={CaretakerDirectoryScreen} />}

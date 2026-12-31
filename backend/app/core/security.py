@@ -50,7 +50,7 @@ def decode_access_token(token: str) -> Dict[str, Any]:
         token,
         settings.jwt_secret_key,
         algorithms=[settings.jwt_algorithm],
-        options={"require": ["exp", "sub", "role"]},
+        options={"require": ["exp","iat","jti", "sub", "role"]},
     )
 
 
@@ -58,6 +58,19 @@ def _derive_aes_key() -> bytes:
     settings = get_settings()
     settings.assert_production_ready()
     return hashlib.sha256(settings.encryption_key.encode("utf-8")).digest()
+
+
+def _decrypt_payload(nonce: bytes, ciphertext: bytes) -> bytes:
+    from cryptography.exceptions import InvalidTag
+    try:
+        return AESGCM(_derive_aes_key()).decrypt(nonce, ciphertext, None)
+    except InvalidTag:
+        for previous in get_settings().previous_keys:
+            try:
+                return AESGCM(hashlib.sha256(previous.encode()).digest()).decrypt(nonce, ciphertext, None)
+            except InvalidTag:
+                continue
+        raise
 
 
 def encrypt_sensitive_json(data: Dict[str, Any]) -> str:
@@ -75,8 +88,7 @@ def decrypt_sensitive_json(encoded: Optional[str]) -> Optional[Dict[str, Any]]:
     try:
         raw = base64.b64decode(encoded.encode("ascii"))
         nonce, ciphertext = raw[:12], raw[12:]
-        aesgcm = AESGCM(_derive_aes_key())
-        plaintext = aesgcm.decrypt(nonce, ciphertext, None)
+        plaintext = _decrypt_payload(nonce, ciphertext)
         return json.loads(plaintext.decode("utf-8"))
     except Exception:
         return None
@@ -99,4 +111,4 @@ def decrypt_bytes(blob: bytes) -> bytes:
     if len(payload) < 28:
         raise ValueError("Corrupted encrypted file payload.")
     nonce, ciphertext = payload[:12], payload[12:]
-    return AESGCM(_derive_aes_key()).decrypt(nonce, ciphertext, None)
+    return _decrypt_payload(nonce, ciphertext)

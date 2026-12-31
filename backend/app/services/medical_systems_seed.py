@@ -888,7 +888,7 @@ def seed_multi_system_ecosystem(db: Session) -> dict[str, int]:
             doc.registration_council = "NMC — National Medical Commission"
 
     # 5. Seed 16 multi-system practitioners + real DOCTOR login accounts in non-prod
-    pw_hash = hash_password(settings.dev_seed_password) if settings.environment != "production" else None
+    pw_hash = hash_password(settings.dev_seed_password) if settings.environment not in {"production","staging"} else None
     for d in MULTI_SYSTEM_DOCTORS_SEED:
         doc_row = db.get(Doctor, d["id"])
         if not doc_row:

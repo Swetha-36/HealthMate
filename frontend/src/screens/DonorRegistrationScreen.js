@@ -31,7 +31,7 @@ export default function DonorRegistrationScreen({ navigation }) {
   const [approximateArea, setApproximateArea] = useState('Midtown');
   const [available, setAvailable] = useState(true);
   const [hideExactAddress, setHideExactAddress] = useState(true);
-  const [allowDirectRequests, setAllowDirectRequests] = useState(true);
+  const [allowDirectRequests, setAllowDirectRequests] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const loadDonors = useCallback(async (bg) => {
@@ -91,7 +91,7 @@ export default function DonorRegistrationScreen({ navigation }) {
         <View style={styles.privacyBanner}>
           <ShieldCheck size={18} color={COLORS.primary} />
           <Text style={styles.privacyText}>
-            Privacy & Safety: Donor residential addresses are never exposed publicly. Final donor medical eligibility and screening are always conducted by authorized blood bank staff.
+            For online visibility, enable the donor listing in Profile → Privacy and allow requests here. Signed-in patients see only your blood group and city. Blood bank staff confirm eligibility.
           </Text>
         </View>
 

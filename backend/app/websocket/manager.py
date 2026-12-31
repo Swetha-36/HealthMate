@@ -32,6 +32,10 @@ class RoomWebSocketManager:
         stale: list[WebSocket] = []
         for ws in targets:
             try:
+                if not ws.state.authorized():
+                    await ws.close(code=4403)
+                    stale.append(ws)
+                    continue
                 await ws.send_json(payload)
             except Exception:
                 stale.append(ws)
@@ -134,6 +138,10 @@ class ConsultationRoomManager:
         stale: list[WebSocket] = []
         for ws in targets:
             try:
+                if not ws.state.authorized():
+                    await ws.close(code=4403)
+                    stale.append(ws)
+                    continue
                 await ws.send_json(payload)
             except Exception:
                 stale.append(ws)

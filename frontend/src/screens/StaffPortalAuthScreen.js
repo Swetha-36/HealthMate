@@ -49,6 +49,7 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
   const [serverHealth, setServerHealth] = useState({ reachable: false, checking: true });
 
   const [email, setEmail] = useState('');
+  const [otp, setOtp] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -103,7 +104,7 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
       setRuntimeBackendConfig({ baseUrl: apiUrl, enabled: true });
       let nextSession;
       if (mode === 'login') {
-        nextSession = await authSessionService.loginWithBackend({ email, password, expectedRole: role });
+        nextSession = await authSessionService.loginWithBackend({ email, password, expectedRole: role, otp });
       } else {
         if (!fullName.trim()) {
           Alert.alert('Required Fields', 'Please enter your full name.');
@@ -360,6 +361,10 @@ export default function StaffPortalAuthScreen({ navigation, route }) {
               placeholder="Minimum 6 characters"
             />
 
+            {mode === 'login' && role !== 'PATIENT' && (
+              <CustomInput label="Authenticator code" placeholder="6 digits if enrolled" value={otp}
+                keyboardType="number-pad" secureTextEntry onChangeText={v => setOtp(v.replace(/\D/g, '').slice(0, 6))} />
+            )}
             {mode === 'register' && role === 'HOSPITAL_ADMIN' ? (
               <>
                 <CustomInput

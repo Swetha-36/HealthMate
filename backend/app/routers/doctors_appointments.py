@@ -386,9 +386,8 @@ def get_authorized_patient_clinical_summary(
     user: AuthPrincipal = Depends(require_roles(UserRole.DOCTOR, UserRole.HOSPITAL_ADMIN)),
     db: Session = Depends(get_db),
 ):
-    if user.role == UserRole.HOSPITAL_ADMIN and not db.query(DoctorHospitalAssignment).filter_by(
-        doctor_id=doctor_id, hospital_id=user.linked_hospital_id, status="Active").first():
-        raise HTTPException(403, "Hospital assignment mismatch")
+    if user.role!=UserRole.DOCTOR:
+        raise HTTPException(403,"Clinical access requires an assigned clinician")
     if user.role == UserRole.DOCTOR and user.linked_doctor_id and user.linked_doctor_id != doctor_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden: Clinician mismatch.")
     if not doctor_has_care_relationship(db, doctor_id, patient_id):
@@ -418,6 +417,9 @@ def get_authorized_patient_clinical_summary(
         .order_by(Appointment.appointment_date.desc())
         .all()
     )
+    if pat.user_id:
+        from app.services.privacy import record
+        record(db,pat.user_id,user.sub,"DISCLOSURE","clinical_summary","Doctor",{"doctor":doctor_id})
     log_audit(db, "patient", patient_id, user.sub, user.role.value, "DOCTOR_CLINICAL_SUMMARY_VIEWED", {"doctorId": doctor_id})
     db.commit()
     return {
@@ -662,7 +664,7 @@ def cancel_appointment(
     if user.role == UserRole.PATIENT and appt.patient_id != (user.linked_patient_id or user.sub):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden.")
     appt.status = "Cancelled"
-    log_audit(db, "appointment", appt.id, user.sub, user.role.value, "APPOINTMENT_CANCELLED", {"reason": payload.reason})
+    log_audit(db, "appointment", appt.id, user.sub, user.role.value, "APPOINTMENT_CANCELLED", {})
     db.commit()
     db.refresh(appt)
     return {"appointment": hydrate_appointment(db, appt)}

@@ -1,3 +1,4 @@
+import ConsentSummary from '../components/ConsentSummary';
 import { prioritize } from '../components/medmini/VoiceTools';
 import {StaffTools} from '../features/lifeline/Operations';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -312,6 +313,7 @@ export default function AmbulanceDashboardScreen({ navigation }) {
                   <StatusBadge label={asgn.status} tone="danger" showDot />
                 </View>
 
+                <ConsentSummary request={sos} />
                 {med ? (
                   <View style={styles.medBox}>
                     <Text style={styles.medLine}>

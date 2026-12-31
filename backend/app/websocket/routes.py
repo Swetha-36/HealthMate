@@ -26,6 +26,53 @@ WS_RATE_WINDOW_SECONDS = 10.0
 WS_RATE_MAX_FRAMES = 60
 
 
+async def receive_authorized(ws:WebSocket)->str:
+    import asyncio
+    while True:
+        try:
+            message=await asyncio.wait_for(ws.receive_text(),timeout=30)
+        except asyncio.TimeoutError:
+            message=None
+        if not ws.state.authorized():
+            await ws.close(code=4403)
+            raise WebSocketDisconnect(4403)
+        if message is not None:
+            return message
+
+
+def guard(ws:WebSocket,db:Session,kind:str,key:str)->None:
+    bind=db.get_bind()
+    def allowed_now()->bool:
+        try:
+            with Session(bind) as fresh:
+                actor=authenticate_websocket(ws,db=fresh)
+                if kind=="consultation":
+                    appt,*_=resolve_appointment_participant(fresh,key,actor)
+                    return appt.status=="Upcoming"
+                if kind=="hospital":
+                    return actor.role==UserRole.HOSPITAL_ADMIN and actor.linked_hospital_id==key
+                if kind=="emergency":
+                    sos=fresh.get(EmergencyRequest,key)
+                    if not sos:
+                        return False
+                    return ((actor.role==UserRole.PATIENT and actor.linked_patient_id==sos.patient_id)
+                            or (actor.role==UserRole.HOSPITAL_ADMIN and actor.linked_hospital_id==sos.assigned_hospital_id)
+                            or (actor.role==UserRole.AMBULANCE_STAFF and actor.linked_ambulance_id==sos.assigned_ambulance_id))
+                amb=fresh.get(Ambulance,key)
+                if not amb:
+                    return False
+                if actor.role==UserRole.PATIENT:
+                    return fresh.query(EmergencyRequest.id).filter(
+                        EmergencyRequest.patient_id==actor.linked_patient_id,
+                        EmergencyRequest.assigned_ambulance_id==key,
+                        EmergencyRequest.status.notin_(["PATIENT_ARRIVED","CANCELLED"])).first() is not None
+                return ((actor.role==UserRole.HOSPITAL_ADMIN and actor.linked_hospital_id==amb.hospital_id)
+                        or (actor.role==UserRole.AMBULANCE_STAFF and actor.linked_ambulance_id==key))
+        except (PermissionError,HTTPException):
+            return False
+    ws.state.authorized=allowed_now
+
+
 @router.websocket("/ws/emergency/{emergency_id}")
 async def ws_emergency_tracking(
     websocket: WebSocket,
@@ -54,6 +101,7 @@ async def ws_emergency_tracking(
         return
 
     room = f"emergency:{emergency_id}"
+    guard(websocket,db,"emergency",emergency_id)
     await ws_manager.connect(room, websocket)
     try:
         # Connection recovery: push initial snapshot immediately on subscribe
@@ -64,7 +112,7 @@ async def ws_emergency_tracking(
             }
         )
         while True:
-            msg = await websocket.receive_text()
+            msg = await receive_authorized(websocket)
             if msg == "ping":
                 await websocket.send_json({"event": "pong"})
     except WebSocketDisconnect:
@@ -97,6 +145,7 @@ async def ws_ambulance_telemetry(
         .filter(
             EmergencyRequest.patient_id == patient_id,
             EmergencyRequest.assigned_ambulance_id == ambulance_id,
+            EmergencyRequest.status.notin_(["PATIENT_ARRIVED","CANCELLED"]),
         )
         .first()
         is not None
@@ -111,11 +160,12 @@ async def ws_ambulance_telemetry(
         return
 
     room = f"ambulance:{ambulance_id}"
+    guard(websocket,db,"ambulance",ambulance_id)
     await ws_manager.connect(room, websocket)
     try:
         await websocket.send_json({"event": "snapshot", "data": hydrate_ambulance(amb)})
         while True:
-            msg = await websocket.receive_text()
+            msg = await receive_authorized(websocket)
             if msg == "ping":
                 await websocket.send_json({"event": "pong"})
     except WebSocketDisconnect:
@@ -141,11 +191,12 @@ async def ws_hospital_dispatch(
         return
 
     room = f"hospital:{hospital_id}"
+    guard(websocket,db,"hospital",hospital_id)
     await ws_manager.connect(room, websocket)
     try:
         await websocket.send_json({"event": "connected", "data": {"hospitalId": hospital_id}})
         while True:
-            msg = await websocket.receive_text()
+            msg = await receive_authorized(websocket)
             if msg == "ping":
                 await websocket.send_json({"event": "pong"})
     except WebSocketDisconnect:
@@ -178,6 +229,10 @@ async def ws_consultation_room(
         await websocket.close(code=4403)
         return
 
+    if appt.status!="Upcoming":
+        await websocket.close(code=4403)
+        return
+    guard(websocket,db,"consultation",appointment_id)
     initial_state = await consultation_manager.connect(
         appointment_id,
         websocket,
@@ -213,7 +268,7 @@ async def ws_consultation_room(
 
         frame_times: deque[float] = deque()
         while True:
-            raw = await websocket.receive_text()
+            raw = await receive_authorized(websocket)
             if len(raw.encode("utf-8")) > MAX_WS_FRAME_BYTES:
                 await websocket.close(code=status.WS_1009_MESSAGE_TOO_BIG)
                 break

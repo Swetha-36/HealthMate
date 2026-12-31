@@ -116,7 +116,7 @@ def test_medmini_chat_local_md_safety_and_tour_suggestion(medmini_client: TestCl
     assert unauth.status_code == 401
 
 
-def test_medmini_tts_validation_local_fallback_and_cache(medmini_client: TestClient, monkeypatch):
+def test_medmini_tts_validation_consent_and_no_persistent_audio(medmini_client: TestClient, monkeypatch):
     # 0. Unauthenticated TTS rejected with 401
     unauth = medmini_client.post("/api/v1/medmini/tts", json={"text": "Welcome", "language": "en-IN"})
     assert unauth.status_code == 401
@@ -137,7 +137,7 @@ def test_medmini_tts_validation_local_fallback_and_cache(medmini_client: TestCli
     assert local_res.status_code == 200
     assert local_res.json() == {"fallbackToLocal": True, "provider": "local"}
 
-    # 3. Auto/edge mode caches synthesized audio across repeated calls (mocking network synthesis)
+    # Explicit authorization is required for each processor. No cross-user audio cache.
     calls = {"count": 0}
 
     async def fake_edge(text: str, language: str):
@@ -147,6 +147,12 @@ def test_medmini_tts_validation_local_fallback_and_cache(medmini_client: TestCli
     monkeypatch.setattr(get_settings(), "medmini_tts_provider", "edge")
     monkeypatch.setattr(medmini_tts_service, "_synthesize_edge", fake_edge)
 
+    monkeypatch.setattr(get_settings(),"approved_processors","edge")
+    endpoint="/api/v1/medmini/tts"
+    assert medmini_client.post(endpoint,headers=headers,json={"text":"Stay local"}).json()["fallbackToLocal"]
+    choices=medmini_client.get("/api/v1/privacy/consents",headers=headers).json()["choices"]
+    notice=next(x["notice"] for x in choices if x["purpose"]=="voice")
+    assert medmini_client.put("/api/v1/privacy/consents/voice",headers=headers,json={"notice":notice,"version":0,"granted":True}).status_code==200
     first = medmini_client.post(
         "/api/v1/medmini/tts",
         headers=headers,
@@ -164,6 +170,10 @@ def test_medmini_tts_validation_local_fallback_and_cache(medmini_client: TestCli
         json={"text": "Step 1: Tap here!", "language": "en-IN"},
     )
     assert second.status_code == 200
-    assert second.headers.get("x-medmini-tts-cache") == "HIT"
+    assert second.headers.get("x-medmini-tts-cache") == "MISS"
     assert second.content == b"ID3-FAKE-MP3-BYTES"
-    assert calls["count"] == 1
+    assert calls["count"] == 2
+    assert not list(medmini_tts_service.DISK_CACHE_DIR.glob("*.mp3"))
+    assert medmini_client.put("/api/v1/privacy/consents/voice",headers=headers,json={"notice":notice,"version":1,"granted":False}).status_code==200
+    assert medmini_client.post(endpoint,headers=headers,json={"text":"Stay local"}).json()["fallbackToLocal"]
+    assert calls["count"]==2

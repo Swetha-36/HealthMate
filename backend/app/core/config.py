@@ -5,6 +5,7 @@ from typing import List, Optional
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -17,6 +18,9 @@ class Settings(BaseSettings):
     )
 
     environment: str = Field(default="development", alias="ENVIRONMENT")
+    privacy_officers: str = Field(default="",alias="PRIVACY_OFFICER_IDS")
+    privacy_contact: str = Field(default="",alias="PRIVACY_CONTACT")
+    approved_processors: str = Field(default="",alias="APPROVED_PROCESSORS")
     app_name: str = Field(default="HealthMate API", alias="APP_NAME")
     api_v1_prefix: str = Field(default="/api/v1", alias="API_V1_PREFIX")
     port: int = Field(default=8000, alias="PORT")
@@ -35,7 +39,8 @@ class Settings(BaseSettings):
         alias="JWT_SECRET_KEY",
     )
     jwt_algorithm: str = Field(default="HS256", alias="JWT_ALGORITHM")
-    jwt_expire_minutes: int = Field(default=720, alias="JWT_EXPIRE_MINUTES")
+    jwt_expire_minutes: int = Field(default=15, ge=1, alias="JWT_EXPIRE_MINUTES")
+    previous_keys: list[str] = Field(default_factory=list, alias="PREVIOUS_ENCRYPTION_KEYS", repr=False)
     encryption_key: str = Field(
         default="dev-only-ephemeral-healthmate-aes256-key",
         alias="ENCRYPTION_KEY",
@@ -112,7 +117,10 @@ class Settings(BaseSettings):
     @field_validator("environment")
     @classmethod
     def validate_prod_secrets(cls, value: str) -> str:
-        return value.strip().lower()
+        env=value.strip().lower()
+        if env not in {"production","staging","development","test","testing","local"}:
+            raise ValueError("Unrecognized environment")
+        return env
 
     def cors_origin_list(self) -> List[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
@@ -154,7 +162,20 @@ class Settings(BaseSettings):
         }
 
     def assert_production_ready(self) -> None:
-        if self.environment == "production":
+        if self.environment in {"production","staging"}:
+            if not self.cors_origin_list() or not all(x.startswith("https://") for x in self.cors_origin_list()):
+                raise RuntimeError("Explicit HTTPS origins required")
+            if len(self.previous_keys)>3 or any(len(k)<24 or k in (self.jwt_secret_key, self.encryption_key) or "dev-only" in k or "change-me" in k for k in self.previous_keys):
+                raise RuntimeError("Invalid previous encryption keys")
+            if self.jwt_expire_minutes>15 or self.jwt_secret_key==self.encryption_key:
+                raise RuntimeError("Separate keys and short access sessions required")
+            if not self.privacy_contact or not self.privacy_officers.strip():
+                raise RuntimeError("Privacy officer and contact required")
+            if not (self.redis_url or "").startswith("rediss://"):
+                raise RuntimeError("Shared TLS rate-limit store required")
+            url=make_url(self.database_url)
+            if url.get_backend_name()!="postgresql" or url.query.get("sslmode")!="verify-full" or url.password=="healthmate_dev_pass":
+                raise RuntimeError("Verified PostgreSQL connection required")
             if "dev-only" in self.jwt_secret_key or "change-me" in self.jwt_secret_key or len(self.jwt_secret_key) < 32:
                 raise RuntimeError("JWT_SECRET_KEY must be set (>= 32 chars) in production.")
             if "dev-only" in self.encryption_key or "change-me" in self.encryption_key or len(self.encryption_key) < 24:

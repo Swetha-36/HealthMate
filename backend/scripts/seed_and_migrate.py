@@ -284,7 +284,7 @@ def seed_baseline_catalog(db: Session) -> dict[str, int]:
         )
         inserted["patients"] += 1
 
-    if settings.environment != "production":
+    if settings.environment not in {"production","staging"}:
         dev_pass = settings.dev_seed_password
         pw_hash = hash_password(dev_pass)
         dev_users = [

@@ -86,7 +86,7 @@ def create_emergency_sos(
         chosen_hosp, chosen_dist = candidates[0]
 
     expires_at = datetime.now(timezone.utc) + timedelta(hours=2)
-    qr_token = payload.emergencyQrToken or f"MC-SOS-{secrets.token_hex(4).upper()}"
+    qr_token = "v1." + encrypt_sensitive_json({"t": secrets.token_urlsafe(18)})
     medical_src = payload.consentMedical or payload.emergencyQrPayload
     emergency_contact = (
         (medical_src.emergencyContact if medical_src and medical_src.emergencyContact else None)

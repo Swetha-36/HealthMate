@@ -121,3 +121,4 @@ __all__ = [
 ]
 
 from app.models import ecosystem as ecosystem
+from app.models import privacy as privacy

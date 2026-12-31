@@ -29,7 +29,13 @@ from app.services.emergency_service import (
     create_emergency_sos,
     escalate_emergency_request,
 )
-from app.services.serializers import create_id, log_audit, sanitize_emergency_for_role
+from app.services.serializers import (
+    create_id,
+    emergency_active,
+    emergency_token,
+    log_audit,
+    sanitize_emergency_for_role,
+)
 from app.tasks.celery_app import schedule_sos_escalation_check
 from app.websocket.manager import ws_manager
 
@@ -41,10 +47,10 @@ def _authorize_sos_viewer(user: AuthPrincipal, sos: EmergencyRequest) -> tuple[b
     patient_id = user.linked_patient_id or user.sub
     owns_patient = user.role == UserRole.PATIENT and sos.patient_id == patient_id
     owns_hosp = user.role == UserRole.HOSPITAL_ADMIN and (
-        not user.linked_hospital_id or user.linked_hospital_id == sos.assigned_hospital_id
+        user.linked_hospital_id is not None and user.linked_hospital_id == sos.assigned_hospital_id
     )
     owns_amb = user.role == UserRole.AMBULANCE_STAFF and (
-        not user.linked_ambulance_id or user.linked_ambulance_id == sos.assigned_ambulance_id
+        user.linked_ambulance_id is not None and user.linked_ambulance_id == sos.assigned_ambulance_id
     )
     if not (owns_patient or owns_hosp or owns_amb):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden for this emergency request.")
@@ -108,11 +114,13 @@ def list_emergency_requests(
     elif user.role == UserRole.AMBULANCE_STAFF and user.linked_ambulance_id:
         query = query.filter(EmergencyRequest.assigned_ambulance_id == user.linked_ambulance_id)
 
+    else:
+        raise HTTPException(403, "No emergency listing permission")
     total = query.count()
     rows = query.order_by(EmergencyRequest.created_at.desc()).offset(offset).limit(limit).all()
     return {
         "emergencyRequests": [
-            sanitize_emergency_for_role(db, r, user, include_decrypted_medical=True) for r in rows
+            sanitize_emergency_for_role(db, r, user, include_decrypted_medical=False) for r in rows
         ],
         "pagination": {"limit": limit, "offset": offset, "total": total},
     }
@@ -165,7 +173,7 @@ def access_emergency_qr(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Valid emergency QR access token is required.",
         )
-    if not hmac.compare_digest(provided_token, sos.emergency_qr_token or ""):
+    if not hmac.compare_digest(provided_token.encode(), emergency_token(sos).encode()):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid emergency QR access token.",
@@ -174,7 +182,7 @@ def access_emergency_qr(
     exp = sos.emergency_qr_expires_at
     if exp and exp.tzinfo is None:
         exp = exp.replace(tzinfo=timezone.utc)
-    if not exp or exp <= datetime.now(timezone.utc):
+    if not exp or not emergency_active(sos):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Time-limited emergency QR token has expired.")
 
     log_audit(
@@ -186,6 +194,11 @@ def access_emergency_qr(
         "QR_EMERGENCY_ACCESSED",
         {"tokenVerified": True},
     )
+    from app.models.domain import Patient
+    from app.services.privacy import record
+    patient=db.get(Patient,sos.patient_id) if sos.patient_id else None
+    if patient and patient.user_id:
+        record(db,patient.user_id,user.sub,"DISCLOSURE","emergency_summary",user.role.value,{"case":sos.id})
     db.commit()
 
     medical = decrypt_sensitive_json(sos.consent_authorized_medical_enc) or {}

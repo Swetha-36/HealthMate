@@ -1,4 +1,5 @@
 """Centralized authorization checks for patient self-access, family permissions, and doctor care relationships."""
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import HTTPException, status
@@ -17,12 +18,15 @@ from app.models.domain import (
 def doctor_has_care_relationship(db: Session, doctor_id: Optional[str], patient_id: str) -> bool:
     if not doctor_id:
         return False
+    now = datetime.now(timezone.utc)
     has_appt = (
         db.query(Appointment)
         .filter(
             Appointment.doctor_id == doctor_id,
             Appointment.patient_id == patient_id,
-            Appointment.status != "Cancelled",
+            Appointment.status.notin_(["Cancelled","Rejected","No Show"]),
+            Appointment.appointment_date >= (now-timedelta(days=30)).date().isoformat(),
+            Appointment.appointment_date <= (now+timedelta(days=7)).date().isoformat(),
         )
         .first()
         is not None
@@ -36,6 +40,8 @@ def doctor_has_care_relationship(db: Session, doctor_id: Optional[str], patient_
             EmergencyNotification.target_role == "DOCTOR",
             EmergencyNotification.target_entity_id == doctor_id,
             EmergencyRequest.patient_id == patient_id,
+            EmergencyRequest.status.notin_(["PATIENT_ARRIVED","CANCELLED","CLOSED","EXPIRED"]),
+            EmergencyRequest.created_at > now-timedelta(hours=2),
         )
         .first()
         is not None
@@ -76,6 +82,11 @@ def resolve_patient_access(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Forbidden: No active family permission for this patient.",
             )
+        from app.services.privacy import require_guardian, restricted
+        if restricted() and patient.user_id:
+            raise HTTPException(403,"Verified account delegation required")
+        if restricted():
+            require_guardian(db,user.sub,patient.full_name,patient.date_of_birth or "")
         if required_permission and not getattr(perm, required_permission, False):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
