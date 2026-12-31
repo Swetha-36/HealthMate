@@ -462,7 +462,7 @@ async function performJsonFetch(url, options = {}, timeoutMs = 8000) {
 
 export async function checkBackendHealth(baseUrl = getEffectiveApiBaseUrl()) {
   try {
-    const res = await performJsonFetch(`${baseUrl}${API_ENDPOINTS.HEALTH}`, { method: 'GET' }, 3500);
+    const res = await performJsonFetch(`${baseUrl}${API_ENDPOINTS.HEALTH}`, { method: 'GET' }, 15000);
     return { reachable: Boolean(res?.status === 'ok'), info: res };
   } catch (err) {
     return { reachable: false, error: err.message || 'Backend unreachable' };
@@ -470,12 +470,12 @@ export async function checkBackendHealth(baseUrl = getEffectiveApiBaseUrl()) {
 }
 
 export async function backendRequest(endpoint, options = {}) {
-  return performJsonFetch(`${getEffectiveApiBaseUrl()}${endpoint}`, options, options.timeoutMs || 8000);
+  return performJsonFetch(`${getEffectiveApiBaseUrl()}${endpoint}`, options, options.timeoutMs || 15000);
 }
 
 export async function apiRequest(endpoint, options = {}) {
   if (!isRemoteEnabled()) {
     throw new Error('Remote API mode is disabled; using local storage service.');
   }
-  return performJsonFetch(`${getEffectiveApiBaseUrl()}${endpoint}`, options, options.timeoutMs || 8000);
+  return performJsonFetch(`${getEffectiveApiBaseUrl()}${endpoint}`, options, options.timeoutMs || 15000);
 }
