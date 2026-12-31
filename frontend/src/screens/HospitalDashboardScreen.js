@@ -1,3 +1,4 @@
+import ConsentSummary from '../components/ConsentSummary';
 import { prioritize } from '../components/medmini/VoiceTools';
 import {StaffTools,HoldBed} from '../features/lifeline/Operations';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -20,7 +21,6 @@ import {
   ImagePlus,
   LocateFixed,
   Plus,
-  QrCode,
   ShieldAlert,
   Stethoscope,
   Trash2,
@@ -72,7 +72,7 @@ export default function HospitalDashboardScreen({ navigation }) {
   // SOS & Ambulance state
   const [sosRequests, setSosRequests] = useState([]);
   const [ambulances, setAmbulances] = useState([]);
-  const [qrDecoded, setQrDecoded] = useState(null);
+
   const [rejectId, setRejectId] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [readinessNotes, setReadinessNotes] = useState('ER Trauma Bay Ready');
@@ -385,18 +385,6 @@ export default function HospitalDashboardScreen({ navigation }) {
     }
   };
 
-  const handleOpenQr = async (req) => {
-    try {
-      const summary = await emergencySosService.openConsentQrSummary(
-        req.id,
-        req.emergencyQrToken
-      );
-      setQrDecoded(summary);
-    } catch (err) {
-      Alert.alert('QR Access Denied', err.message);
-    }
-  };
-
   if (authError) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -501,14 +489,7 @@ export default function HospitalDashboardScreen({ navigation }) {
                   </Text>
 
                   {req.emergencyType?.endsWith(' requested') && <HoldBed id={req.id} />}
-                  <SecondaryButton
-                    title="View Consent QR Medical Summary"
-                    size="sm"
-                    variant="soft"
-                    icon={<QrCode size={15} color={COLORS.primary} />}
-                    onPress={() => handleOpenQr(req)}
-                  />
-
+                  <ConsentSummary request={req} />
                   <CustomInput
                     label="ER Readiness Notes"
                     value={readinessNotes}
@@ -601,20 +582,6 @@ export default function HospitalDashboardScreen({ navigation }) {
               </Card>
             ) : null}
 
-            {qrDecoded ? (
-              <Card variant="tinted" style={styles.card}>
-                <Text style={TYPOGRAPHY.h3}>Consent-Scoped Emergency QR Data</Text>
-                <Text style={TYPOGRAPHY.body}>
-                  Patient: {qrDecoded.patientName} • Blood Group: {qrDecoded.bloodGroup}
-                </Text>
-                <Text style={TYPOGRAPHY.body}>Allergies: {qrDecoded.allergies}</Text>
-                <Text style={TYPOGRAPHY.body}>Conditions: {qrDecoded.conditions}</Text>
-                <Text style={TYPOGRAPHY.body}>
-                  Emergency Contact: {qrDecoded.emergencyContact || 'Not disclosed'}
-                </Text>
-                <SecondaryButton title="Close QR Summary" size="sm" onPress={() => setQrDecoded(null)} />
-              </Card>
-            ) : null}
           </>
         ) : null}
 

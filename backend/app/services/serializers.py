@@ -1,6 +1,7 @@
 """DTO serializers and audit-log helpers aligned with HealthMate React Native contracts."""
 import json
 import secrets
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session, joinedload
@@ -41,7 +42,7 @@ def log_audit(
         actor_user_id=actor_user_id,
         actor_role=actor_role,
         action=action,
-        details=details or {},
+        details={k:v for k,v in (details or {}).items() if k in {"tokenVerified","active","count","success","revoked","enabled"} and isinstance(v,(int,bool))},
     )
     db.add(row)
     return row
@@ -343,6 +344,22 @@ def hydrate_ambulance(amb: Ambulance) -> Dict[str, Any]:
     }
 
 
+def emergency_active(row: EmergencyRequest) -> bool:
+    end = row.emergency_qr_expires_at
+    if end and end.tzinfo is None:
+        end = end.replace(tzinfo=timezone.utc)
+    return bool(row.emergency_qr_token and end and end > datetime.now(timezone.utc)
+                and row.status not in {"CANCELLED","PATIENT_ARRIVED","CLOSED","COMPLETED","EXPIRED"})
+
+
+def emergency_token(row: EmergencyRequest) -> str:
+    value = row.emergency_qr_token or ""
+    if value.startswith("v1."):
+        return (decrypt_sensitive_json(value[3:]) or {}).get("t","")
+    # Pre-migration cases remain valid only through their original expiry.
+    return value
+
+
 def sanitize_emergency_for_role(
     db: Session,
     row: Optional[EmergencyRequest],
@@ -360,12 +377,11 @@ def sanitize_emergency_for_role(
         .first()
     )
 
-    can_see_medical = include_decrypted_medical and (
-        user.role == UserRole.PATIENT
-        or (user.role == UserRole.HOSPITAL_ADMIN and user.linked_hospital_id == row.assigned_hospital_id)
-        or (user.role == UserRole.AMBULANCE_STAFF and user.linked_ambulance_id == row.assigned_ambulance_id)
-    )
-    medical = decrypt_sensitive_json(row.consent_authorized_medical_enc) if can_see_medical else None
+    active = emergency_active(row)
+    owner = (user is not None and user.role == UserRole.PATIENT and (user.linked_patient_id or user.sub) == row.patient_id)
+    # Staff must present the patient-held credential at the audited QR endpoint.
+    disclose = active and owner and include_decrypted_medical
+    medical = decrypt_sensitive_json(row.consent_authorized_medical_enc) if disclose else None
 
     return {
         "id": row.id,
@@ -374,10 +390,10 @@ def sanitize_emergency_for_role(
         "patientLocationText": row.patient_location_text or "",
         "coordinates": {"latitude": row.latitude, "longitude": row.longitude},
         "emergencyType": row.emergency_type,
-        "emergencyQrToken": row.emergency_qr_token,
+        **({"emergencyQrToken": emergency_token(row)} if disclose else {}),
         "emergencyQrExpiresAt": row.emergency_qr_expires_at.isoformat() if row.emergency_qr_expires_at else None,
-        "qrActive": bool(row.emergency_qr_token),
-        "consentAuthorizedMedical": medical,
+        "qrActive": active,
+        **({"consentAuthorizedMedical": medical} if disclose else {}),
         "assignedHospitalId": row.assigned_hospital_id,
         "assignedHospital": (
             {

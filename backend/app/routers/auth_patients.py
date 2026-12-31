@@ -3,12 +3,13 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.dependencies import AuthPrincipal, UserRole, get_current_user, require_roles
 from app.core.rate_limit import limiter
-from app.core.security import create_access_token, hash_password, hash_reset_token, verify_password
+from app.core.security import hash_password, hash_reset_token, verify_password
 from app.db.session import get_db
 from app.models.domain import (
     EmergencyRequest,
@@ -19,6 +20,7 @@ from app.models.domain import (
     RevokedToken,
     User,
 )
+from app.models.privacy import LoginSession
 from app.schemas.auth import (
     EmergencyConsentUpdate,
     LoginRequest,
@@ -28,6 +30,7 @@ from app.schemas.auth import (
     RegisterRequest,
 )
 from app.services.serializers import create_id, log_audit
+from app.services.sessions import issue, rotate, verify_factor
 
 router = APIRouter(tags=["Authentication & Patients"])
 settings = get_settings()
@@ -112,26 +115,11 @@ def register(request: Request, payload: RegisterRequest, db: Session = Depends(g
             )
         )
 
-    log_audit(db, "user", user.id, user.id, user.role, "USER_REGISTERED", {"email": email})
+    log_audit(db, "user", user.id, user.id, user.role, "USER_REGISTERED", {})
     db.commit()
     db.refresh(user)
 
-    token = create_access_token(
-        {
-            "sub": user.id,
-            "email": user.email,
-            "role": user.role,
-            "full_name": user.full_name,
-            "linked_patient_id": user.linked_patient_id,
-            "linked_doctor_id": user.linked_doctor_id,
-            "linked_hospital_id": user.linked_hospital_id,
-            "linked_ambulance_id": user.linked_ambulance_id,
-            "linked_blood_bank_id": user.linked_blood_bank_id,
-            "linked_caretaker_id": user.linked_caretaker_id,
-            "linked_provider_id": user.linked_provider_id,
-        }
-    )
-    return {"token": token, "user": _user_out(user)}
+    return {**issue(db,user), "user":_user_out(user)}
 
 
 @router.post("/auth/login")
@@ -143,25 +131,10 @@ def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)
         .filter(User.email == email, User.active.is_(True), User.deleted_at.is_(None))
         .first()
     )
-    if not user or not verify_password(payload.password, user.password_hash):
+    if not user or len(payload.password.encode())>72 or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
 
-    token = create_access_token(
-        {
-            "sub": user.id,
-            "email": user.email,
-            "role": user.role,
-            "full_name": user.full_name,
-            "linked_patient_id": user.linked_patient_id,
-            "linked_doctor_id": user.linked_doctor_id,
-            "linked_hospital_id": user.linked_hospital_id,
-            "linked_ambulance_id": user.linked_ambulance_id,
-            "linked_blood_bank_id": user.linked_blood_bank_id,
-            "linked_caretaker_id": user.linked_caretaker_id,
-            "linked_provider_id": user.linked_provider_id,
-        }
-    )
-    return {"token": token, "user": _user_out(user)}
+    return {**issue(db,user,verify_factor(db,user,payload.otp)), "user":_user_out(user)}
 
 
 @router.post("/auth/demo-login")
@@ -194,26 +167,41 @@ def demo_patient_login(request: Request, db: Session = Depends(get_db)):
 
     log_audit(db, "user", user.id, user.id, user.role, "USER_DEMO_LOGIN", {"mode": "dev_loopback"})
     db.commit()
-    token = create_access_token(
-        {
-            "sub": user.id,
-            "email": user.email,
-            "role": user.role,
-            "full_name": user.full_name,
-            "linked_patient_id": user.linked_patient_id,
-            "linked_doctor_id": user.linked_doctor_id,
-            "linked_hospital_id": user.linked_hospital_id,
-            "linked_ambulance_id": user.linked_ambulance_id,
-            "linked_blood_bank_id": user.linked_blood_bank_id,
-            "linked_caretaker_id": user.linked_caretaker_id,
-            "linked_provider_id": user.linked_provider_id,
-        }
-    )
-    return {"token": token, "user": _user_out(user)}
+    return {**issue(db,user), "user":_user_out(user)}
+
+
+class Refresh(BaseModel):
+    refreshToken:str=Field(min_length=40,max_length=160,repr=False)
+
+
+@router.post("/auth/refresh")
+@limiter.limit(settings.rate_limit_auth)
+def refresh(request:Request,payload:Refresh,db:Session=Depends(get_db)):
+    return rotate(db,payload.refreshToken)
+
+
+@router.get("/auth/sessions")
+def sessions(user:AuthPrincipal=Depends(get_current_user),db:Session=Depends(get_db)):
+    rows=db.query(LoginSession).filter(LoginSession.subject==user.sub,LoginSession.revoked.is_(False),
+        LoginSession.expires>datetime.now(timezone.utc)).all()
+    return {"sessions":[{"id":r.id,"current":r.id==user.sid,"created":r.created_at,"expires":r.expires,"mfa":r.mfa} for r in rows]}
+
+
+@router.delete("/auth/sessions/{sid}")
+def revoke_session(sid:str,user:AuthPrincipal=Depends(get_current_user),db:Session=Depends(get_db)):
+    q=db.query(LoginSession).filter_by(subject=user.sub)
+    if sid!="all":
+        q=q.filter_by(id=sid)
+    if not q.update({LoginSession.revoked:True}):
+        raise HTTPException(404,"Session unavailable")
+    db.commit()
+    return {"ok":True}
 
 
 @router.post("/auth/logout")
 def logout(user: AuthPrincipal = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.sid:
+        db.query(LoginSession).filter_by(id=user.sid,subject=user.sub).update({LoginSession.revoked:True})
     if user.jti and db.get(RevokedToken, user.jti) is None:
         exp_dt = datetime.fromtimestamp(user.exp, tz=timezone.utc) if user.exp else None
         db.add(RevokedToken(jti=user.jti, user_id=user.sub, expires_at=exp_dt))
@@ -295,6 +283,7 @@ def confirm_password_reset(
     if len(payload.newPassword.encode("utf-8")) > 72:
         raise HTTPException(422, "Password exceeds 72 bytes")
 
+    db.query(LoginSession).filter_by(subject=user.id).update({LoginSession.revoked:True})
     user.password_hash = hash_password(payload.newPassword)
     user.password_changed_at = now
     token_row.used_at = now
@@ -357,6 +346,12 @@ def update_my_patient_profile(
         "emergencyInstructions": "emergency_instructions",
     }
     updates = payload.model_dump(exclude_unset=True)
+    if "dateOfBirth" in updates and pat.date_of_birth!=updates["dateOfBirth"]:
+        from app.models.ecosystem import BloodDonor
+        from app.models.privacy import Authority, Consent
+        db.query(Authority).filter_by(subject=user.sub,kind="age").update({Authority.revoked:True})
+        db.query(Consent).filter_by(subject=user.sub).update({Consent.granted:False,Consent.version:Consent.version+1})
+        db.query(BloodDonor).filter_by(user_id=user.sub).update({BloodDonor.allow_direct_requests:False})
     for k, col in field_map.items():
         if k in updates:
             setattr(pat, col, updates[k])

@@ -222,6 +222,34 @@ export const API_ENDPOINTS = {
 };
 
 let authToken = null;
+let sessionEpoch = 0;
+let refreshCredential = null;
+let refreshAt = Infinity;
+let renewing = null;
+
+async function renewIfDue() {
+  if (!refreshCredential || Date.now() < refreshAt) return;
+  if (!renewing) {
+    const epoch = sessionEpoch;
+    const credential = refreshCredential;
+    renewing = (async () => {
+      const result = await performJsonFetch(getEffectiveApiBaseUrl() + '/auth/refresh', {
+        method: 'POST', body: JSON.stringify({ refreshToken: credential }),
+      });
+      if (epoch !== sessionEpoch) throw new Error('Session changed');
+      authToken = result.token;
+      refreshCredential = result.refreshToken;
+      refreshAt = Date.now() + (result.expiresIn - 60) * 1000;
+    })().catch(error => {
+      if (epoch === sessionEpoch && error.statusCode === 401) {
+        setAuthToken(null);
+        onUnauthorizedCallback?.();
+      }
+      throw error;
+    }).finally(() => { if (sessionEpoch === epoch) renewing = null; });
+  }
+  await renewing;
+}
 let onUnauthorizedCallback = null;
 
 const PUBLIC_CATALOG_TTL_MS = 60_000;
@@ -290,7 +318,12 @@ export function clearApiClientCache() {
   inFlightGetRequests.clear();
 }
 
-export function setAuthToken(token) {
+export function setAuthToken(token, session = {}) {
+  sessionEpoch += 1;
+  clearApiClientCache();
+  renewing = null;
+  refreshCredential = session.refreshToken || null;
+  refreshAt = refreshCredential ? Date.now() + (session.expiresIn - 60) * 1000 : Infinity;
   authToken = token;
   if (!token) {
     clearApiClientCache();
@@ -360,8 +393,15 @@ async function performJsonFetch(url, options = {}, timeoutMs = 8000) {
   const { bypassCache = false, timeoutMs: _ignoredTimeout, ...fetchOptions } = options || {};
   const method = String(fetchOptions.method || 'GET').toUpperCase();
   const isGet = method === 'GET';
+  const epoch = sessionEpoch;
+  if (authToken && !url.includes('/auth/refresh') && !url.endsWith('/auth/login') && !url.endsWith('/health')) {
+    await renewIfDue();
+    if (epoch !== sessionEpoch) throw new Error('Session changed');
+  }
   const authenticated =
     authToken &&
+    !(isGet && isPublicCatalogUrl(url)) &&
+    !url.endsWith('/auth/refresh') &&
     ![
       API_ENDPOINTS.HEALTH,
       API_ENDPOINTS.AUTH_LOGIN,
@@ -371,13 +411,13 @@ async function performJsonFetch(url, options = {}, timeoutMs = 8000) {
       ? authToken
       : null;
 
-  const isPublic = isGet && isPublicCatalogUrl(url);
+  const isPublic = isGet && !authenticated && isPublicCatalogUrl(url);
   const cachedEntry = isPublic && !bypassCache ? publicCatalogCache.get(url) : null;
   if (cachedEntry && Date.now() - cachedEntry.storedAt < PUBLIC_CATALOG_TTL_MS) {
     return cloneJsonValue(cachedEntry.data);
   }
 
-  const dedupKey = `${url}|${authenticated ? 'auth' : 'anon'}`;
+  const dedupKey = `${epoch}|${url}|${authenticated ? 'auth' : 'anon'}`;
   if (isGet && !bypassCache && inFlightGetRequests.has(dedupKey)) {
     return inFlightGetRequests.get(dedupKey).then(cloneJsonValue);
   }
@@ -420,6 +460,7 @@ async function performJsonFetch(url, options = {}, timeoutMs = 8000) {
         );
       }
 
+      if (authenticated && epoch !== sessionEpoch) throw new Error('Session changed');
       if (response.status === 304 && isPublic && cachedEntry) {
         const refreshed = {
           data: cachedEntry.data,
@@ -444,7 +485,7 @@ async function performJsonFetch(url, options = {}, timeoutMs = 8000) {
           // plain text error
         }
         if (response.status === 401 && authenticated && authenticated === authToken) {
-          authToken = null;
+          setAuthToken(null);
           if (onUnauthorizedCallback) {
             Promise.resolve().then(() => onUnauthorizedCallback()).catch(() => {});
           }

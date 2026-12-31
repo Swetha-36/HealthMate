@@ -257,6 +257,7 @@ def _synthesize_local_md(
 async def answer_medmini_chat(
     *,
     query: str,
+    external: bool = False,
     screen: str = "Home",
     language: str = "en-IN",
     context_summary: Optional[Dict[str, Any]] = None,
@@ -272,7 +273,7 @@ async def answer_medmini_chat(
 
     settings = get_settings()
     api_key = (settings.gemini_api_key or "").strip()
-    if not api_key:
+    if not external or not api_key:
         return _synthesize_local_md(query, selected, False, wants_tour, context_summary)
 
     kb_context = "\n\n".join(
@@ -281,7 +282,7 @@ async def answer_medmini_chat(
             *[f"### {doc.filename}\n{doc.body}" for doc in selected],
         ]
     )
-    safe_ctx = context_summary or {}
+
     system_prompt = (
         "You are MedMini, HealthMate's warm, calm, respectful Indian family care assistant. "
         "Reply in 1–3 concise, voice-friendly sentences strictly grounded in the provided markdown knowledge base. "
@@ -289,8 +290,6 @@ async def answer_medmini_chat(
         f"Preferred response language: {language}.\n\n{kb_context}"
     )
     user_prompt = (
-        f"Current screen: {screen}\n"
-        f"Read-only summary context: {safe_ctx}\n"
         f"User question: {query}"
     )
 

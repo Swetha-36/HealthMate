@@ -637,7 +637,7 @@ def download_medical_document(
     doc = db.get(MedicalDocument, doc_id)
     if not doc or doc.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
-    resolve_patient_access(db, user, doc.patient_id, required_permission="can_view_records")
+    subject=resolve_patient_access(db, user, doc.patient_id, required_permission="can_view_records")
     if not doc.storage_key:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No binary artifact stored on server.")
     path = Path(settings.upload_dir) / Path(doc.storage_key).name
@@ -650,6 +650,9 @@ def download_medical_document(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to decrypt stored document.",
         ) from exc
+    from app.services.privacy import record
+    record(db,subject.user_id or user.sub,user.sub,"DOWNLOAD","medical_document",user.role.value,{"document":doc.id})
+    db.commit()
     safe_name = _sanitize_download_filename(doc.file_name)
     return Response(
         content=plaintext,
@@ -683,6 +686,19 @@ def delete_medical_document(
 # ---------------------------------------------------------------------------
 
 
+def _visible_family(db: Session, subject: str, own: str, rows: list[FamilyAccessPermission]) -> list[FamilyAccessPermission]:
+    from app.services.privacy import guardian_matches, live_authorities, restricted
+    if not restricted():
+        return rows
+    proofs = live_authorities(db, subject, "guardian")
+    return [
+        row for row in rows if row.patient_id == own or (
+            row.caregiver_user_id == subject and row.invitation_status == "Active"
+            and guardian_matches(proofs, row.member_name or "", row.date_of_birth or "")
+        )
+    ]
+
+
 @router.get("/family/members")
 def list_family_members(
     user: AuthPrincipal = Depends(require_roles(UserRole.PATIENT)),
@@ -699,7 +715,7 @@ def list_family_members(
         .order_by(FamilyAccessPermission.created_at.asc())
         .all()
     )
-    return {"members": [_family_perm_out(r) for r in rows]}
+    return {"members": [_family_perm_out(r) for r in _visible_family(db,user.sub,own_patient_id,rows)]}
 
 
 @router.post("/family/members", status_code=status.HTTP_201_CREATED)
@@ -711,6 +727,13 @@ def add_family_member(
     own_patient_id = user.linked_patient_id or user.sub
     family_group_id = f"fam_{own_patient_id}"
 
+    from app.services.privacy import adult, require_guardian, restricted
+    if restricted():
+        if not payload.dateOfBirth:
+            raise HTTPException(403,"Verified date of birth required")
+        if adult(Patient(date_of_birth=payload.dateOfBirth)):
+            raise HTTPException(403,"Adult dependents require verified delegated access")
+        require_guardian(db,user.sub,payload.memberName,payload.dateOfBirth)
     # Contact information is not proof that another account granted access.
     # Create an isolated dependent until verified invitations are supported.
     member_patient_id = create_id("pat")
@@ -780,6 +803,12 @@ def update_family_member_or_permissions(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden: Cannot edit another user's family permissions.")
 
     updates = payload.model_dump(exclude_unset=True)
+    from app.services.privacy import restricted
+    if restricted():
+        if not _visible_family(db,user.sub,own_patient_id,[perm]):
+            raise HTTPException(403, "Verified authority required")
+        if any(k in updates for k in ("memberName","dateOfBirth","invitationStatus")):
+            raise HTTPException(403, "Identity and invitation changes require review")
     field_map = {
         "memberName": "member_name",
         "relationship": "relationship",
@@ -842,6 +871,7 @@ def get_family_health_alerts(
         )
         .all()
     )
+    authorized_perms = _visible_family(db,user.sub,own_patient_id,authorized_perms)
     allowed_patient_ids = {own_patient_id} | {p.patient_id for p in authorized_perms}
     dose_alerts = (
         db.query(MedicineDoseLog)

@@ -22,6 +22,9 @@ from scripts.seed_and_migrate import import_legacy_sqlite, seed_baseline_catalog
 
 @pytest.fixture()
 def client(tmp_path: Path) -> Generator[tuple[TestClient, sessionmaker], None, None]:
+    from app.core.rate_limit import limiter
+    if not get_settings().redis_url:
+        limiter.reset()
     db_path = tmp_path / "test_healthmate.sqlite"
     test_engine = create_engine(
         f"sqlite:///{db_path}",
@@ -46,6 +49,8 @@ def client(tmp_path: Path) -> Generator[tuple[TestClient, sessionmaker], None, N
         yield tc, TestingSessionLocal
     app.dependency_overrides.clear()
     test_engine.dispose()
+    if not get_settings().redis_url:
+        limiter.reset()
 
 
 def _login(tc: TestClient, email: str) -> tuple[str, dict]:
@@ -575,11 +580,13 @@ def test_auth_logout_password_reset_and_doctor_patient_rbac(client: tuple[TestCl
     )
     assert denied_summary.status_code == 403
 
-    # Patient books appointment -> doctor now gains scoped clinical read access
+    # Use the next Monday inside the pre-visit disclosure window.
+    today = datetime.now(timezone.utc).date()
+    care_date = today + timedelta(days=7-today.weekday())
     booked = tc.post(
         "/api/v1/appointments",
         headers={"Authorization": f"Bearer {pat_token}"},
-        json={"doctorId": doc_id, "date": "2027-03-15", "time": "09:30", "consultationType": "Video"},
+        json={"doctorId": doc_id, "date": care_date.isoformat(), "time": "09:30", "consultationType": "Video"},
     )
     assert booked.status_code == 201
     allowed_summary = tc.get(

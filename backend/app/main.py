@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
@@ -40,6 +41,7 @@ from app.routers import (
     patient_family,
     pharmacy,
     pregnancy,
+    privacy,
     services,
     telehealth_chat,
     vitals,
@@ -56,8 +58,10 @@ _DYNAMIC_SEGMENT_RE = re.compile(
 )
 
 
-def _redact_path(path: str) -> str:
-    return _DYNAMIC_SEGMENT_RE.sub(r"/\1/:id", path)
+def _redact_path(request: Request|str) -> str:
+    if isinstance(request,str):
+        return _DYNAMIC_SEGMENT_RE.sub(r"/\1/:id",request)
+    return getattr(request.scope.get("route"),"path","<unmatched>")
 
 
 @asynccontextmanager
@@ -66,7 +70,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-is_prod = settings.environment == "production"
+is_prod = settings.environment in {"production","staging"}
 
 app = FastAPI(
     title=settings.app_name,
@@ -102,12 +106,18 @@ async def pregnancy_female_gate_handler(_request: Request, exc: pregnancy.Female
     )
 
 
+@app.exception_handler(RequestValidationError)
+async def invalid_payload(request:Request,exc:RequestValidationError):
+    # Pydantic errors can include passwords, medical text and contact details.
+    return JSONResponse(status_code=422,content={"detail":"Invalid request","errors":[{"type":x["type"],"field":str(x["loc"][0]) if x["loc"] else "body"} for x in exc.errors()]},headers={"Cache-Control":"no-store"})
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, _exc: Exception):
     req_id = getattr(request.state, "request_id", None) or secrets.token_hex(6)
-    logger.error("Unhandled server exception request_id=%s path=%s", req_id, _redact_path(request.url.path))
+    logger.error("Unhandled server exception request_id=%s path=%s", req_id, _redact_path(request))
     return JSONResponse(
-        status_code=500,
+        status_code=500,headers={"Cache-Control":"no-store"},
         content={"detail": "An internal server error occurred.", "requestId": req_id},
     )
 
@@ -142,7 +152,7 @@ def _apply_common_headers(response: Response, request_id: str) -> None:
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-    if settings.environment == "production":
+    if settings.environment in {"production","staging"}:
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
 
@@ -162,6 +172,7 @@ async def request_context_middleware(request: Request, call_next):
 
     if (
         request.method == "GET"
+        and not request.headers.get("authorization")
         and response.status_code == 200
         and _is_public_catalog_path(request.url.path)
     ):
@@ -186,7 +197,7 @@ async def request_context_middleware(request: Request, call_next):
             }
             not_modified = Response(status_code=304, headers=not_modified_headers)
             _apply_common_headers(not_modified, request_id)
-            logger.info("%s %s status=304 ms=%s req_id=%s", request.method, _redact_path(request.url.path), elapsed_ms, request_id)
+            logger.info("%s %s status=304 ms=%s req_id=%s", request.method, _redact_path(request), elapsed_ms, request_id)
             return not_modified
 
         cached_response = Response(
@@ -196,13 +207,13 @@ async def request_context_middleware(request: Request, call_next):
             media_type=response.media_type,
         )
         _apply_common_headers(cached_response, request_id)
-        logger.info("%s %s status=%s ms=%s req_id=%s", request.method, _redact_path(request.url.path), cached_response.status_code, elapsed_ms, request_id)
+        logger.info("%s %s status=%s ms=%s req_id=%s", request.method, _redact_path(request), cached_response.status_code, elapsed_ms, request_id)
         return cached_response
 
     response.headers["Cache-Control"] = "no-store"
     _apply_common_headers(response, request_id)
     # Never log headers, request bodies, tokens, path identifiers, or PHI fields
-    logger.info("%s %s status=%s ms=%s req_id=%s", request.method, _redact_path(request.url.path), response.status_code, elapsed_ms, request_id)
+    logger.info("%s %s status=%s ms=%s req_id=%s", request.method, _redact_path(request), response.status_code, elapsed_ms, request_id)
     return response
 
 
@@ -238,6 +249,7 @@ def health_check(db: Session = Depends(get_db)):
 
 
 for r in (
+    privacy.router,
     services.router,
     blood.router,
     caretakers.router,

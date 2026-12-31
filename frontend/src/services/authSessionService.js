@@ -75,10 +75,10 @@ export const authSessionService = {
     return DEFAULT_SESSION;
   },
 
-  async loginWithBackend({ email, password, expectedRole }) {
+  async loginWithBackend({ email, password, expectedRole, otp }) {
     const data = await backendRequest(API_ENDPOINTS.AUTH_LOGIN, {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, otp: otp || undefined }),
     });
     if (expectedRole === 'ECOSYSTEM' ? !ecosystemRoute(data.user.role) : expectedRole && data.user.role !== expectedRole) {
       throw new Error(
@@ -87,7 +87,7 @@ export const authSessionService = {
           : 'Choose the correct account type.',
       );
     }
-    setAuthToken(data.token);
+    setAuthToken(data.token, data);
     const session = {
       authenticated: true,
       role: mapBackendRoleToClient(data.user.role),
@@ -122,7 +122,7 @@ export const authSessionService = {
     const data = await backendRequest(API_ENDPOINTS.AUTH_DEMO_LOGIN, {
       method: 'POST',
     });
-    setAuthToken(data.token);
+    setAuthToken(data.token, data);
     const session = {
       authenticated: true,
       role: mapBackendRoleToClient(data.user.role),
@@ -159,7 +159,7 @@ export const authSessionService = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    setAuthToken(data.token);
+    setAuthToken(data.token, data);
     const session = {
       authenticated: true,
       role: mapBackendRoleToClient(data.user.role),

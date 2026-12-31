@@ -12,6 +12,8 @@ from app.db.session import get_db
 from app.db.spatial import haversine_km, to_wkt_point
 from app.models.domain import Notification
 from app.models.ecosystem import BloodBank, BloodDonor, BloodInventory, BloodRequest, BloodRequestResponse
+from app.models.privacy import Consent
+from app.services.privacy import notice_id
 from app.services.serializers import create_id, log_audit
 
 router = APIRouter(prefix="/blood", tags=["Blood Availability & Blood Banks"])
@@ -474,35 +476,43 @@ def update_blood_request_status(
 
 @router.get("/donors")
 def list_public_donors(
+    user:AuthPrincipal=Depends(require_roles(UserRole.PATIENT)),
     bloodGroup: str = Query(default=""),
     city: str = Query(default=""),
     db: Session = Depends(get_db),
 ):
     rows = (
         db.query(BloodDonor)
-        .filter(BloodDonor.available.is_(True), BloodDonor.allow_direct_requests.is_(True))
+        .join(Consent,Consent.subject==BloodDonor.user_id)
+        .filter(Consent.purpose=="donor_directory",Consent.notice==notice_id("donor_directory"),Consent.granted.is_(True),
+                BloodDonor.available.is_(True), BloodDonor.allow_direct_requests.is_(True))
+        .order_by(BloodDonor.id).limit(100)
         .all()
     )
     bg = bloodGroup.strip().upper()
     city_low = city.strip().lower()
     out = []
+    from app.models.domain import Patient
+    from app.services.privacy import adult_verified, restricted
+    if rows and restricted():
+        patients = db.query(Patient).filter(Patient.user_id.in_([d.user_id for d in rows]))
+        verified = {p.user_id for p in patients if p.user_id and adult_verified(db,p.user_id,p)}
+        rows = [d for d in rows if d.user_id in verified]
     for d in rows:
         if bg and d.blood_group.upper() != bg:
             continue
-        if city_low and city_low not in f"{d.city} {d.approximate_area}".lower():
+        if city_low and city_low not in d.city.lower():
             continue
         # Never expose exact private residential addresses
         out.append(
             {
                 "id": d.id,
-                "displayName": d.display_name,
+                "displayName":"Volunteer donor",
                 "bloodGroup": d.blood_group,
                 "city": d.city,
-                "approximateArea": d.approximate_area,
+
                 "available": d.available,
-                "eligibilityStatus": d.eligibility_status,
-                "donationCount": d.donation_count,
-                "lastDonatedAt": d.last_donated_at,
+
             }
         )
     return {
@@ -514,7 +524,7 @@ def list_public_donors(
 @router.post("/donors", status_code=status.HTTP_201_CREATED)
 def register_or_update_donor(
     payload: BloodDonorRegister,
-    user: AuthPrincipal = Depends(get_current_user),
+    user: AuthPrincipal = Depends(require_roles(UserRole.PATIENT)),
     db: Session = Depends(get_db),
 ):
     bg = payload.bloodGroup.strip().upper()

@@ -1,6 +1,5 @@
-"""₹0-first natural Indian voice TTS engine with RAM LRU + disk MP3 cache."""
+"""Patient speech is never cached or retried through a different processor."""
 import base64
-import hashlib
 import logging
 import re
 from collections import OrderedDict
@@ -32,40 +31,6 @@ def strip_markdown_for_tts(text: str) -> str:
     cleaned = re.sub(r"[*_`#>~]+", "", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return cleaned
-
-
-def _cache_key(provider_hint: str, language: str, cleaned_text: str) -> str:
-    raw = f"{provider_hint.lower()}|{language.lower()}|{cleaned_text}".encode("utf-8")
-    return hashlib.sha256(raw).hexdigest()
-
-
-def _get_cached_clip(key: str) -> Optional[tuple[bytes, str]]:
-    if key in _ram_cache:
-        _ram_cache.move_to_end(key)
-        return _ram_cache[key]
-    disk_path = DISK_CACHE_DIR / f"{key}.mp3"
-    if disk_path.exists() and disk_path.stat().st_size > 0:
-        data = disk_path.read_bytes()
-        _store_ram_clip(key, data, "disk_cache")
-        return data, "disk_cache"
-    return None
-
-
-def _store_ram_clip(key: str, data: bytes, provider: str) -> None:
-    if key in _ram_cache:
-        _ram_cache.move_to_end(key)
-    elif len(_ram_cache) >= MAX_RAM_CLIPS:
-        _ram_cache.popitem(last=False)
-    _ram_cache[key] = (data, provider)
-
-
-def _persist_clip(key: str, data: bytes, provider: str) -> None:
-    _store_ram_clip(key, data, provider)
-    try:
-        DISK_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        (DISK_CACHE_DIR / f"{key}.mp3").write_bytes(data)
-    except OSError:
-        logger.debug("Disk TTS cache write skipped")
 
 
 def _normalize_sarvam_lang(language: str) -> str:
@@ -167,20 +132,9 @@ async def synthesize_speech(
     if mode == "local":
         return {"fallbackToLocal": True, "provider": "local"}
 
-    key = _cache_key(mode, language, cleaned)
-    cached = _get_cached_clip(key)
-    if cached is not None:
-        audio_data, cached_src = cached
-        return {"audio": audio_data, "provider": cached_src, "cached": True}
-
-    order: list[str]
-    if mode == "auto":
-        order = ["sarvam", "fish", "edge"]
-    elif mode in {"sarvam", "fish", "edge"}:
-        order = [mode, "edge"] if mode != "edge" else ["edge"]
-    else:
-        order = ["edge"]
-
+    if mode not in {"sarvam","fish","edge"}:
+        return {"fallbackToLocal":True,"provider":"local"}
+    order=[mode]
     for candidate in order:
         audio: Optional[bytes] = None
         if candidate == "sarvam" and (settings.sarvam_api_key or "").strip():
@@ -200,7 +154,6 @@ async def synthesize_speech(
             audio = await _synthesize_edge(cleaned, language)
 
         if audio:
-            _persist_clip(key, audio, candidate)
             return {"audio": audio, "provider": candidate, "cached": False}
 
     return {"fallbackToLocal": True, "provider": "local"}

@@ -20,6 +20,7 @@ from app.schemas.newborn_screening import (
     NewbornStoolCheckRequest,
 )
 from app.services.patient_access import doctor_has_care_relationship
+from app.services.privacy import guardian_matches, live_authorities, require_guardian, restricted
 from app.services.serializers import (
     availability_by_doctor,
     create_id,
@@ -769,6 +770,7 @@ def create_newborn_profile(
     payload: NewbornProfileCreateRequest,
 ) -> dict[str, Any]:
     birth_dt = _parse_iso_datetime(payload.birthDatetime)
+    require_guardian(db,user.sub,payload.babyName,birth_dt.date().isoformat())
     risks = set(payload.riskFlags)
     if payload.gestationalWeeks < 37.0:
         risks.add("preterm")
@@ -851,6 +853,9 @@ def list_newborn_profiles(db: Session, user: AuthPrincipal) -> dict[str, Any]:
         .order_by(NewbornProfile.created_at.desc())
         .all()
     )
+    if restricted():
+        proofs=live_authorities(db,user.sub,"guardian")
+        profiles=[p for p in profiles if guardian_matches(proofs,p.baby_name,p.birth_datetime.date().isoformat())]
     if not profiles:
         return {"profiles": []}
 
@@ -898,12 +903,13 @@ def _authorize_profile(
     if user.role == UserRole.PATIENT:
         if profile.patient_id != _owner_patient_id(user):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized for this newborn profile.")
+        require_guardian(db,user.sub,profile.baby_name,profile.birth_datetime.date().isoformat())
         return profile
 
     if allow_doctor and user.role == UserRole.DOCTOR and user.linked_doctor_id:
         is_linked = profile.linked_pediatrician_id == user.linked_doctor_id
         has_care = doctor_has_care_relationship(db, user.linked_doctor_id, profile.patient_id)
-        if is_linked or has_care:
+        if is_linked and (has_care or not restricted()):
             return profile
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized for this newborn profile.")
 
@@ -1399,13 +1405,15 @@ def list_doctor_nbs_alerts(db: Session, user: AuthPrincipal) -> dict[str, Any]:
             detail="Doctor assignment required to view NBS alert queue.",
         )
 
-    all_profiles = db.query(NewbornProfile).order_by(NewbornProfile.updated_at.desc()).all()
-    accessible_profiles = [
-        p
-        for p in all_profiles
-        if p.linked_pediatrician_id == doctor_id
-        or doctor_has_care_relationship(db, doctor_id, p.patient_id)
-    ]
+    query=db.query(NewbornProfile).filter(NewbornProfile.linked_pediatrician_id==doctor_id)
+    if restricted():
+        from app.models.domain import Appointment
+        now=datetime.now(timezone.utc)
+        eligible=db.query(Appointment.patient_id).filter(
+            Appointment.doctor_id==doctor_id,Appointment.status!="Cancelled",
+            Appointment.appointment_date.between((now-timedelta(days=30)).date().isoformat(), (now+timedelta(days=7)).date().isoformat()))
+        query=query.filter(NewbornProfile.patient_id.in_(eligible))
+    accessible_profiles=query.order_by(NewbornProfile.updated_at.desc()).all()
     if not accessible_profiles:
         return {"alerts": []}
 
